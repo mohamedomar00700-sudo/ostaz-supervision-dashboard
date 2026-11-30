@@ -4412,7 +4412,7 @@ async function approveAllReports() {
 /* ============================================================
    طلبات المعلمات (تأجيل / إلغاء / غياب / مدة / إيقاف طالب)
    ============================================================ */
-const REQ_KIND = { reschedule: '🔁 تأجيل / تغيير المعاد', cancel: '✖ إلغاء الحصة', absent: '🚫 الطالب ماحضرش', extend: '⏱ الحصة اتمدت', remove_student: '⛔ إيقاف الطالب', other: '💬 طلب', payment_info: '💳 تغيير رقم التحويل', add_session: '➕ حصة إضافية / تعويض', swap_student: '👥 حضر أخ/أخت بدل الطالب' };
+const REQ_KIND = { reschedule: '🔁 تأجيل / تغيير المعاد', cancel: '✖ إلغاء الحصة', absent: '🚫 الطالب ماحضرش', extend: '⏱ الحصة اتمدت', remove_student: '⛔ إيقاف الطالب', other: '💬 طلب', payment_info: '💳 تغيير رقم التحويل', add_session: '➕ حصة إضافية / تعويض', swap_student: '👥 حضر أخ/أخت بدل الطالب', new_student: '🆕 حصة مع طالب جديد' };
 async function openTutorRequests() {
   let list = [];
   try { list = await q(sb.from('tutor_requests').select('*').order('created_at', { ascending: false }).limit(40)); } catch (e) { return showToast(dbError(e), true); }
@@ -4429,7 +4429,8 @@ async function openTutorRequests() {
         ${r.status === 'pending' ? '<span class="badge b-pending">مستني</span>' : r.status === 'approved' ? '<span class="badge b-done">اتوافق</span>' : '<span class="badge b-cancel">اترفض</span>'}</div>
       ${r.kind === 'payment_info' ? `<div class="meta"><span>القديم: <b>${esc(r.old_value || '—')}</b></span><span>الجديد: <b class="pos">${esc(r.new_value || '')}</b></span></div>
         ${r.status === 'pending' ? `<div class="pill bad mt" style="display:inline-block;white-space:normal">⚠️ كلّم المعلمة على رقمها المعروف واتأكد إنها هي اللي طلبت قبل الموافقة</div>` : ''}` : `
-      <div class="meta"><span>الطالب: <b>${esc(s?.group_key ? '👥 ' + (s.group_name || 'مجموعة') : st?.name || '')}</b> <span class="sub small">${esc(fam?.name || '')}</span></span>
+      <div class="meta"><span>الطالب: <b>${esc(s?.group_key ? '👥 ' + (s.group_name || 'مجموعة') : st?.name || (r.kind === 'new_student' ? r.old_value || '' : ''))}</b> <span class="sub small">${esc(fam?.name || (r.kind === 'new_student' && !st ? 'طالب جديد — محتاج يتربط بملفه' : ''))}</span></span>
+        ${r.kind === 'new_student' && r.new_value ? `<span>المادة: <b>${esc(r.new_value)}</b></span>` : ''}
         ${s ? `<span>الحصة: <b>${fmtShortDate(s.scheduled_at)} ${timeStr(new Date(s.scheduled_at))}</b>${s.subject ? ' · ' + esc(s.subject) : ''}${isCancelled(s) ? ' <span class="neg">(ملغاة)</span>' : ''}</span>` : ''}
         ${r.proposed_at ? `<span>${r.kind === 'add_session' ? (r.scope === 'permanent' ? 'من' : 'المعاد') : 'المقترح'}: <b>${fmtShortDate(r.proposed_at)} ${timeStr(new Date(r.proposed_at))}</b> <span class="sub small">(القاهرة ${fmtTime(r.proposed_at, CAIRO_TZ)})</span></span>` : ''}
         ${r.proposed_minutes ? `<span>المدة: <b>${durLabel(r.proposed_minutes)}</b></span>` : ''}
@@ -4447,6 +4448,42 @@ async function openTutorRequests() {
   openModal(`طلبات المعلمات${pending.length ? ` (${pending.length})` : ''}`, `
     ${pending.length ? `<div class="list">${pending.map(card).join('')}</div>` : '<div class="empty">مفيش طلبات مستنية 👌</div>'}
     ${done.length ? `<details class="mt"><summary class="sub">آخر الطلبات اللي اتردّ عليها</summary><div class="list mt">${done.map(card).join('')}</div></details>` : ''}`);
+}
+// طلب "طالب جديد" من بوابة المعلمة: اختار الطالب الصح (لازم يكون متضاف في الأسر الأول) → الحصة تتسجل، ولو معادها فات تتعلم "تمت" ويتحفظ تقريرها، والطالب يتربط بالمعلمة
+function linkNewStudentRequest(r, qry) {
+  const tu = byId(state.tutors, r.tutor_id), want = norm(qry ?? r.old_value ?? '');
+  const score = st => { const n = norm(st.name || ''); return !want ? 0 : n === want ? 3 : n.startsWith(want) || want.startsWith(n) ? 2 : n.includes(want) || want.includes(n) ? 1 : 0; };
+  const list = state.students.map(st => ({ st, sc: score(st) })).filter(x => !want || x.sc > 0).sort((a, b) => b.sc - a.sc || (a.st.name || '').localeCompare(b.st.name || '', 'ar')).slice(0, 15);
+  openModal(`🆕 ربط طالب ${tu?.name || 'المعلمة'}`, `
+    <div class="card item mb" style="background:var(--warn-soft)">المعلمة كتبت: <b>${esc(r.old_value || '')}</b>${r.new_value ? ` · ${esc(r.new_value)}` : ''} — ${fmtShortDate(r.proposed_at)} ${timeStr(new Date(r.proposed_at))} · ${durLabel(r.proposed_minutes || 60)}
+      ${r.reason ? `<div class="small mt" style="white-space:pre-wrap">${esc(r.reason)}</div>` : ''}</div>
+    <div class="field"><label>دوّر على الطالب</label><input id="nsl-q" class="input" value="${esc(qry ?? r.old_value ?? '')}" onkeydown="if(event.key==='Enter')linkNewStudentRequest(window._nslR, this.value)"></div>
+    <div class="actions mb"><button class="btn btn-ghost sm" onclick="linkNewStudentRequest(window._nslR, document.getElementById('nsl-q').value)">🔎 بحث</button></div>
+    <div class="list">${list.length ? list.map(({ st }) => `<button class="card item" style="text-align:right;width:100%;cursor:pointer" onclick="_nslPick(${jsq(st.id)})"><b>${esc(st.name)}</b> <span class="sub small">· ${esc(byId(state.families, st.family_id)?.name || '')} · ${esc(st.grade_level || '')}</span></button>`).join('')
+      : '<div class="empty">مفيش طالب بالاسم ده — ضيفه الأول في أسرته وارجع للطلب</div>'}</div>
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="openTutorRequests()">رجوع</button></div>`);
+  window._nslR = r;
+  window._nslPick = studentId => {
+    const st = byId(state.students, studentId);
+    const pl = state.plans.find(p => p.student_id === studentId && p.tutor_id === r.tutor_id && (!r.new_value || norm(p.subject) === norm(r.new_value))) || state.plans.find(p => p.student_id === studentId && p.tutor_id === r.tutor_id);
+    const past = new Date(r.proposed_at) < new Date();
+    const topics = (r.reason || '').match(/📝 اللي اتعمل في الحصة: ([\s\S]*?)(\n💬|$)/)?.[1]?.trim() || null;
+    return openSessionForm(null, { student_id: studentId, tutor_id: r.tutor_id, subject: r.new_value || pl?.subject, plan_id: pl?.id, at: r.proposed_at, duration: r.proposed_minutes, repeat: 1,
+      notes: `بطلب ${tu?.name || 'المعلمة'} (طالب جديد من البوابة)`, title: `🆕 ${st?.name || ''} مع ${tu?.name || ''}`, notify: !past,
+      intro: `<div class="card item mb" style="background:var(--warn-soft)">${past ? '<b>المعاد فات — الحصة هتتسجل "تمت" وتقرير المعلمة هيتحفظ عليها.</b><br>' : ''}${pl ? '' : '⚠️ أول مرة الطالب ده مع المعلمة — <b>اكتب سعر المعلمة</b> (هيتسجل في الخطة كسعر مؤقت لحد ما تأكده).<br>'}راجع السعر قبل الحفظ.</div>`,
+      onDone: async rows => {
+        const at = rows[0].scheduled_at, dur = rows[0].duration_minutes;
+        const ses = await q(sb.from('sessions').select('id').eq('student_id', studentId).eq('tutor_id', r.tutor_id).eq('scheduled_at', at).limit(1));
+        const sid = ses[0]?.id;
+        if (sid && past) {
+          await q(sb.from('sessions').update({ status: 'done', actual_minutes: dur }).eq('id', sid));
+          if (topics) await sb.from('session_reports').insert({ session_id: sid, tutor_id: r.tutor_id, attended: true, minutes: dur, topics });
+        }
+        if (!pl) await sb.from('student_subjects').insert({ student_id: studentId, tutor_id: r.tutor_id, subject: rows[0].subject || r.new_value || 'مادة', tutor_rate_egp: rows[0].tutor_cost_egp, rate_confirmed: false });
+        await q(sb.from('tutor_requests').update({ student_id: studentId, session_id: sid || null }).eq('id', r.id));
+        await decideRequest(r, 'approved', `اتسجلت الحصة على ${st?.name || ''}${past ? ' ✓' : ''}`);
+      } });
+  };
 }
 async function decideRequest(r, status, note) {
   await q(sb.from('tutor_requests').update({ status, decision_note: note || null, decided_by: currentUser.id, decided_at: new Date().toISOString() }).eq('id', r.id));
@@ -4471,6 +4508,7 @@ async function approveTutorRequest(id) {
         intro: `<div class="card item mb" style="background:var(--warn-soft)">${new Date(r.proposed_at) < new Date() ? '<b>⚠️ الحصة دي معادها فات — المعلمة بتقول إنها اتعملت ومتسجلتش. بعد الإضافة سجّلها "تمت".</b><br>' : ''}راجع المعاد والسعر${r.scope === 'permanent' ? ' وعدد الأسابيع' : ''} قبل الإضافة — الحصة هتتعمل والمعلمة هيوصلها إشعار بالموافقة.${r.reason ? `<div class="small mt">📝 ${esc(r.reason)}</div>` : ''}</div>`,
         onDone: () => decideRequest(r, 'approved') });
     }
+    if (r.kind === 'new_student') return linkNewStudentRequest(r);
     if (r.kind === 'swap_student') {
       const to = byId(state.students, r.new_value);
       if (!s || !to) return showToast('الحصة أو الطالب مش موجودين', true);

@@ -65,7 +65,7 @@ async function tutorRefresh() {
         q(sb.from('tutor_payouts').select('*').eq('tutor_id', T.preview).eq('paid', true).order('paid_at', { ascending: false }))]);
       T.week = w; T.monthRows = m;
       try { const rq = await q(sb.from('tutor_requests').select('*').eq('tutor_id', T.preview).order('created_at', { ascending: false }).limit(20));
-        T.requests = rq.map(r => ({ ...r, student_name: byId(state.students, r.student_id)?.name || r.new_value, session_at: (w.concat(m).find(x => x.id === r.session_id) || {}).scheduled_at })); } catch (e) { T.requests = []; }
+        T.requests = rq.map(r => ({ ...r, student_name: byId(state.students, r.student_id)?.name || (r.kind === 'new_student' ? r.old_value : r.new_value), session_at: (w.concat(m).find(x => x.id === r.session_id) || {}).scheduled_at })); } catch (e) { T.requests = []; }
       T.payouts = po.map(p => ({ ...p, paid_at: p.paid_at || p.created_at }));
       try { const nowI = new Date().toISOString(); T.occ = await q(sb.from('occasions').select('*').eq('target', 'tutor').eq('tutor_id', T.preview).is('seen_at', null).lte('show_from', nowI).gte('show_until', nowI).order('created_at', { ascending: false }).limit(3)); } catch (e) { T.occ = []; }
       try { T.reports = await q(sb.from('session_reports').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString())); } catch (e) { T.reports = []; }
@@ -174,7 +174,7 @@ function tutorRender() {
         <div class="sub small">اكتبي تقرير قصير بعد كل حصة (المدة واللي اتشرح والواجب) — الإشراف بيبعته لولي الأمر، وكده حسابك بيتأكد أول بأول.</div>
         ${needRep.filter(s => !occ.some(o => o.id === s.id)).map(s => `<div class="item-head mt" style="gap:8px"><span>${esc(s.group_key ? '👥 ' + (s.group_name || 'مجموعة') : s.student_name)} <span class="sub small">${esc(relDayLabel(s.scheduled_at, CAIRO_TZ))} ${tTime(s.scheduled_at)}</span></span>${tRepBtn(s)}</div>`).join('')}</div>` : ''}
       ${tutorRequestsHtml()}
-      ${(T.students || []).length ? `<div class="actions mb"><button class="btn btn-ghost sm" onclick="tutorPickForAdd()">➕ عملتي حصة مش ظاهرة هنا؟ سجّليها</button></div>` : ''}
+      <div class="actions mb"><button class="btn btn-ghost sm" onclick="tutorPickForAdd()">➕ عملتي حصة مش ظاهرة هنا؟ سجّليها</button></div>
       ${days.length ? days.map(k => `<div class="section-title"><h2>${k === todayKey ? 'النهارده' : esc(relDayLabel(byDay[k][0].scheduled_at, CAIRO_TZ))}</h2></div>
         <div class="list">${byDay[k].map(s => tutorSessionCard(s)).join('')}</div>`).join('')
         : '<div class="card empty">مفيش حصص في الأيام الجاية 👌<br><span class="small">أي حصة الإشراف يحجزها هتظهر هنا على طول، ويوصلك تذكير قبلها.</span></div>'}
@@ -285,6 +285,7 @@ const T_REQ = {
   payment_info: { l: 'تغيير رقم التحويل', icon: '💳' },
   add_session: { l: 'حصة إضافية / تعويض', icon: '➕' },
   swap_student: { l: 'اللي حضر أخ/أخت تاني', icon: '👥' },
+  new_student: { l: 'حصة مع طالب جديد', icon: '🆕' },
 };
 const T_REQ_ST = { pending: ['⏳ مستني الرد', 'b-pending'], approved: ['✅ اتوافق', 'b-done'], rejected: ['❌ اترفض', 'b-cancel'] };
 const tPendingFor = s => (T.requests || []).find(r => r.session_id === s.id && r.status === 'pending');
@@ -302,7 +303,52 @@ function tutorPickForAdd() {
   if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بتبعت الطلبات من حسابها');
   const rows = T.students || [];
   openModal('➕ حصة مش متسجلة', `<p class="sub small">اختاري الطالب، وبعدها اليوم والساعة والمدة (لو الحصة اتعملت خلاص اختاري معادها اللي فات). الطلب بيروح للإشراف يوافق عليه، وبعدها تقدري تكتبي التقرير.</p>
-    <div class="list">${rows.map(r => `<button class="card item" style="text-align:right;width:100%;cursor:pointer" onclick="tutorRequest(null, ${jsq(r.student_id)}, ${jsq(r.subject || '')}, 'add_session')"><b>${esc(r.student_name)}</b> <span class="sub small">· ${esc(r.subject || '')}</span></button>`).join('')}</div>`);
+    <div class="list">${rows.map(r => `<button class="card item" style="text-align:right;width:100%;cursor:pointer" onclick="tutorRequest(null, ${jsq(r.student_id)}, ${jsq(r.subject || '')}, 'add_session')"><b>${esc(r.student_name)}</b> <span class="sub small">· ${esc(r.subject || '')}</span></button>`).join('')}
+      <button class="card item" style="text-align:right;width:100%;cursor:pointer;border-style:dashed" onclick="tutorNewStudent()"><b>🆕 طالب جديد مش في القايمة</b><div class="sub small">اكتبي اسمه والمادة واللي اتعمل في الحصة، والإشراف يكمّل الباقي</div></button></div>`);
+}
+// حصة مع طالب جديد لسه مش مربوط بالمعلمة: بتسجل الاسم + المادة + التقرير، والإشراف بيربطه بالطالب الصح وقت الموافقة
+function tutorNewStudent() {
+  if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بتبعت الطلبات من حسابها');
+  const ns = { mins: 60 }; window._ns = ns;
+  const now = new Date(), t0 = timeStr(new Date(Math.floor(now.getTime() / 18e5) * 18e5));
+  window._nsRender = () => {
+    document.getElementById('modal-body').innerHTML = `
+      <p class="sub small">بدأتي مع طالب جديد ومش لاقياه في القايمة؟ سجّلي الحصة هنا واكتبي اللي اتعمل فيها، والإشراف هيربطه بملفه وهيظهر عندك بعد كده.</p>
+      <div class="field-row"><div class="field"><label>اسم الطالب</label><input id="ns-name" class="input" maxlength="60" placeholder="مثال: سلطان" value="${esc(ns.name || '')}" oninput="_ns.name=this.value"></div>
+        <div class="field"><label>المادة</label><input id="ns-subj" class="input" maxlength="60" placeholder="مثال: كيمياء" value="${esc(ns.subj || '')}" oninput="_ns.subj=this.value"></div></div>
+      <div class="field-row"><div class="field"><label>يوم الحصة</label><input id="ns-date" type="date" class="input" value="${esc(ns.date || dateStr(now))}" onchange="_ns.date=this.value"></div>
+        <div class="field"><label>الساعة (بتوقيت القاهرة)</label><input id="ns-time" type="time" class="input" value="${esc(ns.time || t0)}" onchange="_ns.time=this.value"></div></div>
+      <div class="field"><label>المدة</label><div class="chips" style="margin:0">${[30, 45, 60, 90, 120, 150, 180, 240].map(m => `<button type="button" class="chip ${ns.mins === m ? 'active' : ''}" onclick="_ns.mins=${m}; _nsRender()">${durLabel(m)}</button>`).join('')}</div></div>
+      ${hmHtml('ns_hm', ns.mins)}
+      <div class="field"><label>اللي اتعمل في الحصة (التقرير)</label><textarea id="ns-topics" class="input" placeholder="مثال: مراجعة شابتر 1 وحل أسئلة" oninput="_ns.topics=this.value">${esc(ns.topics || '')}</textarea></div>
+      <div class="field"><label>ملاحظة للإشراف (اختياري)</label><textarea id="ns-note" class="input" placeholder="مثال: أخو مريم / الأسرة كلمتني على الجروب" oninput="_ns.note=this.value">${esc(ns.note || '')}</textarea></div>
+      <div id="form-error" class="err hidden"></div>
+      <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="_nsSend()">تسجيل الحصة</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>`;
+    hmWire('ns_hm', v => { ns.mins = v; document.querySelectorAll('#modal-body .chips .chip').forEach(c => c.classList.remove('active')); });
+  };
+  openModal('🆕 حصة مع طالب جديد', ''); window._nsRender();
+  window._nsSend = () => runSubmit(async () => {
+    const name = (ns.name || '').trim(), subj = (ns.subj || '').trim(), topics = (ns.topics || '').trim();
+    if (!name) return formError('اكتبي اسم الطالب');
+    if (!subj) return formError('اكتبي المادة');
+    if (!(ns.mins >= 15 && ns.mins <= 240)) return formError('المدة لازم تكون بين ربع ساعة و4 ساعات');
+    const d = new Date(`${document.getElementById('ns-date').value}T${document.getElementById('ns-time').value}`);
+    if (isNaN(d)) return formError('اختاري اليوم والساعة');
+    if (d.getTime() < Date.now() - 14 * 864e5) return formError('الحصة دي قديمة أوي — ابعتي تفاصيلها للإشراف على الجروب');
+    if (d.getTime() <= Date.now() && !topics) return formError('اكتبي اللي اتعمل في الحصة عشان يبقى ده التقرير');
+    const { error } = await sb.rpc('tutor_request_new_student', { p_name: name, p_subject: subj, p_at: d.toISOString(), p_minutes: ns.mins, p_topics: topics, p_note: ns.note || '' });
+    if (error) throw /duplicate/.test(error.message || '') ? new Error('الحصة دي متسجلة قبل كده ومستنية الإشراف') : error;
+    const text = `السلام عليكم 👋 — ${T.me.name}
+🆕 حصة مع طالب جديد: ${name} — ${subj}
+📅 ${relDayLabel(d.toISOString(), CAIRO_TZ)} الساعة ${tTime(d.toISOString())} — ${durLabel(ns.mins)}${topics ? `\n📝 ${topics}` : ''}
+(متسجلة على بوابة المعلمات — محتاجة تتربط بملف الطالب)`;
+    window._rqText = text;
+    openModal('✅ الحصة اتسجلت', `<p>الإشراف هيربط الطالب بملفه ويأكد الحصة، وهيوصلك إشعار. بعدها الطالب هيظهر في قايمتك على طول.</p>
+      <div class="msg-preview mt">${esc(text)}</div>
+      <div class="modal-foot" style="flex-wrap:wrap">${T.me.group ? `<button class="btn btn-wa" onclick="copyAndOpen(window._rqText, ${jsq(T.me.group)}); closeModal()">💬 انسخي وافتحي جروب الإشراف</button>` : ''}
+        <button class="btn btn-ghost" onclick="copyText(window._rqText,'اتنسخ ✓')">📋 نسخ الرسالة</button></div>`);
+    tutorRefresh();
+  });
 }
 function tutorRequest(sessionId, studentId, subject, preset) {
   if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بتبعت الطلبات من حسابها');
