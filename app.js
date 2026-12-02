@@ -1119,6 +1119,8 @@ async function openSessionForm(id, prefill = {}) {
       else if (p.tutor_rate_egp != null) $('tutor_cost_egp').value = p.tutor_rate_egp;
       else if (t && t.default_rate_egp != null) $('tutor_cost_egp').value = t.default_rate_egp;
     }
+    if (p.student_price != null && $('kind').value !== 'trial') $('student_price').value = p.student_price;
+    else if ($('kind').value !== 'trial') { const st0 = byId(state.students, stSel.value); if (st0?.default_price != null) $('student_price').value = st0.default_price; }
     if (p.meeting_link && !$('meeting_link').value) $('meeting_link').value = p.meeting_link;
     document.querySelectorAll('#plan-picks .stu').forEach(b => b.classList.toggle('picked', b.dataset.pid === p.id));
     totals();
@@ -1512,7 +1514,7 @@ function openStudentForm(familyId, id) {
   const plans = s ? plansOf(s.id) : [];
   const planBlock = `<div class="field"><label>المواد والمعلمين</label>
     <datalist id="subj-list2">${SUBJECT_LIST.map(x => `<option value="${x}">`).join('')}</datalist>
-    <div class="plan-head small sub"><span>المادة</span><span>بالأسبوع</span><span>المعلم</span><span>أجره/س</span><span></span></div>
+    <div class="plan-head small sub"><span>المادة</span><span>بالأسبوع</span><span>المعلم</span><span>أجره/س</span><span>سعر الأسرة</span><span></span></div>
     <div id="plan-rows">${(plans.length ? plans : [{}]).map(planRowHtml).join('')}</div>
     <button type="button" class="btn btn-ghost sm" onclick="document.getElementById('plan-rows').insertAdjacentHTML('beforeend', planRowHtml())">+ مادة</button></div>`;
   const del = s && isAdmin ? `<button type="button" class="btn btn-danger" style="margin-top:6px" onclick="closeModal(); confirmDelete(${jsq('الطالب ' + s.name)}, () => q(sb.from('students').delete().eq('id', ${jsq(s.id)})))">حذف الطالب</button>` : '';
@@ -1529,6 +1531,8 @@ function openStudentForm(familyId, id) {
       weekly_sessions: r.querySelector('.pl-weekly').value ? Number(r.querySelector('.pl-weekly').value) : null,
       tutor_id: r.querySelector('.pl-tutor').value || null,
       tutor_rate_egp: r.querySelector('.pl-rate').value ? Number(r.querySelector('.pl-rate').value) : null,
+      student_price: r.querySelector('.pl-price').value ? Number(r.querySelector('.pl-price').value) : null,
+      ...(r.dataset.rc ? { rate_confirmed: r.dataset.rc === '1' } : {}),
     })).filter(x => x.subject);
     if (s) await q(sb.from('student_subjects').delete().eq('student_id', sid));
     if (rows.length) await q(sb.from('student_subjects').insert(rows));
@@ -1536,11 +1540,12 @@ function openStudentForm(familyId, id) {
   });
 }
 function planRowHtml(p = {}) {
-  return `<div class="plan-row">
+  return `<div class="plan-row"${p.id ? ` data-rc="${p.rate_confirmed === false ? '0' : '1'}"` : ''}>
     <input class="input pl-subject" placeholder="المادة" value="${esc(p.subject || '')}" list="subj-list2">
     <input class="input pl-weekly" type="number" min="1" max="14" inputmode="numeric" placeholder="×أسبوع" value="${esc(p.weekly_sessions ?? '')}">
     <select class="input pl-tutor"><option value="">— بدون —</option>${state.tutors.map(t => `<option value="${esc(t.id)}" ${t.id === p.tutor_id ? 'selected' : ''}>${esc(tutLabel(t))}</option>`).join('')}</select>
     <input class="input pl-rate" type="number" min="0" step="5" inputmode="numeric" placeholder="أجر/س" title="أجر المعلم في الساعة للطالب ده (لو مختلف عن أجره الافتراضي)" value="${esc(p.tutor_rate_egp ?? '')}">
+    <input class="input pl-price" type="number" min="0" step="0.5" inputmode="decimal" placeholder="سعر الأسرة" title="سعر الساعة للأسرة في المادة دي — سيبه فاضي لو زي سعر الطالب العام" value="${esc(p.student_price ?? '')}">
     <button type="button" class="btn btn-ghost icon" onclick="this.parentElement.remove()">✕</button>
   </div>`;
 }
