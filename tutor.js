@@ -45,7 +45,7 @@ async function tutorPreviewRows(from, to) { // نفس شكل tutor_sessions بس
   return rows.map(s => { const st = byId(state.students, s.student_id) || {};
     const pl = state.plans.find(p => p.student_id === s.student_id && p.tutor_id === s.tutor_id && p.meeting_link);
     const fam = s.family_block ? byId(state.families, st.family_id) : null;
-    return { ...s, student_name: st.name, grade: st.grade_level, en: !!st.curriculum && st.curriculum !== 'arabic', meeting_link: s.meeting_link || pl?.meeting_link || null,
+    return { ...s, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(s.student_id, s.subject) : (!!st.curriculum && st.curriculum !== 'arabic'), meeting_link: s.meeting_link || pl?.meeting_link || null,
       ...(fam ? { family_label: famBlockLabel(fam), kids: state.students.filter(x => x.family_id === fam.id).map(x => ({ id: x.id, name: x.name })) } : {}) }; });
 }
 // حصص الأسرة: اسم "أولاد أم فلان" + الأولاد + مين حضر (من التقرير)
@@ -70,7 +70,7 @@ async function tutorRefresh() {
       try { const nowI = new Date().toISOString(); T.occ = await q(sb.from('occasions').select('*').eq('target', 'tutor').eq('tutor_id', T.preview).is('seen_at', null).lte('show_from', nowI).gte('show_until', nowI).order('created_at', { ascending: false }).limit(3)); } catch (e) { T.occ = []; }
       try { T.reports = await q(sb.from('session_reports').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString())); } catch (e) { T.reports = []; }
       T.students = state.plans.filter(p => p.tutor_id === T.preview).map(p => { const st = byId(state.students, p.student_id) || {};
-        return { student_id: p.student_id, student_name: st.name, grade: st.grade_level, en: !!st.curriculum && st.curriculum !== 'arabic', subject: p.subject, meeting_link: p.meeting_link, rate: p.tutor_rate_egp ?? byId(state.tutors, T.preview)?.default_rate_egp, weekly: p.weekly_sessions }; })
+        return { student_id: p.student_id, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(p.student_id, p.subject) : (!!st.curriculum && st.curriculum !== 'arabic'), subject: p.subject, meeting_link: p.meeting_link, rate: p.tutor_rate_egp ?? byId(state.tutors, T.preview)?.default_rate_egp, weekly: p.weekly_sessions }; })
         .sort((a, b) => (a.student_name || '').localeCompare(b.student_name || '', 'ar'));
       tutorRender();
     } catch (e) { showToast(dbError(e), true); }
