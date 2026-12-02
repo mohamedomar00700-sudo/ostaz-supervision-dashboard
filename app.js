@@ -1435,7 +1435,7 @@ function renderFamilies() {
         ${studs.map(s => `<button class="stu-row" onclick="openStudentProfile(${jsq(s.id)})">
           <div class="stu-top"><b>${esc(s.name)}</b><span class="num">${s.default_price != null ? `${fmt(s.default_price)} ${esc(f.currency)}<span class="sub small">/ساعة</span>${s.price_tentative ? ' <span class="warn-txt small" style="cursor:pointer" onclick="event.stopPropagation(); openPendingRates()">💰 مؤقت</span>' : ''}` : '<span class="neg">بدون سعر</span>'}</span></div>
           <div class="sub small">${esc(s.grade_level)} · ${esc(CURRICULA[s.curriculum])}</div>
-          ${plansOf(s.id).length ? `<div class="plan-lines">${plansOf(s.id).map(p => `<span class="plan ${p.tutor_id ? '' : 'no-tutor'}">${esc(planLabel(p))}</span>`).join('')}</div>` : ''}
+          ${plansOf(s.id).length ? `<div class="plan-lines">${plansOf(s.id).map(p => `<span class="plan ${p.tutor_id ? '' : 'no-tutor'}">${esc(planLabel(p))}${p.student_price != null ? ` · <b>${fmt(p.student_price)} ${esc(f.currency)}</b>` : ''}</span>`).join('')}</div>` : ''}
           ${s.notes ? `<div class="small warn-note">⚠️ ${esc(s.notes)}</div>` : ''}
         </button>`).join('')}
         <button class="stu" style="background:transparent;border:1px dashed var(--brand)" onclick="openStudentForm(${fid})">+ طالب</button>
@@ -3385,7 +3385,7 @@ async function openStudentProfile(studentId) {
       return `<h3>الحصص اللي تمت</h3><div class="card scrollx mb"><table><thead><tr><th>الشهر</th><th>الحصص</th><th>المواد</th><th>الوقت</th></tr></thead><tbody>
         ${months.map(m => `<tr><td>${m.label}</td><td class="num"><b>${m.x ? fmtU(m.x.n) : 0}</b></td><td class="small">${m.x ? Object.entries(m.x.subj).map(([k, n]) => `${esc(k)} ${n}`).join('، ') : '—'}</td><td class="num">${m.x ? durLabel(m.x.mins) : '—'}</td></tr>`).join('')}
         </tbody></table></div>`; })()}
-    ${plansOf(st.id).length ? `<h3>المواد</h3><div class="plan-lines mb">${plansOf(st.id).map(p => `<span class="plan ${p.tutor_id ? '' : 'no-tutor'}">${esc(planLabel(p))}</span>`).join('')}</div>` : ''}
+    ${plansOf(st.id).length ? `<h3>المواد</h3><div class="plan-lines mb">${plansOf(st.id).map(p => `<span class="plan ${p.tutor_id ? '' : 'no-tutor'}">${esc(planLabel(p))}${p.student_price != null ? ` · <b>${fmt(p.student_price)} ${esc(fam?.currency || '')}</b>` : ''}</span>`).join('')}</div>` : ''}
     ${st.notes ? `<div class="warn-note small mb">⚠️ ${esc(st.notes)}</div>` : ''}
     <h3>الحصص الجاية</h3>${upcoming.map(line).join('') || '<div class="sub small mb">مفيش حصص جاية محجوزة</div>'}
     <h3 class="mt">آخر الحصص</h3>${recent.map(line).join('') || '<div class="sub small">لا يوجد</div>'}
