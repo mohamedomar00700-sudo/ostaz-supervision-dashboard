@@ -283,7 +283,7 @@ async function loadMasters() {
     q(sb.from('family_balances').select('*')),
     q(sb.from('tutor_balances').select('*')),
     q(sb.from('student_subjects').select('*').order('created_at')),
-    q(sb.from('sessions').select('student_id,tutor_id,subject,status,family_block').in('status', ['done', 'scheduled']).gte('scheduled_at', new Date(Date.now() - 30 * 864e5).toISOString()).limit(5000)),
+    fetchAll(() => sb.from('sessions').select('student_id,tutor_id,subject,status,family_block').in('status', ['done', 'scheduled']).gte('scheduled_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('id')),
   ]);
   state.plans = plans;
   state.actPairs = act; // مين بيدرّس مين: حصص تمت آخر 30 يوم + الجاية
@@ -927,7 +927,7 @@ async function occCampaign(campaign) {
   if (c.approx && !confirm(`تاريخ ${c.l} تقريبي (${c.date}) — حسب رؤية الهلال. تكمل؟`)) return;
   try {
     const since = new Date(Date.now() - 45 * 864e5).toISOString();
-    const act = await q(sb.from('sessions').select('student_id,tutor_id').gte('scheduled_at', since).limit(5000));
+    const act = await fetchAll(() => sb.from('sessions').select('student_id,tutor_id').gte('scheduled_at', since).order('id'));
     const tutIds = [...new Set(act.map(r => r.tutor_id).filter(Boolean))];
     const famIds = [...new Set(act.map(r => byId(state.students, r.student_id)?.family_id).filter(Boolean))]
       .filter(fid => { const f = byId(state.families, fid); return f && (c.who.families === 'all' || (c.who.families || []).includes(f.country)); });
@@ -1563,7 +1563,7 @@ async function openFamilyStatement(familyId) {
   try {
     const [tx, ss] = await Promise.all([
       q(sb.from('family_transactions').select('*').eq('family_id', familyId)),
-      studIds.length ? q(sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done')) : [],
+      studIds.length ? fetchAll(() => sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done').order('id')) : [],
     ]);
     const rows = [
       ...tx.map(t => ({ at: t.created_at, desc: (t.type === 'refund' ? 'استرداد' : t.type === 'discount' ? '🎁 خصم' : 'دفعة') + (t.note ? ` — ${t.note}` : ''), amt: t.type === 'refund' ? -Number(t.amount) : Number(t.amount), id: t.id, kind: 'tx' })),
@@ -1739,10 +1739,10 @@ async function openFamilyInvoice(familyId, which = null, detailed = false) {
   const studIds = state.students.filter(s => s.family_id === familyId).map(s => s.id);
   try {
     const [ss, tx, ssBefore, txBefore] = await Promise.all([
-      studIds.length ? q(sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done')
-        .gte('scheduled_at', p.from.toISOString()).lt('scheduled_at', p.to.toISOString()).order('scheduled_at')) : [],
+      studIds.length ? fetchAll(() => sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done')
+        .gte('scheduled_at', p.from.toISOString()).lt('scheduled_at', p.to.toISOString()).order('scheduled_at').order('id')) : [],
       q(sb.from('family_transactions').select('*').eq('family_id', familyId).gte('created_at', p.from.toISOString()).lt('created_at', p.to.toISOString())),
-      studIds.length ? q(sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done').lt('scheduled_at', p.from.toISOString())) : [],
+      studIds.length ? fetchAll(() => sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done').lt('scheduled_at', p.from.toISOString()).order('id')) : [],
       q(sb.from('family_transactions').select('*').eq('family_id', familyId).lt('created_at', p.from.toISOString())),
     ]);
     const c = COUNTRIES[f.country] || COUNTRIES['مصر'];
@@ -1802,7 +1802,7 @@ async function openTutorPeriodMessage(tutorId, detailed = false) {
   const t = byId(state.tutors, tutorId), r = state.fin?.range || finRange();
   try {
     const [ss, po] = await Promise.all([
-      q(sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done').gte('scheduled_at', r.fromD.toISOString()).lt('scheduled_at', r.toD.toISOString()).order('scheduled_at')),
+      fetchAll(() => sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done').gte('scheduled_at', r.fromD.toISOString()).lt('scheduled_at', r.toD.toISOString()).order('scheduled_at').order('id')),
       q(sb.from('tutor_payouts').select('*').eq('tutor_id', tutorId).eq('paid', true).gte('created_at', r.fromD.toISOString()).lt('created_at', r.toD.toISOString())),
     ]);
     const oc = occurrences(ss);
@@ -1993,7 +1993,7 @@ async function openTutorStatement(tutorId) {
   const t = byId(state.tutors, tutorId);
   try {
     const [ss, po] = await Promise.all([
-      q(sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done')),
+      fetchAll(() => sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done').order('id')),
       q(sb.from('tutor_payouts').select('*').eq('tutor_id', tutorId)),
     ]);
     const rows = [
@@ -2095,9 +2095,9 @@ async function loadFinance(silent) {
     const nowM = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const mTo = addMonths(r.toD > addMonths(nowM, 1) ? r.toD : addMonths(nowM, 1), -1); // لازم يغطي السنة الدراسية دي عشان المقارنة
     const [sessions, tx, payouts, expenses, monthly, history] = await Promise.all([
-      q(sb.from('sessions').select('*').gte('scheduled_at', r.fromD.toISOString()).lt('scheduled_at', r.toD.toISOString())),
-      q(sb.from('family_transactions').select('*').gte('created_at', r.fromD.toISOString()).lt('created_at', r.toD.toISOString()).order('created_at', { ascending: false })),
-      q(sb.from('tutor_payouts').select('*').gte('created_at', r.fromD.toISOString()).lt('created_at', r.toD.toISOString()).order('created_at', { ascending: false })),
+      fetchAll(() => sb.from('sessions').select('*').gte('scheduled_at', r.fromD.toISOString()).lt('scheduled_at', r.toD.toISOString()).order('id')),
+      fetchAll(() => sb.from('family_transactions').select('*').gte('created_at', r.fromD.toISOString()).lt('created_at', r.toD.toISOString()).order('created_at', { ascending: false }).order('id')),
+      fetchAll(() => sb.from('tutor_payouts').select('*').gte('created_at', r.fromD.toISOString()).lt('created_at', r.toD.toISOString()).order('created_at', { ascending: false }).order('id')),
       isAdmin ? q(sb.from('expenses').select('*').gte('period_month', dateStr(new Date(r.fromD.getFullYear(), r.fromD.getMonth(), 1))).lt('period_month', dateStr(r.toD)).order('period_month', { ascending: false }).order('paid_at', { ascending: false })) : [],
       isAdmin ? sb.rpc('finance_monthly', { p_from: dateStr(mFrom), p_to: dateStr(mTo) }).then(x => x.data || []) : [],
       isAdmin ? sb.from('finance_history').select('*').order('period_start').then(x => x.data || []) : [],
@@ -2491,7 +2491,7 @@ function famBreakdownHtml(ss, cur) {
 async function openFamilyStatement(familyId) {
   const f = byId(state.families, familyId), cur = f.currency, ids = state.students.filter(s => s.family_id === familyId).map(s => s.id);
   try {
-    const [ss, tx, old] = await Promise.all([ids.length ? q(sb.from('sessions').select('*').in('student_id', ids).eq('status', 'done').order('scheduled_at')) : [], q(sb.from('family_transactions').select('*').eq('family_id', familyId).order('created_at')),
+    const [ss, tx, old] = await Promise.all([ids.length ? fetchAll(() => sb.from('sessions').select('*').in('student_id', ids).eq('status', 'done').order('scheduled_at').order('id')) : [], q(sb.from('family_transactions').select('*').eq('family_id', familyId).order('created_at')),
       sb.from('family_history').select('*').eq('family_id', familyId).order('month').then(x => x.data || [])]);
     const byM = {};
     ss.forEach(s => { const k = monthKey(new Date(s.scheduled_at)); const x = byM[k] ||= { charge: 0, mins: 0, paid: 0 }; const c = charges(s).fam; x.charge += c; if (c > 0) x.mins += sMins(s); });
@@ -3124,7 +3124,8 @@ async function openTutorStatementMessage(tutorId) {
     const since = po[0]?.paid_at || po[0]?.created_at || null;
     let qq = sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done').order('scheduled_at');
     if (since) qq = qq.gt('scheduled_at', since);
-    const ss = await q(qq);
+    qq = qq.order('id');
+    const ss = await fetchAll(() => qq);
     const b = tutBalance(t);
     const bl = tutorBlocksText(ss);
     const due = Math.round(b.due * 100) / 100;
@@ -3245,7 +3246,7 @@ async function loadReports() {
   const r = repRange();
   setLoading(true);
   try {
-    state.rep = { rows: await q(sb.from('sessions').select('*').gte('scheduled_at', r.from.toISOString()).lt('scheduled_at', r.to.toISOString()).order('scheduled_at')), r };
+    state.rep = { rows: await fetchAll(() => sb.from('sessions').select('*').gte('scheduled_at', r.from.toISOString()).lt('scheduled_at', r.to.toISOString()).order('scheduled_at').order('id')), r };
     renderReports();
   } catch (e) { showToast(dbError(e), true); } finally { setLoading(false); }
 }
@@ -4010,7 +4011,7 @@ async function openSchedule(kind, id, range = 'week') {
   else if (kind === 'family') { const ids = state.students.filter(s => s.family_id === id).map(s => s.id); if (!ids.length) return showToast('الأسرة مفيهاش طلاب', true); qq = qq.in('student_id', ids); }
   else qq = qq.eq('student_id', id);
   let rows;
-  try { rows = await q(qq); } catch (e) { return showToast(dbError(e), true); }
+  try { qq = qq.order('id'); rows = await fetchAll(() => qq); } catch (e) { return showToast(dbError(e), true); }
   window._scRows = rows;
   const subj = schedSubject(kind, id);
   const render = () => {
@@ -5680,7 +5681,7 @@ async function openTutorStatements(mode = 'since') {
   try {
     [po, ss] = await Promise.all([
       mode === 'since' ? q(sb.from('tutor_payouts').select('tutor_id,period_end,paid_at').eq('paid', true)) : [],
-      q(sb.from('sessions').select('*').eq('status', 'done').gte('scheduled_at', dayStartIso(mode === 'since' ? floorYmd : monthYmd)).order('scheduled_at')),
+      fetchAll(() => sb.from('sessions').select('*').eq('status', 'done').gte('scheduled_at', dayStartIso(mode === 'since' ? floorYmd : monthYmd)).order('scheduled_at').order('id')),
     ]);
   } catch (e) { showToast(dbError(e), true); return; }
   // آخر دفعة لكل معلمة → الحصص اللي بعدها بس
@@ -5750,7 +5751,7 @@ async function exportMonth(ymStr) {
   try {
     showToast('بجهّز الملف…');
     [ss, XLSX] = await Promise.all([
-      q(sb.from('sessions').select('*').gte('scheduled_at', fromIso).lt('scheduled_at', toIso).neq('status', 'cancelled_by_academy').order('scheduled_at')),
+      fetchAll(() => sb.from('sessions').select('*').gte('scheduled_at', fromIso).lt('scheduled_at', toIso).neq('status', 'cancelled_by_academy').order('scheduled_at').order('id')),
       loadXLSX(),
     ]);
   } catch (e) { showToast(e?.message ? dbError(e) : 'ما قدرتش أحمّل مكتبة Excel — جرّب تاني', true); return; }
@@ -5815,8 +5816,8 @@ async function loadStudentView(force) {
   const el = document.getElementById('students-view'); if (!el) return;
   if (!SF.data || force || Date.now() - SF.at > 5 * 60e3) {
     if (!SF.data) el.innerHTML = '<div class="card empty">بيحمّل…</div>';
-    try { SF.data = await q(sb.from('sessions').select('student_id,tutor_id,subject,scheduled_at,status,family_block')
-      .gte('scheduled_at', new Date(Date.now() - 60 * 864e5).toISOString()).in('status', ['done', 'scheduled']).order('scheduled_at')); SF.at = Date.now(); }
+    try { SF.data = await fetchAll(() => sb.from('sessions').select('student_id,tutor_id,subject,scheduled_at,status,family_block')
+      .gte('scheduled_at', new Date(Date.now() - 60 * 864e5).toISOString()).in('status', ['done', 'scheduled']).order('scheduled_at').order('id')); SF.at = Date.now(); }
     catch (e) { el.innerHTML = `<div class="card empty">${esc(dbError(e))}</div>`; return; }
   }
   renderStudents();
