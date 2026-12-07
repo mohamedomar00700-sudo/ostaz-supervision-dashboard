@@ -14,7 +14,23 @@ async function enterTutor(me) {
   await tutorRefresh();
   tutorAlertIcon();
   if (!window._ttick) window._ttick = setInterval(() => { if (!document.hidden && T.tab === 'today') tutorRender(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && T.me) tutorRefresh(); });
+  // تحديث تلقائي: المعلمة مش محتاجة تقفل التطبيق وتفتحه — الحصص اللي الإشراف بيسجلها بتظهر لوحدها
+  // (كل دقيقة والتطبيق مفتوح، وأول ما ترجعله أو النت يرجع) — ومن غير ما يقاطعها لو فاتحة نافذة أو بتكتب
+  const tAutoRefresh = (force) => {
+    if (!T.me || document.hidden) return;
+    if (!document.getElementById('modal').classList.contains('hidden')) return;
+    const ae = document.activeElement; if (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) return;
+    if (!force && Date.now() - (T._lastRefresh || 0) < 20000) return;
+    T._lastRefresh = Date.now(); tutorRefresh().catch(() => {});
+  };
+  if (!window._tauto) {
+    window._tauto = setInterval(() => tAutoRefresh(false), 60000);
+    document.addEventListener('visibilitychange', () => tAutoRefresh(true));
+    window.addEventListener('focus', () => tAutoRefresh(false));
+    window.addEventListener('pageshow', () => tAutoRefresh(true));
+    window.addEventListener('online', () => tAutoRefresh(true));
+  }
+  T._lastRefresh = Date.now();
   let asked = false; try { asked = localStorage.getItem('ostaz_tpush_asked') === '1'; } catch (e) {}
   if (!asked && !(await currentPushSub().catch(() => null))) { try { localStorage.setItem('ostaz_tpush_asked', '1'); } catch (e) {} tutorAlertsPanel(); }
 }
