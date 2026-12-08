@@ -1769,6 +1769,9 @@ async function openFamilyInvoice(familyId, which = null, detailed = false) {
     const total = sum(ss), mins = bill.reduce((a, s) => a + sMins(s), 0), paid = paidOf(tx);
     const prev = paidOf(txBefore) - sum(ssBefore);          // رصيد قبل الفترة (+ لصالحهم / − عليهم)
     const bal = prev + paid - total;                         // الرصيد في نهاية الفترة
+    // اللي اتدفع في الفترة بيسدّد الحساب السابق الأول — فلو اتسدّد مايظهرش في الرسالة (ولو اتسدّد جزء منه يظهر الباقي بس)
+    const cashIn = paid - discOf(tx), settled = prev < 0 && cashIn > 0 ? Math.min(-prev, cashIn) : 0;
+    const prevShown = prev + settled, cashShown = cashIn - settled;
     const cur = f.currency;
     // المقابل بالجنيه: بسعر السوق النهارده (قابل للتعديل)، والمبلغ بيتقرّب لأعلى جنيه
     const showEgp = cur !== 'EGP' && !!f.invoice_egp;
@@ -1789,7 +1792,7 @@ ${cycle === 'prepaid' ? 'كشف رصيد الباقة' : 'فاتورة حصص'} 
 ${lines || '— لا توجد حصص منفذة في الفترة —'}
 
 عدد الحصص: ${fmtU(unitsOf(bill))} (الساعة = حصة) · إجمالي الوقت: ${mins ? durLabel(mins) : '0'}${freeMins ? `\n＋ ${durLabel(freeMins)} ${free.every(x => x.kind === 'trial') ? 'تجريبية مجانية' : 'مش محسوبة عليكم'} 🎁` : ''}
-إجمالي الحصص: *${fmt(total, 2)} ${cur}*${Math.abs(prev) >= 0.01 ? `\n${prev < 0 ? 'متأخرات سابقة' : 'رصيد سابق لصالحكم'}: ${fmt(Math.abs(prev), 2)} ${cur}` : ''}${paid - discOf(tx) ? `\nالمدفوع في الفترة: ${fmt(paid - discOf(tx), 2)} ${cur}` : ''}${discOf(tx) ? `\nخصم: ${fmt(discOf(tx), 2)} ${cur} 🎁` : ''}
+إجمالي الحصص: *${fmt(total, 2)} ${cur}*${Math.abs(prevShown) >= 0.01 ? `\n${prevShown < 0 ? 'متبقي من الحساب السابق' : 'رصيد سابق لصالحكم'}: ${fmt(Math.abs(prevShown), 2)} ${cur}` : ''}${cashShown >= 0.01 ? `\nالمدفوع: ${fmt(cashShown, 2)} ${cur}` : ''}${discOf(tx) ? `\nخصم: ${fmt(discOf(tx), 2)} ${cur} 🎁` : ''}
 ${bal < 0 ? `المطلوب سداده: *${fmt(-bal, 2)} ${cur}*${egpLine}` : `الرصيد لصالحكم: *${fmt(bal, 2)} ${cur}*`}${bal < 0 && cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
 
 ${closing}
