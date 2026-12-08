@@ -12,10 +12,16 @@ const T_MASC = [['مش محتاجة', 'مش محتاج'], ['مشغولة فيه'
   ['ودوسي', 'ودوس'], ['دوسي', 'دوس'], ['وتقدري', 'وتقدر'], ['تقدري', 'تقدر'], ['وافتحي', 'وافتح'], ['افتحي', 'افتح'], ['أكدتي', 'أكدت'], ['أكّدي', 'أكّد'], ['أكدي', 'أكد'], ['ضيفي', 'ضيف'], ['اطلبي', 'اطلب'], ['طلبتي', 'طلبت'],
   ['ردّي', 'ردّ'], ['تسحبي', 'تسحب'], ['اسحبي', 'اسحب'], ['الصقيه', 'الصقه'], ['تشيليها', 'تشيلها'], ['شيلي', 'شيل'], ['علّميه', 'علّمه'], ['تعلّمي', 'تعلّم'], ['علّمي', 'علّم'], ['تاخدي', 'تاخد'], ['عملتي', 'عملت'],
   ['تواصلي', 'تواصل'], ['حطي', 'حط'], ['جرّبي', 'جرّب'], ['جربي', 'جرب'], ['وحدّثي', 'وحدّث'], ['فكّرتي', 'فكّرت'], ['فكّري', 'فكّر'], ['بدأتي', 'بدأت'], ['راجعيهم', 'راجعهم'], ['كلّمي', 'كلّم'], ['متنسيش', 'متنساش'],
-  ['حاولي', 'حاول'], ['كملي', 'كمّل'], ['تعدّلي', 'تعدّل'], ['عدّلي', 'عدّل'], ['اضغطي', 'اضغط'], ['حرّكي', 'حرّك'], ['تمسحي', 'تمسح'], ['شفتي', 'شفت'], ['خلصتي', 'خلصت'], ['حضرتي', 'حضرت'], ['اكتبيهم', 'اكتبهم'], ['هتلاقيه', 'هتلاقيه']];
+  ['حاولي', 'حاول'], ['كملي', 'كمّل'], ['تعدّلي', 'تعدّل'], ['عدّلي', 'عدّل'], ['اضغطي', 'اضغط'], ['حرّكي', 'حرّك'], ['تمسحي', 'تمسح'], ['شفتي', 'شفت'], ['خلصتي', 'خلصت'], ['حضرتي', 'حضرت'], ['اكتبيهم', 'اكتبهم'],
+  ['بوابة المعلمات', 'بوابة المعلمين'], ['احتجتي', 'احتجت'], ['اسألي', 'اسأل'], ['بتعمليها', 'بتعملها'], ['تجرّبي', 'تجرّب'], ['جرّبي', 'جرّب'], ['تحبي', 'تحب'], ['تخرجي', 'تخرج'], ['تراجعي', 'تراجع'],
+  ['تسجّلي', 'تسجّل'], ['تكلميهم', 'تكلمهم'], ['تنسخيه', 'تنسخه'], ['تنسخيها', 'تنسخها'], ['جاوبي', 'جاوب'], ['راجعيها', 'راجعها'], ['راجعي', 'راجع'], ['سيبيه', 'سيبه'], ['عرفتي', 'عرفت'],
+  ['فعّليه', 'فعّله'], ['وابعتيها', 'وابعتها'], ['ابعتيها', 'ابعتها'], ['وتنفّذيه', 'وتنفّذه'], ['تنفّذي', 'تنفّذ'], ['نفّذي', 'نفّذ'], ['الزقي', 'الزق'], ['تعمليها', 'تعملها'], ['تعملي', 'تعمل'], ['عملتيها', 'عملتها'],
+  ['لاقيتي', 'لاقيت'], ['تلاقي', 'تلاقي'], ['خلّي', 'خلّي'], ['قوليلي', 'قولّي'], ['قولي', 'قول'], ['استني', 'استنى'], ['متقلقيش', 'متقلقش'], ['ارجعي', 'ارجع'], ['اسمعي', 'اسمع'], ['اتكلمي', 'اتكلم']];
 const T_MASC_RE = new RegExp(`(^|[^\u0600-\u06FF])(${T_MASC.map(x => x[0]).sort((a, b) => b.length - a.length).join('|')})(?=$|[^\u0600-\u06FF])`, 'g');
 const T_MASC_MAP = Object.fromEntries(T_MASC);
-const tIsMale = () => T.me?.gender === 'm';
+// مين اللي بيستخدم دلوقتي: معلم في البوابة، ولا مشرف (للمساعد صقّور والجولة بس)
+const tPortalOn = () => !!document.getElementById('view-tutor') && !document.getElementById('view-tutor').classList.contains('hidden');
+const tIsMale = () => tPortalOn() ? T.me?.gender === 'm' : (typeof currentSupervisor !== 'undefined' && currentSupervisor?.gender === 'm');
 const tG = str => (tIsMale() && typeof str === 'string') ? str.replace(T_MASC_RE, (m, pre, w) => pre + (T_MASC_MAP[w] || w)) : str;
 function tGNode(root) { // بيعدّل النصوص في مكانها (من غير ما يعيد بناء العناصر) عشان مايبوظش أي حاجة مربوطة بيها
   if (!root) return;
@@ -25,14 +31,15 @@ function tGNode(root) { // بيعدّل النصوص في مكانها (من غ�
   while ((n = w.nextNode())) { if (n.parentElement && /^(TEXTAREA|SCRIPT|STYLE)$/.test(n.parentElement.tagName)) continue; const g = tG(n.nodeValue); if (g !== n.nodeValue) n.nodeValue = g; }
   root.querySelectorAll && [root, ...root.querySelectorAll('[placeholder],[title]')].forEach(el => ['placeholder', 'title'].forEach(at => { const v = el.getAttribute && el.getAttribute(at); if (v) { const g = tG(v); if (g !== v) el.setAttribute(at, g); } }));
 }
-function tGenderHooks() { // البوابة + النوافذ + الرسايل والتأكيدات اللي بتطلع وإحنا جوه البوابة
+function tGenderHooks() { // البوابة كلها (+ النوافذ والرسايل)، وفي لوحة الإشراف: صقّور والجولة بس
   if (window._tgHooked) return; window._tgHooked = true;
-  const inPortal = () => tIsMale() && !document.getElementById('view-tutor').classList.contains('hidden');
   const st = window.showToast, cf = window.confirm.bind(window);
-  if (st) window.showToast = (m, ...r) => st(inPortal() ? tG(m) : m, ...r);
-  window.confirm = m => cf(inPortal() ? tG(m) : m);
-  const ob = new MutationObserver(muts => { if (!inPortal()) return; muts.forEach(m => m.addedNodes.forEach(tGNode)); });
-  ['view-tutor', 'modal'].forEach(id => { const el = document.getElementById(id); if (el) ob.observe(el, { childList: true, subtree: true }); });
+  if (st) window.showToast = (m, ...r) => st(tPortalOn() ? tG(m) : m, ...r);
+  window.confirm = m => cf(tPortalOn() ? tG(m) : m);
+  const sqNode = n => n.nodeType === 1 ? (n.closest && n.closest('[class*="sq-"]')) || (n.querySelector && n.querySelector('[class*="sq-"]')) : n.parentElement && n.parentElement.closest('[class*="sq-"]');
+  const ob = new MutationObserver(muts => { if (!tIsMale()) return; const portal = tPortalOn();
+    muts.forEach(m => m.addedNodes.forEach(n => { if (portal) return tGNode(n); const el = sqNode(n); if (el) tGNode(n.nodeType === 1 && n.closest && n.closest('[class*="sq-"]') ? n : el); })); });
+  ob.observe(document.body, { childList: true, subtree: true });
 }
 async function enterTutor(me) {
   T.me = me; tGenderHooks();

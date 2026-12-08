@@ -1,0 +1,1 @@
+-- (متطبّقة بالـ migration: supervisors_gender) — supervisors.gender (m/f) عشان صقّور والجولة يكلّموا كل مشرف بصيغته

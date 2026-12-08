@@ -4927,6 +4927,7 @@ async function handlePostAuth(attempt = 0) {
 }
 async function enterApp() {
   isAdmin = currentSupervisor.role === 'admin';
+  if (typeof tGenderHooks === 'function') tGenderHooks(); // صقّور والجولة بصيغة المشرف/ة
   document.body.classList.toggle('hide-profit', !isAdmin); // الإيرادات والهامش للأونر بس
   document.getElementById('current-user-name').textContent = currentSupervisor.name + (isAdmin ? ' · أدمن' : ' · مشرف');
   // إدارة المشرفين بقت من قائمة الإعدادات ⚙️
