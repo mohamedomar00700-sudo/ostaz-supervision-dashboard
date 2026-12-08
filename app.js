@@ -2060,14 +2060,18 @@ async function openTutorStatement(tutorId) {
         <button class="btn btn-wa" onclick="openTutorStatementMessage(${jsq(tutorId)})">📲 إرسال الكشف للمعلمة</button></div>` : ''}`);
   } catch (e) { showToast(dbError(e), true); }
 }
+// المعلم بيستلم على إيه: InstaPay لو ده المفضّل عنده، وإلا المحفظة
+const payDest = t => { const v = `${t.bank_account || ''} ${t.vodafone_cash || ''}`;
+  return /بتفضّل إنستاباي|المفضّل|InstaPay —/.test(v) || (/^InstaPay/.test(t.bank_account || '') && !t.vodafone_cash) ? 'InstaPay' : t.vodafone_cash ? 'محفظة' : /^InstaPay/.test(t.bank_account || '') ? 'InstaPay' : 'محفظة'; };
 function openPayoutForm(tutorId) {
   const t = byId(state.tutors, tutorId);
   const b = tutBalance(t);
   const range = finRange();
   const fields = [
     { name: 'total_egp', label: 'المبلغ المصروف (EGP)', type: 'number', required: true, value: roundUp5(b.due), hint: b.due < -0.01 ? `ليها رصيد مقدّم ${money(-b.due, 'EGP')} — أي مبلغ هتصرفه هيزود المقدّم` : `المستحق بالظبط ${money(b.due, 'EGP')} — اتقرّب لأعلى لأقرب 5. فرق التقريب هدية للمعلمة ومش بيتخصم الشهر الجاي` },
-    { name: 'method', label: 'طريقة الصرف', type: 'select', value: t.vodafone_cash ? 'فودافون كاش' : 'تحويل بنكي',
-      options: ['فودافون كاش', 'InstaPay', 'تحويل بنكي', 'كاش'].map(x => ({ v: x, l: x })) },
+    { name: 'method', label: 'وصلت للمعلم على', type: 'select', value: payDest(t),
+      options: [['محفظة', '📱 محفظته (فودافون كاش)'], ['InstaPay', '🏦 InstaPay بتاعه'], ['كاش', '💵 كاش'], ['تحويل بنكي', 'تحويل بنكي']].map(([v, l]) => ({ v, l })),
+      hint: 'المكان اللي الفلوس وصلت عليه عند المعلم — مش إنت حوّلت منين. ده اللي بيظهر في بوابته.' },
     { name: 'fee_egp', label: 'رسوم التحويل (EGP)', type: 'number', step: 0.01, value: instaFee(roundUp5(b.due)), hint: 'InstaPay: 0.1% (أقل 0.5 وأقصى 20 جنيه) — بتتسجل مصروف «رسوم تحويل» على الأكاديمية. خليها 0 لو مفيش رسوم' },
     [{ name: 'period_start', label: 'عن الفترة من', type: 'date', value: range.from }, { name: 'period_end', label: 'إلى', type: 'date', value: range.toIncl }],
     { name: 'note', label: 'ملاحظة', placeholder: 'رقم العملية مثلاً' },

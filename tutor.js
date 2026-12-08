@@ -293,7 +293,7 @@ function tutorRender() {
       </tbody></table></div>
       <p class="sub small">✅ المؤكد = الإشراف سجّله "تمت" وبيتحسب في التحويل. ⏳ مستني تأكيد = حصص عدّت (بالمدة اللي في تقريرك) والإشراف هيأكدها — مش هتضيع. لو فيه حصة ناقصة خالص بلّغي الإشراف أو اطلبي "حصة إضافية".</p>
       <div class="section-title"><h2>التحويلات</h2></div>
-      <div class="card item">${T.payouts.slice(0, 8).map(p => `<div class="item-head" style="padding:4px 0"><span>${fmtShortDate(p.paid_at)} · ${esc(p.method || '')}<div class="sub small">${esc(p.note || '')}</div></span><b class="num">${fmt(p.total_egp, 2)} ج</b></div>`).join('') || '<div class="sub small">لا توجد تحويلات بعد</div>'}
+      <div class="card item">${T.payouts.slice(0, 8).map(p => `<div class="item-head" style="padding:4px 0"><span>${fmtShortDate(p.paid_at)} · ${esc({ 'محفظة': '📱 على محفظتك', 'InstaPay': '🏦 على InstaPay', 'كاش': '💵 كاش', 'تحويل بنكي': '🏦 تحويل بنكي' }[p.method] || p.method || '')}<div class="sub small">${esc(p.note || '')}</div></span><b class="num">${fmt(p.total_egp, 2)} ج</b></div>`).join('') || '<div class="sub small">لا توجد تحويلات بعد</div>'}
         <p class="sub small" style="margin:8px 0 0">بيتحوّل على: ${T.me.pay ? `<b>${esc(T.me.pay)}</b>` : '<b>لسه مش متسجل</b>'}</p>
         ${(T.requests || []).some(r => r.kind === 'payment_info' && r.status === 'pending') ? '<div class="cancel-info mt" style="background:var(--warn-soft);color:var(--warn)">⏳ طلب تغيير رقم التحويل مستني الإشراف يتأكد منك</div>'
           : `<button class="btn btn-ghost btn-sm mt" onclick="tutorPaymentRequest()">✏️ طلب تغيير رقم التحويل</button>`}</div>
