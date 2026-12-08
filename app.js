@@ -1910,7 +1910,7 @@ function renderTutors() {
       <div class="item-head">
         <div>
           <div class="item-title">${esc(t.name)}${t.subject_label ? ` <span class="sub small">· ${esc(t.subject_label)}</span>` : ''}</div>
-          <div class="sub small" dir="ltr" style="text-align:right">${esc(t.phone || '')}</div>
+          <div class="sub small" dir="ltr" style="text-align:right">${esc(t.phone || '')}${t.wa_username ? `${t.phone ? ' · ' : ''}${esc(t.wa_username)} <span dir="rtl">(يوزر واتساب${t.phone ? '' : ' — الرقم مخفي'})</span>` : ''}</div>
           ${tutorAvailLine(t)}
         </div>
         <div style="text-align:left">
@@ -2013,6 +2013,7 @@ function openTutorForm(id) {
     { name: 'meeting_link', label: 'لينك الحصة الثابت (زووم / ميت)', type: 'url', value: t?.meeting_link, placeholder: 'https://zoom.us/j/…', hint: 'بيتحط لوحده على كل حصص المعلمة اللي مالهاش لينك خاص بالطالب' },
     { name: 'email', label: 'إيميل المعلمة (للدخول على بوابة المعلمات)', type: 'email', value: t?.email, placeholder: 'name@gmail.com',
       hint: t?.user_id ? '✅ المعلمة دخلت البوابة بالإيميل ده' : 'بعد الحفظ دوس "📲 دعوة للبوابة" من كارت المعلمة' },
+    { name: 'wa_username', label: 'اسم المستخدم على واتساب (لو رقمه مخفي)', value: t?.wa_username, placeholder: '@username', hint: 'مش منشن — ده اليوزر اللي المعلم عامله بدل ما يظهر رقمه' },
     { name: 'notes', label: 'ملاحظات', type: 'textarea', value: t?.notes },
   ];
   const subjBlock = `<div class="field"><label>المواد اللي بيدرّسها</label>
@@ -2021,7 +2022,7 @@ function openTutorForm(id) {
     <button type="button" class="btn btn-ghost sm" onclick="document.getElementById('subj-rows').insertAdjacentHTML('beforeend', subjRowHtml())">+ مادة</button></div>`;
   openModal(t ? 'تعديل معلم' : 'معلم جديد', formHtml(fields, 'حفظ', subjBlock));
   window._formSubmit = () => runSubmit(async () => {
-    const row = { name: fv('name').replace(/\s*\([^)]*\)\s*/g, ' ').trim(), subject_label: fv('subject_label').trim() || null, gender: fv('gender') || null, phone: fv('phone') || null, whatsapp_group: cleanGroup(fv('whatsapp_group')), default_rate_egp: fnum('default_rate_egp'),
+    const row = { name: fv('name').replace(/\s*\([^)]*\)\s*/g, ' ').trim(), subject_label: fv('subject_label').trim() || null, gender: fv('gender') || null, phone: fv('phone') || null, wa_username: (v => v ? (v.startsWith('@') ? v : '@' + v) : null)(fv('wa_username').trim()), whatsapp_group: cleanGroup(fv('whatsapp_group')), default_rate_egp: fnum('default_rate_egp'),
       vodafone_cash: fv('vodafone_cash') || null, bank_account: fv('bank_account') || null, notes: fv('notes') || null, email: fv('email').toLowerCase() || null, meeting_link: fv('meeting_link').trim() || null };
     if (t && t.user_id && (t.email || '') !== (row.email || '') && !confirm('المعلمة مربوطة بالإيميل القديم — تغيير الإيميل مش هيفصلها. تكمل؟')) return;
     let tutorId = t?.id;
