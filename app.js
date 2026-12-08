@@ -1076,6 +1076,21 @@ async function openSessionForm(id, prefill = {}) {
   const $ = n => document.getElementById('f_' + n);
   const stSel = $('student_id'), tuSel = $('tutor_id'), durIn = $('duration_minutes');
   document.getElementById('wrap_student_id').insertAdjacentHTML('beforeend', '<div id="plan-picks" class="students"></div>');
+  document.getElementById('wrap_tutor_id').insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-ghost sm mt" onclick="_sfFree()">🔎 مين فاضي في الميعاد ده؟</button><div id="sf-free"></div>`);
+  window._sfFree = async () => { // المعلمين الفاضيين في تاريخ/ساعة/مدة/مادة الفورم — دوسة على الاسم تختاره
+    const box = document.getElementById('sf-free'); const d = $('date').value, t = $('time').value;
+    if (!d || !t) return showToast('اختار التاريخ والوقت الأول', true);
+    const subj = $('subject').value.trim(), en = stSel.value && subj ? isEN(stSel.value, subj) : false;
+    box.innerHTML = '<div class="sub small mt">بيدوّر…</div>';
+    try {
+      const { data, error } = await sb.rpc('tutors_free_at', { p_at: new Date(`${d}T${t}`).toISOString(), p_minutes: Number(durIn.value) || 60, p_subject: subj || null, p_en: en });
+      if (error) throw error;
+      const rows = (data || []).filter(r => !subj || r.matches_subject);
+      window._sfPickT = id => { tuSel.value = id; tuSel.dispatchEvent(new Event('change', { bubbles: true })); box.innerHTML = ''; };
+      box.innerHTML = `<div class="sub small mt">${subj ? esc(subj) + (en ? ' بالإنجليزي' : '') + ' · ' : ''}${esc(d)} ${esc(t)} · ${durLabel(Number(durIn.value) || 60)}</div>
+        <div class="students mt">${rows.map(r => `<button type="button" class="stu" onclick="_sfPickT(${jsq(r.tutor_id)})">✓ ${esc(r.name)}</button>`).join('') || '<span class="sub small">مفيش حد فاضي من اللي سجلوا مواعيدهم — جرّب "مين فاضي؟" بجدول الأسبوع من صفحة المعلمين.</span>'}</div>`;
+    } catch (e) { box.innerHTML = ''; showToast(dbError(e), true); }
+  };
   document.getElementById('wrap_duration_minutes').insertAdjacentHTML('beforeend',
     `<div class="chips" id="dur-chips" style="margin:6px 0 0">${DUR_CHOICES.map(m => `<button type="button" class="chip" data-m="${m}" onclick="_setDur(${m})">${durLabel(m)}</button>`).join('')}</div>`);
   document.getElementById('wrap_tutor_cost_egp').parentElement.insertAdjacentHTML('afterend', '<div id="sess-total" class="card item" style="background:var(--bg);margin-bottom:12px"></div>');
@@ -1839,16 +1854,37 @@ function tutBalance(t) {
   const b = state.tutBal[t.id] || { earned_egp: 0, paid_egp: 0, done_count: 0 };
   return { earned: Number(b.earned_egp), paid: Number(b.paid_egp), due: Number(b.earned_egp) - Number(b.paid_egp), count: Number(b.done_count) };
 }
+// مواعيد المعلمين المتاحة (للسطر اللي في الكارت وفلتر "ماسجلوش مواعيد") — بتتحمّل مرة كل دقيقة بالكتير
+const AV_WD = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+function loadTutorAvail() {
+  if (state._avLoading || (state.tutorAvail && Date.now() - state._avAt < 60e3)) return;
+  state._avLoading = true;
+  q(sb.from('tutor_availability').select('tutor_id,weekday,start_time,end_time').order('weekday').order('start_time'))
+    .then(rows => { state.tutorAvail = rows; state._avAt = Date.now(); if (document.getElementById('tutors-list')) renderTutors(); })
+    .catch(() => { state.tutorAvail = state.tutorAvail || []; }).finally(() => { state._avLoading = false; });
+}
+const avH = t => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); if (h === 0 || h === 24) return '12 بالليل'; const hh = h % 12 || 12; return `${hh}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'ص' : 'م'}`; };
+function tutorAvailLine(t) {
+  if (!state.tutorAvail) return '';
+  const rows = state.tutorAvail.filter(a => a.tutor_id === t.id);
+  if (!rows.length) return `<div class="sub small mt">🗓️ <span class="neg">ماسجلتش مواعيدها المتاحة</span></div>`;
+  const by = {}; rows.forEach(a => (by[a.weekday] ||= []).push(`${avH(a.start_time)}–${avH(a.end_time)}`));
+  const groups = []; [6, 0, 1, 2, 3, 4, 5].filter(d => by[d]).forEach(d => { const k = by[d].join('، '); const g = groups.find(x => x.k === k); g ? g.d.push(d) : groups.push({ k, d: [d] }); });
+  const stale = !t.availability_updated_at || Date.now() - new Date(t.availability_updated_at) > 30 * 864e5;
+  return `<div class="sub small mt">🗓️ متاحة: ${esc(groups.map(g => `${g.d.map(d => AV_WD[d]).join(' و')} ${g.k}`).join(' · '))}
+    ${t.availability_updated_at ? `<span class="${stale ? 'warn-txt' : ''}">· اتحدّثت ${ago(t.availability_updated_at)}</span>` : ''}</div>`;
+}
 function renderTutors() {
+  loadTutorAvail();
   const term = normAr(document.getElementById('tutor-search').value || '');
   const el = document.getElementById('tutors-list');
   if (!state.tutors.length) {
     el.innerHTML = `<div class="card empty">لسه مفيش معلمين مسجّلين.<br><button class="btn btn-brand" onclick="openTutorForm()">+ أضف أول معلم</button></div>`;
     return;
   }
-  const TF = { all: () => true, due: t => tutBalance(t).due > 0, norate: t => tutorMissingRates(t).length > 0, nogroup: t => !t.whatsapp_group };
+  const TF = { all: () => true, due: t => tutBalance(t).due > 0, norate: t => tutorMissingRates(t).length > 0, nogroup: t => !t.whatsapp_group, noavail: t => !!state.tutorAvail && !state.tutorAvail.some(a => a.tutor_id === t.id) };
   const tc = Object.fromEntries(Object.entries(TF).map(([k, fn]) => [k, state.tutors.filter(fn).length]));
-  document.getElementById('tutor-chips').innerHTML = [['all', 'الكل'], ['due', '💰 ليه مستحقات'], ['norate', 'طلاب بدون أجر متفق عليه'], ['nogroup', 'بدون جروب']]
+  document.getElementById('tutor-chips').innerHTML = [['all', 'الكل'], ['due', '💰 ليه مستحقات'], ['norate', 'طلاب بدون أجر متفق عليه'], ['nogroup', 'بدون جروب'], ['noavail', '🗓️ ماسجلوش مواعيد']]
     .filter(([k]) => k === 'all' || tc[k] || state.tutFilter === k)
     .map(([k, l]) => `<button class="chip ${(state.tutFilter || 'all') === k ? 'active' : ''}" onclick="state.tutFilter='${k}'; renderTutors()">${l} (${tc[k]})</button>`).join('');
   { const act = state.act || { tut: new Set() }; const due = state.tutors.filter(t => tutBalance(t).due > 0.01);
@@ -1870,6 +1906,7 @@ function renderTutors() {
         <div>
           <div class="item-title">${esc(t.name)}${t.subject_label ? ` <span class="sub small">· ${esc(t.subject_label)}</span>` : ''}</div>
           <div class="sub small" dir="ltr" style="text-align:right">${esc(t.phone || '')}</div>
+          ${tutorAvailLine(t)}
         </div>
         <div style="text-align:left">
           <div class="num ${b.due > 0.01 ? 'neg' : b.due < -0.01 ? 'pos' : ''}" style="font-weight:800">${money(Math.abs(b.due), 'EGP')}</div>
@@ -5957,17 +5994,55 @@ function renderStudents() {
 
 /* ===== 🔎 مين فاضي؟ — المعلمين المتاحين في ميعاد معيّن (من مواعيدهم المسجلة، ناقص حصصهم وأوقاتهم المشغولة) ===== */
 const FF_SUBJ = ['', 'رياضيات', 'علوم', 'فيزياء', 'كيمياء', 'أحياء', 'إنجليزي', 'عربي', 'تربية إسلامية', 'قرآن', 'سوشيال', 'ICT'];
-function openFreeFinder() {
-  const d0 = todayStr();
-  openModal('🔎 مين فاضي؟', `<p class="sub small">بيدوّر في المواعيد المتاحة اللي المعلمين سجلوها في البوابة، وبيشيل حصصهم وأوقاتهم المشغولة. المواعيد بتوقيت القاهرة.</p>
-    <div class="field-row"><div class="field"><label>اليوم</label><input id="ff-date" type="date" class="input" value="${d0}"></div>
-      <div class="field"><label>الساعة (القاهرة)</label><input id="ff-time" type="time" class="input" value="17:00" step="900"></div></div>
-    <div class="field-row"><div class="field"><label>المدة</label><select id="ff-min" class="input">${[30, 45, 60, 90, 120, 180].map(m => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${durLabel(m)}</option>`).join('')}</select></div>
-      <div class="field"><label>المادة</label><select id="ff-subj" class="input">${FF_SUBJ.map(x => `<option value="${esc(x)}">${x ? esc(x) : 'أي مادة'}</option>`).join('')}</select></div></div>
-    <label class="small"><input type="checkbox" id="ff-en"> بالإنجليزي (ماث / ساينس / فيزيكس…)</label>
-    <div class="modal-foot"><button class="btn btn-brand" onclick="runFreeFinder()">دوّر</button><button class="btn btn-ghost" onclick="closeModal()">قفل</button></div>
-    <div id="ff-out" class="mt"></div>`);
-  runFreeFinder(true);
+function openFreeFinder(pre = {}) {
+  const d0 = todayStr(); state.ffMode = pre.mode || state.ffMode || 'week';
+  openModal('🔎 مين فاضي؟', `<p class="sub small">من المواعيد المتاحة اللي المعلمين سجلوها، ناقص حصصهم وأوقاتهم المشغولة. المواعيد بتوقيت القاهرة.</p>
+    <div class="chips" style="margin:0 0 10px">${[['week', '🗓️ الأسبوع كله'], ['time', '🕐 ميعاد معيّن']].map(([k, l]) => `<button type="button" class="chip ${state.ffMode === k ? 'active' : ''}" onclick="state.ffMode='${k}'; _ffSwitch()">${l}</button>`).join('')}</div>
+    <div class="field-row"><div class="field"><label>المادة</label><select id="ff-subj" class="input" onchange="_ffRun()">${FF_SUBJ.map(x => `<option value="${esc(x)}" ${x === (pre.subject || '') ? 'selected' : ''}>${x ? esc(x) : 'أي مادة'}</option>`).join('')}</select></div>
+      <div class="field" style="align-self:end"><label class="small"><input type="checkbox" id="ff-en" ${pre.en ? 'checked' : ''} onchange="_ffRun()"> بالإنجليزي (ماث / ساينس…)</label></div></div>
+    <div id="ff-time-fields" class="${state.ffMode === 'time' ? '' : 'hidden'}">
+      <div class="field-row"><div class="field"><label>اليوم</label><input id="ff-date" type="date" class="input" value="${pre.date || d0}"></div>
+        <div class="field"><label>الساعة (القاهرة)</label><input id="ff-time" type="time" class="input" value="${pre.time || '17:00'}" step="900"></div></div>
+      <div class="field"><label>المدة</label><select id="ff-min" class="input">${[30, 45, 60, 90, 120, 180].map(m => `<option value="${m}" ${m === (pre.minutes || 60) ? 'selected' : ''}>${durLabel(m)}</option>`).join('')}</select></div>
+      <div class="actions"><button class="btn btn-brand sm" onclick="runFreeFinder()">دوّر</button></div></div>
+    <div id="ff-out" class="mt"></div>
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">قفل</button></div>`);
+  window._ffSwitch = () => { document.querySelectorAll('#modal-body .chips .chip').forEach((c, i) => c.classList.toggle('active', (i === 0) === (state.ffMode === 'week')));
+    document.getElementById('ff-time-fields').classList.toggle('hidden', state.ffMode !== 'time'); _ffRun(); };
+  window._ffRun = () => state.ffMode === 'week' ? runFreeGrid() : runFreeFinder(true);
+  _ffRun();
+}
+// جدول تغطية: كل مربع = ساعة، والرقم = عدد المعلمين الفاضيين للمادة دي
+async function runFreeGrid() {
+  const out = document.getElementById('ff-out'); if (!out) return;
+  out.innerHTML = '<div class="sub small">بيحسب…</div>';
+  try {
+    const subj = document.getElementById('ff-subj').value || null, en = document.getElementById('ff-en').checked;
+    const [{ data, error }, sm] = await Promise.all([sb.rpc('tutors_free_grid', { p_subject: subj, p_en: en, p_days: 7 }), sb.rpc('tutors_availability_summary')]);
+    if (error) throw error;
+    const withTpl = (sm.data || []).filter(x => x.slots > 0).length;
+    const fmtD = new Intl.DateTimeFormat('en-CA', { timeZone: CAIRO_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const fmtH = new Intl.DateTimeFormat('en-US', { timeZone: CAIRO_TZ, hour: 'numeric', hourCycle: 'h23' });
+    const cell = {}; (data || []).forEach(r => { const d = new Date(r.slot); const k = fmtD.format(d) + '|' + (+fmtH.format(d) % 24); (cell[k] ||= []).push(r); });
+    window._ffCell = cell;
+    const days = []; for (let i = 0; i < 7; i++) days.push(fmtD.format(new Date(Date.now() + i * 864e5)));
+    const dl = k => { const d = new Date(k + 'T12:00:00Z'); return `${AV_WD[d.getUTCDay()]}<br><span class="sub">${d.getUTCDate()}/${d.getUTCMonth() + 1}</span>`; };
+    const hrs = []; for (let h = 8; h < 24; h++) hrs.push(h);
+    const shade = n => !n ? '' : n === 1 ? 'c1' : n === 2 ? 'c2' : 'c3';
+    out.innerHTML = withTpl ? `<div class="avail-wrap"><table class="avail-grid ff-grid"><thead><tr><th></th>${days.map(k => `<th>${dl(k)}</th>`).join('')}</tr></thead>
+      <tbody>${hrs.map(h => `<tr><th>${avH(String(h).padStart(2, '0') + ':00')}</th>${days.map(k => { const n = (cell[k + '|' + h] || []).length; return `<td class="${shade(n)}" onclick="_ffPick('${k}|${h}')">${n || ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+      <div class="avail-legend small"><span><i class="lg c1"></i> 1</span><span><i class="lg c2"></i> 2</span><span><i class="lg c3"></i> 3+</span><span>دوس على أي مربع تشوف الأسماء</span></div>
+      <div id="ff-pick" class="mt"></div>
+      <p class="sub small mt">📌 ${withTpl} معلم بس مسجلين مواعيدهم — اللي مش ظاهر ممكن يكون فاضي بس لسه ماسجلش.</p>`
+      : `<div class="card empty small">لسه مفيش معلمين مسجلين مواعيدهم المتاحة.<br>سجّلها من "👁 شوف بوابتها" ← 🗓️ مواعيدي، أو خلّي المعلمة تسجلها من البوابة.</div>`;
+    window._ffPick = k => {
+      const rows = cell[k] || [], [d, h] = k.split('|'); const box = document.getElementById('ff-pick');
+      document.querySelectorAll('.ff-grid td.sel').forEach(x => x.classList.remove('sel')); event?.target?.classList?.add('sel');
+      box.innerHTML = `<div class="section-title"><h2>${esc(new Date(d + 'T12:00:00Z').toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'UTC' }))} الساعة ${avH(String(h).padStart(2, '0') + ':00')} (${rows.length})</h2></div>
+        <div class="list">${rows.map(r => `<div class="card item"><div class="item-head"><b>${esc(r.name)}</b>${r.whatsapp_group ? `<a class="btn btn-ghost sm" href="${esc(r.whatsapp_group)}" target="_blank" rel="noopener">💬 الجروب</a>` : ''}</div></div>`).join('') || '<div class="card empty small">مفيش حد فاضي في الساعة دي</div>'}</div>`;
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+  } catch (e) { out.innerHTML = ''; showToast(dbError(e), true); }
 }
 async function runFreeFinder(quiet) {
   const out = document.getElementById('ff-out'); if (!out) return;
