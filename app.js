@@ -757,7 +757,7 @@ function occTpl(kind, target, { male = false, name = '', boy = null } = {}) {
   const t = {
     sick: T ? { title: `ألف سلامة ${g('عليكي', 'عليك')}${nm ? ' يا' + nm : ''}`, message: `ربنا ${g('يشفيكي ويعافيكي ويقومك', 'يشفيك ويعافيك ويقومك')} لنا بألف سلامة 🤲\nما ${g('تشغليش', 'تشغلش')} بالك خالص بالحصص، إحنا مرتبين كل حاجة مع الأسر، وأهم حاجة صحتك وراحتك.\nمستنيينك ${g('ترجعي', 'ترجع')} بالسلامة 🌷` }
                : { title: `ألف سلامة على${nm || (boy === false ? ' البطلة' : ' البطل')}`, message: `ربنا يشفي ويعافي ويطمنكم 🤲\nالحصص مش مهمة دلوقتي خالص، أهم حاجة الصحة — ولما ${boy === false ? 'ترجع' : 'يرجع'} بالسلامة نرتب التعويض براحتكم.` },
-    engagement: { title: 'ألف مبروك الخطوبة', message: T ? `ربنا يتمم${g('لك', 'لك')} على خير ويجعلها بداية سعيدة، وعقبال الفرح يا رب 🎉\nكل فريق أستاذ أونلاين فرحانين جداً ${g('بيكي', 'بيك')} 💐` : `ربنا يتمم على خير ويسعد قلوبكم، وعقبال الفرح يا رب 🎉` },
+    engagement: { title: 'ألف مبروك الخطوبة', message: T ? `ربنا يتمملك على خير ويجعلها بداية سعيدة، وعقبال الفرح يا رب 🎉\nكل فريق أستاذ أونلاين فرحانين جداً ${g('بيكي', 'بيك')} 💐` : `ربنا يتمم على خير ويسعد قلوبكم، وعقبال الفرح يا رب 🎉` },
     wedding: { title: 'ألف ألف مبروك', message: T ? `بالرفاء والبنين 💐 ربنا يسعدكم ويبارك لكم ويجمع بينكم في خير.\n${g('خدي', 'خد')} وقتك ${g('واتهني', 'واتهنى')}، والحصص إحنا مرتبينها 🌷` : `بالرفاء والبنين 💐 ربنا يتمم فرحتكم على خير ويسعدكم دايماً.` },
     newborn: { title: 'ألف مبروك المولود', message: `يتربى في عزكم 👶 ربنا يجعله من الذرية الصالحة ويقر عينكم بيه، وحمد الله على السلامة 🤍` },
     condolence: { title: 'البقاء لله', message: `خالص العزاء 🤍 ربنا يرحم فقيدكم ويغفر له ويسكنه فسيح جناته، ويربط على قلوبكم بالصبر.\n${T ? `ما ${g('تشغليش', 'تشغلش')} بالك بأي حاجة، إحنا جنبك.` : 'ما تشغلوش بالكم بأي حاجة، إحنا جنبكم.'}` },
@@ -1969,28 +1969,29 @@ async function openTutorInvite(id, fresh) {
     inv = open[0] || (await q(sb.from('tutor_invites').insert({ tutor_id: id }).select()))[0];
   } catch (e) { return showToast(dbError(e), true); }
   state.tutorInvites = [inv, ...(state.tutorInvites || []).filter(x => x.tutor_id !== id)];
-  const url = `${location.origin + location.pathname}?inv=${inv.token}`;
+  const male = isMaleTutor(t), g = (m, f) => (male ? m : f);
+  const url = `${location.origin + location.pathname}?inv=${inv.token}${male ? '&m=1' : ''}`;
   const text = `${greetTutor(t.name)}
-عملنالك حساب على *بوابة المعلمين — أستاذ أونلاين* 🎉
+عملنا لحضرتك حساب على *بوابة المعلمين — أستاذ أونلاين* 🎉
 
 هتلاقي فيها:
 📝 تقرير الحصة في دقيقة (الطالب حضر؟ اتشرح إيه؟ الواجب) — وإحنا بنوصّله لولي الأمر
 💰 حصصك ومستحقاتك والتحويلات قدامك أول بأول
-📨 أي طلب (حصة إضافية، تأجيل، طالب جديد) يوصلنا على طول وتشوفي ردّنا
-🗓️ تسجّلي مواعيدك المتاحة، فنرشّحك لأي طالب جديد في ميعاد يناسبك
+📨 أي طلب (حصة إضافية، تأجيل، طالب جديد) يوصلنا على طول و${g('تشوف', 'تشوفي')} ردّنا
+🗓️ ${g('تسجّل', 'تسجّلي')} مواعيدك المتاحة، فنرشّحك لأي طالب جديد في ميعاد يناسبك
 🔗 لينك الحصة لكل طالب في مكان واحد
 🔔 تذكير على الموبايل قبل حصصك الثابتة اللي في جدولك
 
-ادخلي من اللينك ده (خاص بيكي، ماتبعتيهوش لحد):
+${g('ادخل', 'ادخلي')} من اللينك ده (خاص ${g('بيك', 'بيكي')}، ${g('ماتبعتهوش', 'ماتبعتيهوش')} لحد):
 ${url}
-ودوسي *"الدخول بحساب جوجل"* — أو "سجّل حساب جديد" بأي إيميل وباسورد. حسابك هيتربط لوحده.
+و${g('دوس', 'دوسي')} *"الدخول بحساب جوجل"* — أو "سجّل حساب جديد" بأي إيميل وباسورد. حسابك هيتربط لوحده.
 
-📱 على الآيفون: افتحي اللينك من Safari ← زرار المشاركة ⬆︎ ← "إضافة إلى الشاشة الرئيسية".
+📱 على الآيفون: ${g('افتح', 'افتحي')} اللينك من Safari ← زرار المشاركة ⬆︎ ← "إضافة إلى الشاشة الرئيسية".
 📱 على أندرويد: من Chrome ← ⋮ ← "إضافة إلى الشاشة الرئيسية".
-وبعدها فعّلي الإشعارات لما التطبيق يسألك 🔔
+وبعدها ${g('فعّل', 'فعّلي')} الإشعارات لما التطبيق يسألك 🔔
 ${SIGN_T}`;
   openModal(`دعوة ${t.name} للبوابة`, `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}
-    <p class="sub small mt">اللينك بيشتغل مرة واحدة، ولحد ${esc(fmtShortDate(inv.expires_at))}. أول ما تدخل بيه هتتربط بملفها وكارتها هيبقى "✅ مفعّلة". مش هتشوف أي بيانات أو أرقام للأسر ولا أسعارهم.</p>
+    <p class="sub small mt">اللينك بيشتغل مرة واحدة، ولحد ${esc(fmtShortDate(inv.expires_at))}. أول ما ${g('يدخل بيه هيتربط بملفه وكارته', 'تدخل بيه هتتربط بملفها وكارتها')} هيبقى "✅ مفعّلة". مش هتشوف أي بيانات أو أرقام للأسر ولا أسعارهم.</p>
     <div class="actions"><button class="btn btn-ghost sm" onclick="openTutorInvite(${jsq(id)}, true)">🔄 لينك جديد (لو القديم ضاع)</button></div>`);
 }
 function openTutorForm(id) {
@@ -4895,12 +4896,14 @@ function showView(name) {
 const INV_KEY = 'ostaz_tutor_inv';
 (function keepInvite() {
   const inv = new URLSearchParams(location.search).get('inv');
-  if (inv && /^[a-f0-9]{20,64}$/.test(inv)) { try { localStorage.setItem(INV_KEY, JSON.stringify({ t: inv, at: Date.now() })); } catch (e) {} window._invNew = true; }
+  if (inv && /^[a-f0-9]{20,64}$/.test(inv)) { try { localStorage.setItem(INV_KEY, JSON.stringify({ t: inv, at: Date.now(), m: new URLSearchParams(location.search).get('m') === '1' })); } catch (e) {} window._invNew = true; }
   if (window._invNew || pendingInvite()) document.addEventListener('DOMContentLoaded', () => { // شاشة الدخول ترحّب بالمعلم بدل "لوحة الإشراف"
-    const sub = document.querySelector('#view-auth .authcard > p.sub'); if (sub) sub.innerHTML = '<b>أهلاً بيكي في بوابة المعلمين 👋</b><br>ادخلي بحساب جوجل، أو سجّلي حساب جديد بأي إيميل — حسابك هيتربط لوحده.';
+    const sub = document.querySelector('#view-auth .authcard > p.sub'); if (sub) sub.innerHTML = invMale() ? '<b>أهلاً بيك في بوابة المعلمين 👋</b><br>ادخل بحساب جوجل، أو سجّل حساب جديد بأي إيميل — حسابك هيتربط لوحده.' : '<b>أهلاً بيكي في بوابة المعلمين 👋</b><br>ادخلي بحساب جوجل، أو سجّلي حساب جديد بأي إيميل — حسابك هيتربط لوحده.';
   });
 })();
 function pendingInvite() { try { const v = JSON.parse(localStorage.getItem(INV_KEY) || 'null'); return v && Date.now() - v.at < 2 * 864e5 ? v.t : null; } catch (e) { return null; } }
+function invMale() { try { return !!JSON.parse(localStorage.getItem(INV_KEY) || 'null')?.m; } catch (e) { return false; } }
+const toMaleMsg = m => m.replace(/اطلبي/g, 'اطلب').replace(/كلّمي/g, 'كلّم').replace(/محتاجة تدخلي/g, 'محتاج تدخل');
 function clearInvite() { try { localStorage.removeItem(INV_KEY); } catch (e) {} }
 async function handlePostAuth(attempt = 0) {
   const { data: { user } } = await sb.auth.getUser();
@@ -4910,7 +4913,7 @@ async function handlePostAuth(attempt = 0) {
   if (!supervisor?.active) { // معلمة؟
     const inv = pendingInvite();
     const { data: tme } = await sb.rpc('tutor_claim', { p_invite: inv });
-    if (tme && tme.error) { clearInvite(); await sb.auth.signOut(); showView('auth'); return showAuthError(tme.error); }
+    if (tme && tme.error) { const msg = invMale() ? toMaleMsg(tme.error) : tme.error; clearInvite(); await sb.auth.signOut(); showView('auth'); return showAuthError(msg); }
     if (inv) clearInvite();
     if (tme) return enterTutor(tme);
   }
