@@ -1,0 +1,3 @@
+-- (متطبّقة بالـ migration: tutor_invites)
+-- tutor_invites(token, tutor_id, expires_at 7 أيام, used_at): لينك دعوة خاص لكل معلم
+-- tutor_claim(p_invite): لو فيه لينك صالح بيربط الحساب الداخل (جوجل أو إيميل) بملف المعلم ويعلّم اللينك مستخدم؛ وإلا الربط القديم بالإيميل

@@ -1859,8 +1859,9 @@ const AV_WD = ['الأحد', 'الاتنين', 'التلات', 'الأربع', '
 function loadTutorAvail() {
   if (state._avLoading || (state.tutorAvail && Date.now() - state._avAt < 60e3)) return;
   state._avLoading = true;
-  q(sb.from('tutor_availability').select('tutor_id,weekday,start_time,end_time').order('weekday').order('start_time'))
-    .then(rows => { state.tutorAvail = rows; state._avAt = Date.now(); if (document.getElementById('tutors-list')) renderTutors(); })
+  Promise.all([q(sb.from('tutor_availability').select('tutor_id,weekday,start_time,end_time').order('weekday').order('start_time')),
+    q(sb.from('tutor_invites').select('*').order('created_at', { ascending: false })).catch(() => [])])
+    .then(([rows, inv]) => { state.tutorAvail = rows; state.tutorInvites = inv; state._avAt = Date.now(); if (document.getElementById('tutors-list')) renderTutors(); })
     .catch(() => { state.tutorAvail = state.tutorAvail || []; }).finally(() => { state._avLoading = false; });
 }
 const avH = t => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); if (h === 0 || h === 24) return '12 بالليل'; const hh = h % 12 || 12; return `${hh}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'ص' : 'م'}`; };
@@ -1923,7 +1924,7 @@ function renderTutors() {
           : `<span>الأجر: <b>${tutorRateLabel(t)}</b></span>`; })()}
         ${(() => { const pp = pendingRates().filter(p => p.tutor_id === t.id); return pp.length ? `<span class="warn-txt" style="cursor:pointer" onclick="openPendingRates()">💰 سعر مؤقت مع: <b>${esc(pp.map(p => byId(state.students, p.student_id)?.name || '').join('، '))}</b></span>` : ''; })()}
         <span>حصص تمت: <b>${b.count}</b></span>
-        <span>البوابة: ${t.user_id ? `<b class="pos">✅ مفعّلة</b>${t.portal_last_seen ? ` <span class="sub small">(آخر دخول ${ago(t.portal_last_seen)})</span>` : ''}` : t.email ? '<b class="warn-txt">مستنية تدخل</b>' : '<span class="sub">مش مفعّلة</span>'}</span>
+        <span>البوابة: ${t.user_id ? `<b class="pos">✅ مفعّلة</b>${t.portal_last_seen ? ` <span class="sub small">(آخر دخول ${ago(t.portal_last_seen)})</span>` : ''}` : (state.tutorInvites || []).some(x => x.tutor_id === t.id && !x.used_at && new Date(x.expires_at) > new Date()) || t.email ? '<b class="warn-txt">اتبعتلها دعوة — مستنية تدخل</b>' : '<span class="sub">مش مفعّلة</span>'}</span>
         ${t.vodafone_cash ? `<span>${/^[^:]+:/.test(t.vodafone_cash) ? 'تحويل' : 'فودافون كاش'}: <b dir="ltr">${esc(t.vodafone_cash)}</b></span>` : ''}
         ${t.bank_account ? `<span>${/^[^:]+:/.test(t.bank_account) ? 'تحويل' : 'بنك'}: <b>${esc(t.bank_account)}</b></span>` : ''}
       </div>
@@ -1938,7 +1939,8 @@ function renderTutors() {
         ${b.due > 0 ? `<button class="btn btn-brand sm" onclick="openPayoutForm(${tid})">صرف مستحقات</button>
         <button class="btn btn-wa sm" onclick="openTutorStatementMessage(${tid})">📲 كشف للمعلمة</button>` : ''}
         <button class="btn btn-ghost sm" onclick="openSchedule('tutor', ${tid})">📋 الجدول</button>
-        ${!t.user_id ? `<button class="btn btn-ghost sm" onclick="openTutorInvite(${tid})">📲 دعوة للبوابة</button>` : ''}
+        ${!t.user_id ? (() => { const iv = (state.tutorInvites || []).find(x => x.tutor_id === t.id && !x.used_at); const live = iv && new Date(iv.expires_at) > new Date();
+          return `<button class="btn ${live ? 'btn-ghost' : 'btn-brand'} sm" onclick="openTutorInvite(${tid})">📲 ${live ? `اتبعتلها دعوة ${ago(iv.created_at)}` : iv ? 'الدعوة انتهت — ابعت تاني' : 'دعوة للبوابة'}</button>`; })() : ''}
         <button class="btn btn-ghost sm" onclick="tutorPreview(${tid})">👁 شوف بوابتها</button>
         <button class="btn btn-ghost sm" onclick="openTutorNudge({tutor_id:${tid}})">🔔 فكّرها</button>
         <button class="btn btn-ghost sm" onclick="openTutorStatement(${tid})">كشف حساب</button>
@@ -1957,32 +1959,38 @@ function subjRowHtml(s = {}) {
     <button type="button" class="btn btn-ghost icon" onclick="this.parentElement.remove()">✕</button>
   </div>`;
 }
-function openTutorInvite(id) {
-  const t = byId(state.tutors, id);
-  if (!t.email) { showToast('اكتب إيميل المعلمة الأول (جيميل أحسن)', true); return openTutorForm(id); }
-  const url = location.origin + location.pathname;
+// دعوة المعلم للبوابة: لينك خاص بيه بيشتغل مرة واحدة ولمدة 7 أيام — يدخل بأي حساب ويتربط بملفه لوحده
+async function openTutorInvite(id, fresh) {
+  const t = byId(state.tutors, id); if (!t) return;
+  if (t.user_id) return showToast(`${t.name} على البوابة بالفعل ✅`);
+  let inv;
+  try {
+    const open = fresh ? [] : await q(sb.from('tutor_invites').select('*').eq('tutor_id', id).is('used_at', null).gt('expires_at', new Date(Date.now() + 864e5).toISOString()).order('created_at', { ascending: false }).limit(1));
+    inv = open[0] || (await q(sb.from('tutor_invites').insert({ tutor_id: id }).select()))[0];
+  } catch (e) { return showToast(dbError(e), true); }
+  state.tutorInvites = [inv, ...(state.tutorInvites || []).filter(x => x.tutor_id !== id)];
+  const url = `${location.origin + location.pathname}?inv=${inv.token}`;
   const text = `${greetTutor(t.name)}
-عملنالك حساب على *بوابة المعلمات — أستاذ أونلاين* 🎉
-هتسهّل عليكي وعلينا كتير، وكل اللي محتاجينه منك حاجتين بس:
-1️⃣ لما يوصلك تذكير الحصة دوسي *«✅ تمام»* (عشان نطمن إنك شفتيه)
-2️⃣ بعد الحصة اكتبي *التقرير* في دقيقة: الطالب حضر؟ اتشرح إيه؟ والواجب — وإحنا بنوصّله لولي الأمر
+عملنالك حساب على *بوابة المعلمين — أستاذ أونلاين* 🎉
 
-وفي المقابل هتلاقي:
-📅 جدول حصصك النهارده والأسبوع كله
-🔔 تذكير على الموبايل قبل كل حصة
-🔗 لينك الحصة لكل طالب جاهز تدخلي منه
-💰 حصصك ومستحقك والتحويلات أول بأول
-📊 أرقام أداءك ليكي انتي بس
+هتلاقي فيها:
+📝 تقرير الحصة في دقيقة (الطالب حضر؟ اتشرح إيه؟ الواجب) — وإحنا بنوصّله لولي الأمر
+💰 حصصك ومستحقاتك والتحويلات قدامك أول بأول
+📨 أي طلب (حصة إضافية، تأجيل، طالب جديد) يوصلنا على طول وتشوفي ردّنا
+🗓️ تسجّلي مواعيدك المتاحة، فنرشّحك لأي طالب جديد في ميعاد يناسبك
+🔗 لينك الحصة لكل طالب في مكان واحد
 
-ادخلي من هنا: ${url}
-دوسي "الدخول بحساب جوجل" واختاري الإيميل ده: ${t.email}
-(أو "سجّل حساب جديد" بنفس الإيميل وأي باسورد)
+ادخلي من اللينك ده (خاص بيكي، ماتبعتيهوش لحد):
+${url}
+ودوسي *"الدخول بحساب جوجل"* — أو "سجّل حساب جديد" بأي إيميل وباسورد. حسابك هيتربط لوحده.
 
-📱 على الآيفون: افتحي اللينك من Safari ← زرار المشاركة ⬆︎ ← "إضافة إلى الشاشة الرئيسية" عشان يوصلك التذكير.
-📱 على أندرويد: افتحيه من Chrome ← ⋮ ← "إضافة إلى الشاشة الرئيسية".
+📱 على الآيفون: افتحي اللينك من Safari ← زرار المشاركة ⬆︎ ← "إضافة إلى الشاشة الرئيسية".
+📱 على أندرويد: من Chrome ← ⋮ ← "إضافة إلى الشاشة الرئيسية".
+وبعدها فعّلي الإشعارات لما التطبيق يسألك 🔔
 ${SIGN_T}`;
   openModal(`دعوة ${t.name} للبوابة`, `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}
-    <p class="sub small mt">أول ما تدخل بالإيميل ده هتتربط بحسابها تلقائياً، وكارتها هيبقى "✅ مفعّلة". مش هتشوف أي بيانات أو أرقام للأسر ولا أسعارهم.</p>`);
+    <p class="sub small mt">اللينك بيشتغل مرة واحدة، ولحد ${esc(fmtShortDate(inv.expires_at))}. أول ما تدخل بيه هتتربط بملفها وكارتها هيبقى "✅ مفعّلة". مش هتشوف أي بيانات أو أرقام للأسر ولا أسعارهم.</p>
+    <div class="actions"><button class="btn btn-ghost sm" onclick="openTutorInvite(${jsq(id)}, true)">🔄 لينك جديد (لو القديم ضاع)</button></div>`);
 }
 function openTutorForm(id) {
   const t = id ? byId(state.tutors, id) : null;
@@ -4882,13 +4890,27 @@ async function signOut() {
 function showView(name) {
   ['auth', 'pending', 'app', 'tutor', 'parent'].forEach(v => document.getElementById('view-' + v)?.classList.toggle('hidden', v !== name));
 }
+// لينك دعوة المعلم (?inv=…) — بيتحفظ لحد ما يخلص الدخول (جوجل بيرجّع من غير الـ query)
+const INV_KEY = 'ostaz_tutor_inv';
+(function keepInvite() {
+  const inv = new URLSearchParams(location.search).get('inv');
+  if (inv && /^[a-f0-9]{20,64}$/.test(inv)) { try { localStorage.setItem(INV_KEY, JSON.stringify({ t: inv, at: Date.now() })); } catch (e) {} window._invNew = true; }
+  if (window._invNew || pendingInvite()) document.addEventListener('DOMContentLoaded', () => { // شاشة الدخول ترحّب بالمعلم بدل "لوحة الإشراف"
+    const sub = document.querySelector('#view-auth .authcard > p.sub'); if (sub) sub.innerHTML = '<b>أهلاً بيكي في بوابة المعلمين 👋</b><br>ادخلي بحساب جوجل، أو سجّلي حساب جديد بأي إيميل — حسابك هيتربط لوحده.';
+  });
+})();
+function pendingInvite() { try { const v = JSON.parse(localStorage.getItem(INV_KEY) || 'null'); return v && Date.now() - v.at < 2 * 864e5 ? v.t : null; } catch (e) { return null; } }
+function clearInvite() { try { localStorage.removeItem(INV_KEY); } catch (e) {} }
 async function handlePostAuth(attempt = 0) {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) { showView('auth'); return; }
   currentUser = user;
   const { data: supervisor, error } = await sb.from('supervisors').select('*').eq('id', user.id).maybeSingle();
   if (!supervisor?.active) { // معلمة؟
-    const { data: tme } = await sb.rpc('tutor_claim');
+    const inv = pendingInvite();
+    const { data: tme } = await sb.rpc('tutor_claim', { p_invite: inv });
+    if (tme && tme.error) { clearInvite(); await sb.auth.signOut(); showView('auth'); return showAuthError(tme.error); }
+    if (inv) clearInvite();
     if (tme) return enterTutor(tme);
   }
   if (error || !supervisor) {
