@@ -1,0 +1,2 @@
+-- (متطبّقة بالـ migrations: tutor_nudge_reply + tutor_nudge_reply_seen)
+-- tutor_nudges.reply / replied_at / reply_seen_at، و tutor_nudges_mine() بترجع تفاصيل الطلب/الحصة، و tutor_nudge_reply(p_id, p_text) بتبعت إشعار للإشراف عبر request-nudges

@@ -54,6 +54,15 @@ Deno.serve(async (req) => {
       return json({ sent: await push(subs || [], { title: '🔔 تذكير من الإشراف', body: String(n.message).slice(0, 300), tag: 'nudge-' + n.id, url: './', requireInteraction: true }, vapid) });
     }
 
+    if (body.action === 'tutor_nudge_reply') {
+      const { data: n } = await admin.from('tutor_nudges').select('*, tutors(name)').eq('id', body.id).maybeSingle();
+      if (!n?.reply) return json({ sent: 0 });
+      return json({ sent: await push(await supSubs(), {
+        title: `💬 ${n.tutors?.name || 'المعلمة'} ردّت على تذكيرك`,
+        body: `${String(n.reply).slice(0, 250)}\n— على: ${String(n.message).slice(0, 80)}`,
+        tag: 'nudge-r-' + n.id, url: n.request_id ? './?req=1' : './', requireInteraction: true }, vapid) });
+    }
+
     if (body.action === 'stale_requests') {
       const { data: rs } = await admin.from('tutor_requests').select('id,created_at,tutors(name)').eq('status', 'pending').lt('created_at', new Date(Date.now() - 3 * 864e5).toISOString()).order('created_at');
       if (!rs?.length) return json({ sent: 0, stale: 0 });

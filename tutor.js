@@ -90,8 +90,9 @@ async function tutorRefresh() {
       T.students = state.plans.filter(p => p.tutor_id === T.preview).map(p => { const st = byId(state.students, p.student_id) || {};
         return { student_id: p.student_id, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(p.student_id, p.subject) : (!!st.curriculum && st.curriculum !== 'arabic'), subject: p.subject, meeting_link: p.meeting_link, rate: p.tutor_rate_egp ?? byId(state.tutors, T.preview)?.default_rate_egp, weekly: p.weekly_sessions }; })
         .sort((a, b) => (a.student_name || '').localeCompare(b.student_name || '', 'ar'));
-      try { const ns = await q(sb.from('tutor_nudges').select('*').eq('tutor_id', T.preview).is('seen_at', null).order('created_at', { ascending: false }).limit(5));
-        T.nudges = ns.map(n => { const ss = w.concat(m).find(x => x.id === n.session_id); return { ...n, session_at: ss?.scheduled_at, student_name: ss?.student_name }; }); } catch (e) { T.nudges = []; }
+      try { const ns = await q(sb.from('tutor_nudges').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 21 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(20));
+        T.nudges = ns.map(n => { const ss = w.concat(m).find(x => x.id === n.session_id), rq = (T.requests || []).find(x => x.id === n.request_id);
+          return { ...n, session_at: ss?.scheduled_at, student_name: ss?.student_name || rq?.student_name, req_kind: rq?.kind, req_status: rq?.status, req_at: rq?.proposed_at || rq?.session_at, req_subject: rq && ['add_session', 'new_student'].includes(rq.kind) ? rq.new_value : null }; }); } catch (e) { T.nudges = []; }
       await tAvailLoad();
       tutorRender();
     } catch (e) { showToast(dbError(e), true); }
@@ -324,23 +325,51 @@ async function tReqNudge(id) {
     const r = (T.requests || []).find(x => x.id === id); if (r) r.nudged_at = data || new Date().toISOString();
     showToast('تمام 🔔 الإشراف وصله تذكير'); tutorRender(); } catch (e) { showToast(dbError(e), true); }
 }
-async function tReqWithdraw(id) {
+async function tReqWithdraw(id, nudgeId) {
   if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بتسحب طلبها');
   if (!confirm('تسحبي الطلب ده؟ مش هيتنفذ، ولو محتاجاه بعدين ابعتيه تاني.')) return;
   try { const { error } = await sb.rpc('tutor_request_withdraw', { p_id: id }); if (error) throw error;
     const r = (T.requests || []).find(x => x.id === id); if (r) { r.status = 'withdrawn'; r.decided_at = new Date().toISOString(); }
+    (T.nudges || []).filter(n => n.request_id === id).forEach(n => { n.req_status = 'withdrawn'; if (!n.seen_at) { n.seen_at = new Date().toISOString(); sb.rpc('tutor_nudge_seen', { p_id: n.id }).then(() => {}, () => {}); } });
     showToast('اتسحب ✓'); tutorRender(); } catch (e) { showToast(dbError(e), true); }
 }
-/* ----- تذكير من الإشراف للمعلمة (كارت لحد ما تدوس "تمام، شفت") ----- */
+/* ----- تذكير من الإشراف للمعلمة (كارت لحد ما تدوس "تمام، شفت" أو تردّ) ----- */
+const tNudgeCtx = n => { // "بخصوص إيه": الطلب أو الحصة اللي التذكير عليها
+  if (n.request_id && n.req_kind) { const K = T_REQ[n.req_kind] || { icon: '📨', l: 'طلب' };
+    return `<div class="nudge-ctx"><div class="sub small">بخصوص طلبك:</div><b>${K.icon} ${esc(K.l)}</b>${n.student_name ? ` — ${esc(n.student_name)}` : ''}${n.req_subject ? ` · ${esc(n.req_subject)}` : ''}
+      ${n.req_at ? `<div class="sub small">${esc(relDayLabel(n.req_at, CAIRO_TZ))} ${tTime(n.req_at)}</div>` : ''}
+      ${n.req_status && n.req_status !== 'pending' ? `<span class="badge ${(T_REQ_ST[n.req_status] || T_REQ_ST.pending)[1]}">${(T_REQ_ST[n.req_status] || T_REQ_ST.pending)[0]}</span>` : ''}</div>`; }
+  if (n.session_at) return `<div class="nudge-ctx"><div class="sub small">بخصوص حصة:</div><b>${esc(n.student_name || '')}</b> — ${esc(relDayLabel(n.session_at, CAIRO_TZ))} ${tTime(n.session_at)}</div>`;
+  return '';
+};
 function tNudgesHtml() {
-  return (T.nudges || []).map(n => `<div class="card item nudge-card" data-nudge="${esc(n.id)}"><b>🔔 تذكير من الإشراف</b>
-    <div class="mt" style="white-space:pre-line">${esc(n.message)}</div>
-    ${n.session_at ? `<div class="sub small mt">بخصوص حصة ${esc(n.student_name || '')} — ${esc(relDayLabel(n.session_at, CAIRO_TZ))} ${tTime(n.session_at)}</div>` : ''}
-    <div class="actions mt"><button class="btn btn-brand sm" onclick="tNudgeSeen(${jsq(n.id)})">✅ تمام، شفت</button></div></div>`).join('');
+  return (T.nudges || []).filter(n => !n.seen_at).map(n => `<div class="card item nudge-card" data-nudge="${esc(n.id)}"><b>🔔 الإشراف بيسألك / بيفكّرك</b>
+    ${tNudgeCtx(n)}
+    <div class="mt" style="white-space:pre-line;font-size:15px">${esc(n.message)}</div>
+    <div class="actions mt"><button class="btn btn-brand sm" onclick="tNudgeReply(${jsq(n.id)})">✍️ ردّي</button>
+      ${n.request_id && n.req_status === 'pending' ? `<button class="btn btn-ghost sm" onclick="tReqWithdraw(${jsq(n.request_id)}, ${jsq(n.id)})">↩ اسحبي الطلب</button>` : ''}
+      <button class="btn btn-ghost sm" onclick="tNudgeSeen(${jsq(n.id)})">✅ تمام، شفت</button></div></div>`).join('');
+}
+function tNudgeReply(id) {
+  if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بتردّ من حسابها');
+  const n = (T.nudges || []).find(x => x.id === id); if (!n) return;
+  const quick = n.request_id ? ['أيوه الحصة اتعملت', 'لأ، الطلب ده غلط — هسحبه', 'هبعت التفاصيل على الجروب'] : ['تمام 👍', 'حاضر، هعملها النهارده', 'هبعت التفاصيل على الجروب'];
+  window._tnq = quick;
+  openModal('✍️ ردّك على الإشراف', `${tNudgeCtx(n)}<div class="sub small mt">الإشراف سأل: ${esc(n.message)}</div>
+    <div class="chips mt" style="margin-bottom:6px">${quick.map((t, i) => `<button type="button" class="chip" onclick="document.getElementById('tn-r').value=_tnq[${i}]">${esc(t)}</button>`).join('')}</div>
+    <div class="field"><textarea id="tn-r" class="input" rows="3" maxlength="600" placeholder="اكتبي ردّك… (مثلاً: اتعملت يوم السبت ساعة كاملة)"></textarea></div>
+    <div id="form-error" class="err hidden"></div>
+    <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="_tnSend()">إرسال</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>`);
+  window._tnSend = () => runSubmit(async () => {
+    const t = document.getElementById('tn-r').value.trim(); if (!t) return formError('اكتبي الرد');
+    const { error } = await sb.rpc('tutor_nudge_reply', { p_id: id, p_text: t }); if (error) throw error;
+    Object.assign(n, { reply: t, replied_at: new Date().toISOString(), seen_at: n.seen_at || new Date().toISOString() });
+    closeModal(); showToast('ردّك وصل للإشراف ✓'); tutorRender();
+  });
 }
 async function tNudgeSeen(id) {
   if (T.preview) return showToast('ده عرض معاينة — الكارت هيفضل ظاهر للمعلمة لحد ما هي تدوس "تمام، شفت"');
-  T.nudges = (T.nudges || []).filter(n => n.id !== id); tutorRender();
+  const n = (T.nudges || []).find(x => x.id === id); if (n) n.seen_at = new Date().toISOString(); tutorRender();
   try { await sb.rpc('tutor_nudge_seen', { p_id: id }); } catch (e) {}
 }
 const tPendingFor = s => (T.requests || []).find(r => r.session_id === s.id && r.status === 'pending');
@@ -351,6 +380,8 @@ function tutorRequestsHtml() {
       <div><b>${T_REQ[r.kind].icon} ${esc(T_REQ[r.kind].l)}</b> — ${esc(r.student_name || '')}
         <div class="sub small">${r.session_at ? `حصة ${esc(relDayLabel(r.session_at, CAIRO_TZ))} ${tTime(r.session_at)}` : ''}${r.proposed_at ? ` ← ${esc(relDayLabel(r.proposed_at, CAIRO_TZ))} ${tTime(r.proposed_at)}` : ''}${r.proposed_minutes ? ` · ${durLabel(r.proposed_minutes)}` : ''}</div>
         ${r.decision_note && r.status !== 'withdrawn' ? `<div class="small mt">📝 الإشراف: ${esc(r.decision_note)}</div>` : ''}
+        ${(() => { const n = (T.nudges || []).find(x => x.request_id === r.id); return n ? `<div class="nudge-ctx mt"><div class="small">💬 الإشراف سألك: ${esc(n.message)}</div>
+          ${n.reply ? `<div class="small mt">ردّك: <b>${esc(n.reply)}</b></div>` : `<button class="btn btn-brand sm mt" onclick="tNudgeReply(${jsq(n.id)})">✍️ ردّي</button>`}</div>` : ''; })()}
         ${r.status === 'pending' ? `<div class="sub small mt">اتبعت ${tAgoDays(r.created_at)}${r.nudged_at ? ` · فكّرتي الإشراف ${tAgoDays(r.nudged_at)}` : ''}</div>` : ''}</div>
       <span class="badge ${(T_REQ_ST[r.status] || T_REQ_ST.pending)[1]}">${(T_REQ_ST[r.status] || T_REQ_ST.pending)[0]}</span></div>
       ${r.status === 'pending' ? `<div class="actions">${Date.now() >= tReqNudgeAt(r) ? `<button class="btn btn-ghost sm" onclick="tReqNudge(${jsq(r.id)})">🔔 فكّري الإشراف</button>` : ''}
