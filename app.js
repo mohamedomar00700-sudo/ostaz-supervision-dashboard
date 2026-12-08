@@ -1839,9 +1839,9 @@ ${lines || '— لا توجد حصص —'}
 ━━━━━━━━━━━━
 🧮 الإجمالي: ${oc.length} ${oc.length >= 3 && oc.length <= 10 ? 'حصص' : 'حصة'} — ${mins ? durLabel(mins) : '0'}
 💰 المستحق عن الفترة: ${fmt(earned, 2)} ج${paid ? `\n✔️ تم تحويل: ${fmt(paid, 2)} ج` : ''}
-${b.due > 0.01 ? `✅ *المتبقي لكِ: ${fmt(roundUp5(b.due))} ج*${roundUp5(b.due) - b.due >= 0.01 ? ` (${fmt(b.due, 2)} اتقرّب لأعلى)` : ''}${payTo(t) ? `\n💳 على: ${payTo(t)}` : ''}` : b.due < -0.01 ? `💚 مدفوع لكِ مقدّم: *${fmt(-b.due, 2)} ج* — هيتخصم من الحصص الجاية` : 'لا يوجد متبقي ✅'}
+${b.due > 0.01 ? `✅ *المتبقي ${tg(t, 'لكِ', 'لك')}: ${fmt(roundUp5(b.due))} ج*${roundUp5(b.due) - b.due >= 0.01 ? ` (${fmt(b.due, 2)} اتقرّب لأعلى)` : ''}${payTo(t) ? `\n💳 على: ${payTo(t)}` : ''}` : b.due < -0.01 ? `💚 مدفوع ${tg(t, 'لكِ', 'لك')} مقدّم: *${fmt(-b.due, 2)} ج* — هيتخصم من الحصص الجاية` : 'لا يوجد متبقي ✅'}
 
-لو فيه أي ملاحظة على الكشف بلّغينا قبل التحويل 🙏
+لو فيه أي ملاحظة على الكشف ${tg(t, 'بلّغينا', 'بلّغنا')} قبل التحويل 🙏
 ${SIGN_T}`;
     const T = jsq(tutorId);
     openModal(`كشف ${label} — ${t.name}`, `<div class="chips"><button class="chip ${!detailed ? 'active' : ''}" onclick="openTutorPeriodMessage(${T}, false)">ملخص لكل طالب</button>
@@ -1871,11 +1871,12 @@ const avH = t => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); 
 function tutorAvailLine(t) {
   if (!state.tutorAvail) return '';
   const rows = state.tutorAvail.filter(a => a.tutor_id === t.id);
-  if (!rows.length) return `<div class="sub small mt">🗓️ <span class="neg">ماسجلتش مواعيدها المتاحة</span></div>`;
+  const m = isMaleTutor(t);
+  if (!rows.length) return `<div class="sub small mt">🗓️ <span class="neg">${m ? 'ماسجلش مواعيده المتاحة' : 'ماسجلتش مواعيدها المتاحة'}</span></div>`;
   const by = {}; rows.forEach(a => (by[a.weekday] ||= []).push(`${avH(a.start_time)}–${avH(a.end_time)}`));
   const groups = []; [6, 0, 1, 2, 3, 4, 5].filter(d => by[d]).forEach(d => { const k = by[d].join('، '); const g = groups.find(x => x.k === k); g ? g.d.push(d) : groups.push({ k, d: [d] }); });
   const stale = !t.availability_updated_at || Date.now() - new Date(t.availability_updated_at) > 30 * 864e5;
-  return `<div class="sub small mt">🗓️ متاحة: ${esc(groups.map(g => `${g.d.map(d => AV_WD[d]).join(' و')} ${g.k}`).join(' · '))}
+  return `<div class="sub small mt">🗓️ ${m ? 'متاح' : 'متاحة'}: ${esc(groups.map(g => `${g.d.map(d => AV_WD[d]).join(' و')} ${g.k}`).join(' · '))}
     ${t.availability_updated_at ? `<span class="${stale ? 'warn-txt' : ''}">· اتحدّثت ${ago(t.availability_updated_at)}</span>` : ''}</div>`;
 }
 function renderTutors() {
@@ -1904,7 +1905,7 @@ function renderTutors() {
   el.innerHTML = list.map(t => {
     const subs = state.subjects.filter(s => s.tutor_id === t.id);
     const b = tutBalance(t);
-    const tid = jsq(t.id);
+    const tid = jsq(t.id), g = (m, f) => (isMaleTutor(t) ? m : f);
     return `<div class="card item">
       <div class="item-head">
         <div>
@@ -1927,11 +1928,11 @@ function renderTutors() {
           : `<span>الأجر: <b>${tutorRateLabel(t)}</b></span>`; })()}
         ${(() => { const pp = pendingRates().filter(p => p.tutor_id === t.id); return pp.length ? `<span class="warn-txt" style="cursor:pointer" onclick="openPendingRates()">💰 سعر مؤقت مع: <b>${esc(pp.map(p => byId(state.students, p.student_id)?.name || '').join('، '))}</b></span>` : ''; })()}
         <span>حصص تمت: <b>${b.count}</b></span>
-        <span>البوابة: ${t.user_id ? `<b class="pos">✅ مفعّلة</b>${t.portal_last_seen ? ` <span class="sub small">(آخر دخول ${ago(t.portal_last_seen)})</span>` : ''}` : (state.tutorInvites || []).some(x => x.tutor_id === t.id && !x.used_at && new Date(x.expires_at) > new Date()) || t.email ? '<b class="warn-txt">اتبعتلها دعوة — مستنية تدخل</b>' : '<span class="sub">مش مفعّلة</span>'}</span>
+        <span>البوابة: ${t.user_id ? `<b class="pos">✅ مفعّلة</b>${t.portal_last_seen ? ` <span class="sub small">(آخر دخول ${ago(t.portal_last_seen)})</span>` : ''}` : (state.tutorInvites || []).some(x => x.tutor_id === t.id && !x.used_at && new Date(x.expires_at) > new Date()) || t.email ? `<b class="warn-txt">${g('اتبعتله دعوة — مستني يدخل', 'اتبعتلها دعوة — مستنية تدخل')}</b>` : '<span class="sub">مش مفعّلة</span>'}</span>
         ${t.vodafone_cash ? `<span>${/^[^:]+:/.test(t.vodafone_cash) ? 'تحويل' : 'فودافون كاش'}: <b dir="ltr">${esc(t.vodafone_cash)}</b></span>` : ''}
         ${t.bank_account ? `<span>${/^[^:]+:/.test(t.bank_account) ? 'تحويل' : 'بنك'}: <b>${esc(t.bank_account)}</b></span>` : ''}
       </div>
-      ${subs.length ? `<div class="meta"><span>المواد: <b>${subs.map(s => esc(s.subject) + (s.grade_level ? ` (${esc(s.grade_level)})` : '')).join('، ')}</b></span></div>` : ''}
+      ${subs.length ? `<div class="meta"><span>المواد: <b>${[...new Set(subs.map(s => esc(s.subject) + (s.curriculum && s.curriculum !== 'arabic' ? ' (EN)' : '') + (s.grade_level ? ` (${esc(s.grade_level)})` : '')))].join('، ')}</b></span></div>` : ''}
       ${(() => { const ps = state.plans.filter(p => p.tutor_id === t.id); if (!ps.length) return '';
         const weekly = ps.reduce((a, p) => a + (p.weekly_sessions || 0), 0);
         return `<div class="sub small mt">الطلاب (${ps.length})${weekly ? ` · ${weekly} حصة/أسبوع على الأقل` : ''}</div>
@@ -1940,12 +1941,12 @@ function renderTutors() {
       ${t.notes ? `<div class="sub small mt">📝 ${esc(t.notes)}</div>` : ''}
       <div class="actions">
         ${b.due > 0 ? `<button class="btn btn-brand sm" onclick="openPayoutForm(${tid})">صرف مستحقات</button>
-        <button class="btn btn-wa sm" onclick="openTutorStatementMessage(${tid})">📲 كشف للمعلمة</button>` : ''}
+        <button class="btn btn-wa sm" onclick="openTutorStatementMessage(${tid})">📲 ${g('كشف للمعلم', 'كشف للمعلمة')}</button>` : ''}
         <button class="btn btn-ghost sm" onclick="openSchedule('tutor', ${tid})">📋 الجدول</button>
         ${!t.user_id ? (() => { const iv = (state.tutorInvites || []).find(x => x.tutor_id === t.id && !x.used_at); const live = iv && new Date(iv.expires_at) > new Date();
-          return `<button class="btn ${live ? 'btn-ghost' : 'btn-brand'} sm" onclick="openTutorInvite(${tid})">📲 ${live ? `اتبعتلها دعوة ${ago(iv.created_at)}` : iv ? 'الدعوة انتهت — ابعت تاني' : 'دعوة للبوابة'}</button>`; })() : ''}
-        <button class="btn btn-ghost sm" onclick="tutorPreview(${tid})">👁 شوف بوابتها</button>
-        <button class="btn btn-ghost sm" onclick="openTutorNudge({tutor_id:${tid}})">🔔 فكّرها</button>
+          return `<button class="btn ${live ? 'btn-ghost' : 'btn-brand'} sm" onclick="openTutorInvite(${tid})">📲 ${live ? `${g('اتبعتله', 'اتبعتلها')} دعوة ${ago(iv.created_at)}` : iv ? 'الدعوة انتهت — ابعت تاني' : 'دعوة للبوابة'}</button>`; })() : ''}
+        <button class="btn btn-ghost sm" onclick="tutorPreview(${tid})">👁 ${g('شوف بوابته', 'شوف بوابتها')}</button>
+        <button class="btn btn-ghost sm" onclick="openTutorNudge({tutor_id:${tid}})">🔔 ${g('فكّره', 'فكّرها')}</button>
         <button class="btn btn-ghost sm" onclick="openTutorStatement(${tid})">كشف حساب</button>
         <button class="btn btn-ghost sm" onclick="copyText(tutGroupName(byId(state.tutors, ${tid})), 'اتنسخ اسم الجروب ✓')">🏷 اسم الجروب</button>
         <button class="btn btn-ghost sm" onclick="openTutorForm(${tid})">تعديل</button>
@@ -3197,11 +3198,11 @@ ${bl.text || '— لا توجد حصص مسجلة —'}
 
 ━━━━━━━━━━━━
 🧮 الإجمالي: ${bl.n} ${bl.n >= 3 && bl.n <= 10 ? 'حصص' : 'حصة'} — ${durLabel(bl.mins)} = ${fmt(bl.amt, 2)} ج${Math.abs(prev) >= 1 ? `
-${prev > 0 ? `➕ متبقي لكِ من قبل كده: ${fmt(prev, 2)} ج` : `➖ مدفوع لكِ مقدّم قبل كده: ${fmt(-prev, 2)} ج`}` : ''}
-${due < -0.01 ? `💚 *مدفوع لكِ مقدّم: ${fmt(-due, 2)} ج* — هيتخصم من الحصص الجاية` : `💰 المستحق: ${fmt(due, 2)} ج
-✅ *هيتحوّل لكِ: ${fmt(send)} ج*${send - due >= 0.01 ? ' (اتقرّبت لأعلى 🎁)' : ''}${payTo(t) ? `\n💳 على: ${payTo(t)}` : ''}`}
+${prev > 0 ? `➕ متبقي ${tg(t, 'لكِ', 'لك')} من قبل كده: ${fmt(prev, 2)} ج` : `➖ مدفوع ${tg(t, 'لكِ', 'لك')} مقدّم قبل كده: ${fmt(-prev, 2)} ج`}` : ''}
+${due < -0.01 ? `💚 *مدفوع ${tg(t, 'لكِ', 'لك')} مقدّم: ${fmt(-due, 2)} ج* — هيتخصم من الحصص الجاية` : `💰 المستحق: ${fmt(due, 2)} ج
+✅ *هيتحوّل ${tg(t, 'لكِ', 'لك')}: ${fmt(send)} ج*${send - due >= 0.01 ? ' (اتقرّبت لأعلى 🎁)' : ''}${payTo(t) ? `\n💳 على: ${payTo(t)}` : ''}`}
 
-لو فيه أي ملاحظة على الكشف بلّغينا قبل التحويل 🙏
+لو فيه أي ملاحظة على الكشف ${tg(t, 'بلّغينا', 'بلّغنا')} قبل التحويل 🙏
 ${SIGN_T}`;
     openModal(`كشف للمعلمة — ${t.name}`, `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}`);
   } catch (e) { showToast(dbError(e), true); }
@@ -3647,7 +3648,7 @@ ${list}
 ⏰ الساعة ${fmtTime(s.scheduled_at, CAIRO_TZ)} بتوقيت القاهرة${durLine}
 🔗 رابط الحصة: ${link}
 
-بعد الحصة بلّغينا مين حضر ومين غاب، ولو الوقت اتمد اكتبي المدة الفعلية.
+بعد الحصة ${tg(byId(state.tutors, s.tutor_id), 'بلّغينا', 'بلّغنا')} مين حضر ومين غاب، ولو الوقت اتمد ${tg(byId(state.tutors, s.tutor_id), 'اكتبي', 'اكتب')} المدة الفعلية.
 ${SIGN_T}`;
 }
 async function openGroupReminder(key, who) {
@@ -4394,7 +4395,7 @@ function nudgeText(list) {
   return `${greetTutor(tu?.name)}
 فكرة بسيطة 🌷 لسه تقرير ${list.length === 1 ? 'الحصة دي' : 'الحصص دي'} مااتكتبش على البوابة:
 ${list.map(x => `• ${x.group_key ? '👥 ' + (x.group_name || 'مجموعة') : byId(state.students, x.student_id)?.name || ''}${x.subject ? ' — ' + x.subject : ''} (${relDayLabel(x.scheduled_at, CAIRO_TZ)} ${fmtTime(x.scheduled_at, CAIRO_TZ)})`).join('\n')}
-ياريت تكتبيه من زرار "📝 اكتبي تقرير الحصة" عشان نبعته لولي الأمر 🙏
+ياريت ${tg(tu, 'تكتبيه من زرار "📝 اكتبي تقرير الحصة"', 'تكتبه من زرار "📝 اكتب تقرير الحصة"')} عشان نبعته لولي الأمر 🙏
 ${APP_URL_PUBLIC}
 ${SIGN_T}`;
 }
