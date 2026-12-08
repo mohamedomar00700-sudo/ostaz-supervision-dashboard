@@ -1,0 +1,3 @@
+-- (متطبّقة بالـ migration: trial_auto_outcome)
+-- trial_auto_outcome_for(session) + trigger trg_trial_auto_outcome على sessions:
+-- حصة عادية "تمت" بعد تجريبية في نفس المادة → نفس المعلم = converted، معلم تاني = switched (trial_switched_to) والسبب بيتسأل من الإشراف

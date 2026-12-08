@@ -2854,7 +2854,7 @@ async function loadAttention() {
     state.missingReports = occurrences(recent.filter(x => sEnd(x) < now.getTime() - 60 * 60e3)).filter(x => !repFor(x));
   } catch (e) { state.missingReports = []; }
   state.pendingTrials = await q(sb.from('sessions').select('*').eq('kind', 'trial').eq('status', 'done')
-    .or('trial_outcome.is.null,trial_outcome.eq.thinking').gte('scheduled_at', new Date(now.getTime() - 45 * 864e5).toISOString()).order('scheduled_at'));
+    .or('trial_outcome.is.null,trial_outcome.eq.thinking,and(trial_outcome.eq.switched,trial_outcome_reason.is.null)').gte('scheduled_at', new Date(now.getTime() - 45 * 864e5).toISOString()).order('scheduled_at'));
   try { // قرروا يكملوا بعد التجريبية ولسه مالهمش ولا حصة عادية (المواعيد لسه بتتنسق) — بعد يوم من التجربة
     const won = await q(sb.from('sessions').select('*').eq('kind', 'trial').eq('status', 'done').in('trial_outcome', ['converted', 'switched'])
       .gte('scheduled_at', new Date(now.getTime() - 30 * 864e5).toISOString()).lte('scheduled_at', new Date(now.getTime() - 864e5).toISOString()).order('scheduled_at'));
@@ -2897,7 +2897,8 @@ function renderAttention() {
   const un = state.unrecorded || [];
   if (un.length) items.push(`<button class="att att-warn" onclick="openUnrecorded()">⏳ <b>${occurrences(un).length}</b> حصة عدّت ولسه ماتسجلتش</button>`);
   const pt = (state.pendingTrials || []).length;
-  if (pt) items.push(`<button class="att att-warn" onclick="openPendingTrials()">🧪 <b>${pt}</b> تجريبية مستنية نتيجة</button>`);
+  const ptWhy = (state.pendingTrials || []).filter(x => x.trial_outcome === 'switched').length;
+  if (pt) items.push(`<button class="att att-warn" onclick="openPendingTrials()">🧪 <b>${pt}</b> ${pt - ptWhy ? 'تجريبية مستنية نتيجة' : ''}${pt - ptWhy && ptWhy ? ' — منهم ' : ''}${ptWhy ? `${ptWhy} كمّل مع معلم تاني ومحتاجين السبب` : ''}</button>`);
   const ns2 = (state.noScheduleTrials || []).length;
   if (ns2) items.push(`<button class="att att-warn" onclick="openNoScheduleTrials()">📅 <b>${ns2}</b> ${ns2 === 1 ? 'طالب قرر يكمل ولسه مالوش' : 'طلاب قرروا يكملوا ولسه مالهمش'} مواعيد</button>`);
   const relay = state.relay.filter(r => r.status !== 'done').length;
@@ -4744,7 +4745,7 @@ const TRIAL_REASONS = {
   switched: ['أسلوب المعلمة', 'مستوى الشرح', 'الطالب مش مرتاح', 'المواعيد', 'أخرى'],
   lost: ['السعر', 'المواعيد مش مناسبة', 'أسلوب / مستوى المعلمة', 'الطالب مش مرتاح', 'مش محتاج دلوقتي', 'لم يرد', 'أخرى'],
 };
-const trialPending = s => s.kind === 'trial' && s.status === 'done' && (!s.trial_outcome || s.trial_outcome === 'thinking');
+const trialPending = s => s.kind === 'trial' && s.status === 'done' && (!s.trial_outcome || s.trial_outcome === 'thinking' || (s.trial_outcome === 'switched' && !s.trial_outcome_reason));
 function trialOutcomeLine(s) {
   if (s.kind !== 'trial' || s.status !== 'done') return '';
   if (!s.trial_outcome) return `<div class="cancel-info mt" style="background:var(--warn-soft);color:var(--warn)">🧪 نتيجة التجربة لسه ماتسجلتش</div>`;
@@ -4784,6 +4785,7 @@ ${SIGN_F}`;
   window._saveTrial = () => runSubmit(async () => {
     if (!to.out) return formError('اختار النتيجة');
     if ((to.out === 'lost') && !to.reason) return formError('اختار السبب — مهم عشان نعرف ليه بنخسر طلاب');
+    if (to.out === 'switched' && !to.reason) return formError('اختار ليه اتغيّر المعلم — عشان نعرف لو المشكلة في المعلم ولا المواعيد');
     if (to.out === 'switched' && !to.other) return formError('اختار المعلمة اللي كمّل معاها');
     await q(sb.from('sessions').update({ trial_outcome: to.out, trial_outcome_reason: to.reason || null, trial_outcome_note: to.note || null,
       trial_switched_to: to.out === 'switched' ? to.other : null, trial_outcome_at: new Date().toISOString() }).eq('id', s.id));
@@ -4809,11 +4811,11 @@ ${SIGN_F}`;
 }
 function openPendingTrials() {
   const list = state.pendingTrials || [];
-  openModal(`تجريبية مستنية نتيجة (${list.length})`, `<p class="sub">حصص تجريبية خلصت ولسه ماتعرفناش الطالب هيكمل ولا لأ. تابع مع الأسرة وسجّل النتيجة.</p>
+  openModal(`تجريبية مستنية نتيجة (${list.length})`, `<p class="sub">حصص تجريبية خلصت ولسه ماتعرفناش الطالب هيكمل ولا لأ. تابع مع الأسرة وسجّل النتيجة.<br><span class="small">لو الطالب أخد حصة عادية بعد التجربة في نفس المادة، النتيجة بتتسجل لوحدها: مع نفس المعلم = كمّل ✅، مع معلم تاني = كمّل مع معلم تاني (ومحتاجين نعرف ليه اتغيّر).</span></p>
     <div class="list">${list.map(s => { const v = sessionView(s); return `<div class="card item"><div class="item-head"><div><b>${esc(v.st?.name || '')}</b> <span class="sub small">${esc(v.fam?.name || '')}</span>
       <div class="small">${esc(s.subject || '')} · ${esc(v.tu?.name || '')} · ${ago(s.scheduled_at)}</div></div>
-      ${s.trial_outcome === 'thinking' ? '<span class="badge b-scheduled">بيفكر</span>' : ''}</div>
-      <div class="actions"><button class="btn btn-brand sm" onclick="openTrialOutcome(${jsq(s.id)})">🧪 سجّل النتيجة</button></div></div>`; }).join('') || '<div class="empty">مفيش 👌</div>'}</div>`);
+      ${s.trial_outcome === 'thinking' ? '<span class="badge b-scheduled">بيفكر</span>' : s.trial_outcome === 'switched' ? `<span class="badge b-done">كمّل مع ${esc(byId(state.tutors, s.trial_switched_to)?.name || 'معلم تاني')}</span>` : ''}</div>
+      <div class="actions"><button class="btn btn-brand sm" onclick="openTrialOutcome(${jsq(s.id)})">${s.trial_outcome === 'switched' ? '❓ ليه اتغيّر المعلم؟' : '🧪 سجّل النتيجة'}</button></div></div>`; }).join('') || '<div class="empty">مفيش 👌</div>'}</div>`);
 }
 function trialReportHtml(rows) {
   const trials = rows.filter(s => s.kind === 'trial' && s.status === 'done');
