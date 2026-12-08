@@ -5,8 +5,37 @@
 const T_URL_TAB = new URLSearchParams(location.search).get('t'); // ?t=avail من إشعار الخاصية الجديدة
 const T = { me: null, tab: 'today', sessions: [], week: [], students: [], payouts: [], month: 0, monthRows: [] };
 
+/* ===== صيغة الكلام: البوابة مكتوبة بصيغة المؤنث، ولو المعلم راجل بنحوّل الكلمات دي لصيغة المذكر ===== */
+const T_MASC = [['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
+  ['اكتبيه', 'اكتبه'], ['واكتبي', 'واكتب'], ['اكتبي', 'اكتب'], ['تكتبي', 'تكتب'], ['بتكتبيها', 'بتكتبها'], ['اختاري', 'اختار'], ['وسجّلي', 'وسجّل'], ['سجّليها', 'سجّلها'], ['سجّلي', 'سجّل'], ['ماسجلتيش', 'ماسجلتش'],
+  ['وابعتيه', 'وابعته'], ['ابعتيه', 'ابعته'], ['تبعتيه', 'تبعته'], ['ابعتي', 'ابعت'], ['انسخيه', 'انسخه'], ['انسخي', 'انسخ'], ['فعّليها', 'فعّلها'], ['فعّلي', 'فعّل'], ['تبلّغي', 'تبلّغ'], ['بلّغي', 'بلّغ'],
+  ['ودوسي', 'ودوس'], ['دوسي', 'دوس'], ['وتقدري', 'وتقدر'], ['تقدري', 'تقدر'], ['وافتحي', 'وافتح'], ['افتحي', 'افتح'], ['أكدتي', 'أكدت'], ['أكّدي', 'أكّد'], ['أكدي', 'أكد'], ['ضيفي', 'ضيف'], ['اطلبي', 'اطلب'], ['طلبتي', 'طلبت'],
+  ['ردّي', 'ردّ'], ['تسحبي', 'تسحب'], ['اسحبي', 'اسحب'], ['الصقيه', 'الصقه'], ['تشيليها', 'تشيلها'], ['شيلي', 'شيل'], ['علّميه', 'علّمه'], ['تعلّمي', 'تعلّم'], ['علّمي', 'علّم'], ['تاخدي', 'تاخد'], ['عملتي', 'عملت'],
+  ['تواصلي', 'تواصل'], ['حطي', 'حط'], ['جرّبي', 'جرّب'], ['جربي', 'جرب'], ['وحدّثي', 'وحدّث'], ['فكّرتي', 'فكّرت'], ['فكّري', 'فكّر'], ['بدأتي', 'بدأت'], ['راجعيهم', 'راجعهم'], ['كلّمي', 'كلّم'], ['متنسيش', 'متنساش'],
+  ['حاولي', 'حاول'], ['كملي', 'كمّل'], ['تعدّلي', 'تعدّل'], ['عدّلي', 'عدّل'], ['اضغطي', 'اضغط'], ['حرّكي', 'حرّك'], ['تمسحي', 'تمسح'], ['شفتي', 'شفت'], ['خلصتي', 'خلصت'], ['حضرتي', 'حضرت'], ['اكتبيهم', 'اكتبهم'], ['هتلاقيه', 'هتلاقيه']];
+const T_MASC_RE = new RegExp(`(^|[^\u0600-\u06FF])(${T_MASC.map(x => x[0]).sort((a, b) => b.length - a.length).join('|')})(?=$|[^\u0600-\u06FF])`, 'g');
+const T_MASC_MAP = Object.fromEntries(T_MASC);
+const tIsMale = () => T.me?.gender === 'm';
+const tG = str => (tIsMale() && typeof str === 'string') ? str.replace(T_MASC_RE, (m, pre, w) => pre + (T_MASC_MAP[w] || w)) : str;
+function tGNode(root) { // بيعدّل النصوص في مكانها (من غير ما يعيد بناء العناصر) عشان مايبوظش أي حاجة مربوطة بيها
+  if (!root) return;
+  if (root.nodeType === 3) { const g = tG(root.nodeValue); if (g !== root.nodeValue) root.nodeValue = g; return; }
+  if (root.nodeType !== 1) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { if (n.parentElement && /^(TEXTAREA|SCRIPT|STYLE)$/.test(n.parentElement.tagName)) continue; const g = tG(n.nodeValue); if (g !== n.nodeValue) n.nodeValue = g; }
+  root.querySelectorAll && [root, ...root.querySelectorAll('[placeholder],[title]')].forEach(el => ['placeholder', 'title'].forEach(at => { const v = el.getAttribute && el.getAttribute(at); if (v) { const g = tG(v); if (g !== v) el.setAttribute(at, g); } }));
+}
+function tGenderHooks() { // البوابة + النوافذ + الرسايل والتأكيدات اللي بتطلع وإحنا جوه البوابة
+  if (window._tgHooked) return; window._tgHooked = true;
+  const inPortal = () => tIsMale() && !document.getElementById('view-tutor').classList.contains('hidden');
+  const st = window.showToast, cf = window.confirm.bind(window);
+  if (st) window.showToast = (m, ...r) => st(inPortal() ? tG(m) : m, ...r);
+  window.confirm = m => cf(inPortal() ? tG(m) : m);
+  const ob = new MutationObserver(muts => { if (!inPortal()) return; muts.forEach(m => m.addedNodes.forEach(tGNode)); });
+  ['view-tutor', 'modal'].forEach(id => { const el = document.getElementById(id); if (el) ob.observe(el, { childList: true, subtree: true }); });
+}
 async function enterTutor(me) {
-  T.me = me;
+  T.me = me; tGenderHooks();
   if (location.search || location.hash) history.replaceState(null, '', location.pathname);
   ['auth', 'pending', 'app'].forEach(v => document.getElementById('view-' + v).classList.add('hidden'));
   document.getElementById('view-tutor').classList.remove('hidden');
@@ -42,7 +71,7 @@ function tutorPreview(tid) {
   const t = byId(state.tutors, tid); if (!t) return;
   closeModal();
   T.preview = tid; T.tab = 'today'; T.month = 0;
-  T.me = { id: t.id, name: t.name, rate: t.default_rate_egp, pay: t.bank_account || t.vodafone_cash };
+  T.me = { id: t.id, name: t.name, gender: t.gender, rate: t.default_rate_egp, pay: t.bank_account || t.vodafone_cash }; tGenderHooks();
   document.getElementById('view-app').classList.add('hidden');
   document.getElementById('view-tutor').classList.remove('hidden');
   document.getElementById('tutor-name').textContent = t.name;
