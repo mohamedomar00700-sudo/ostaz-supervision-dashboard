@@ -2,6 +2,7 @@
    بوابة المعلمات — جدولي وطلابي وحسابي
    (بيانات المعلمة بس، من غير أي بيانات أو أرقام للأسر)
    ============================================================ */
+const T_URL_TAB = new URLSearchParams(location.search).get('t'); // ?t=avail من إشعار الخاصية الجديدة
 const T = { me: null, tab: 'today', sessions: [], week: [], students: [], payouts: [], month: 0, monthRows: [] };
 
 async function enterTutor(me) {
@@ -11,6 +12,7 @@ async function enterTutor(me) {
   document.getElementById('view-tutor').classList.remove('hidden');
   document.getElementById('tutor-name').textContent = me.name;
   await registerSW();
+  if (T_URL_TAB === 'avail' && !T._urlTabDone) { T._urlTabDone = true; T.tab = 'avail'; document.querySelectorAll('#tutor-tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'avail')); }
   await tutorRefresh();
   tutorAlertIcon();
   if (!window._ttick) window._ttick = setInterval(() => { if (!document.hidden && T.tab === 'today') tutorRender(); }, 60000);
@@ -181,7 +183,7 @@ function tutorRender() {
     const todayList = (byDay[todayKey] || []).filter(s => !tCancelled(s));
     const next = occ.find(s => !tCancelled(s) && s.status === 'scheduled' && new Date(s.scheduled_at).getTime() > Date.now());
     const needRep = tOcc(T.week).filter(s => !tCancelled(s) && tStarted(s) && !tRepFor(s) && new Date(s.scheduled_at).getTime() > Date.now() - 7 * 864e5);
-    el.innerHTML = `${(T.occ || []).map(o => occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
+    el.innerHTML = `${(T.occ || []).map(o => o.kind === 'feature_avail' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
       <div class="stats">
         <div class="card stat"><div class="v num">${fmtU(todayList.reduce((a, s) => a + tDur(s), 0) / 60)}</div><div class="l">حصص النهارده${todayList.length ? ` <span class="small">(${todayList.length} ${todayList.length === 1 ? 'لقاء' : 'لقاءات'})</span>` : ''}</div></div>
         <div class="card stat"><div class="v num">${fmtU(todayList.filter(s => s.status === 'done').reduce((a, s) => a + tDur(s), 0) / 60)}</div><div class="l">اتسجلت تمت</div></div>
@@ -675,18 +677,31 @@ const T_WD = ['الأحد', 'الاتنين', 'التلات', 'الأربع', '�
 const tAvailTid = () => T.preview || T.me?.id;
 async function tAvailLoad() {
   const tid = tAvailTid(); if (!tid) return;
+  const keep = T.gridDirty || T._gridSaving; // فيه تعديل لسه بيتحفظ — مانرجعش القديم فوقه
   try {
     const [a, b, u] = await Promise.all([
-      q(sb.from('tutor_availability').select('*').eq('tutor_id', tid).order('weekday').order('start_time')),
+      keep ? null : q(sb.from('tutor_availability').select('*').eq('tutor_id', tid).order('weekday').order('start_time')),
       q(sb.from('tutor_busy').select('*').eq('tutor_id', tid).gte('ends_at', new Date().toISOString()).order('starts_at')),
       sb.rpc('tutor_availability_updated', { p_tutor: T.preview || null })]);
-    T.avail = a; T.busy = b; T.availAt = u.data ? new Date(u.data) : null;
+    if (!keep) { T.avail = a; T.availAt = u.data ? new Date(u.data) : null; }
+    T.busy = b;
   } catch (e) { T.avail = T.avail || []; T.busy = T.busy || []; }
 }
 const tHM = t => (t || '').slice(0, 5);
 function tHM12(t) { const [h, m] = tHM(t).split(':').map(Number); const p = h < 12 ? 'ص' : 'م'; const hh = h % 12 || 12; return `${hh}${m ? ':' + String(m).padStart(2, '0') : ''} ${p}`; }
+function tFeatAvailCard(o) { // كارت "جديد ✨" بزرار يودّي على مواعيدي على طول
+  return `<div class="occ-card" data-occ="${esc(o.id)}">
+    <div class="occ-emoji">${esc(o.emoji || '✨')}</div>
+    <div class="occ-title">${esc(o.title)}</div>
+    <div class="occ-msg">${esc(o.message)}</div>
+    <div class="actions" style="justify-content:center;margin-top:12px">
+      <button class="btn btn-brand sm" onclick="tutorOccSeen(${jsq(o.id)}); tutorTab('avail')">🗓️ سجّلي مواعيدك دلوقتي</button>
+      <button class="btn btn-ghost sm" onclick="tutorOccSeen(${jsq(o.id)})">بعدين</button></div>
+  </div>`;
+}
 function tAvailNudgeHtml() {
   if (T.preview || !T.avail) return '';
+  if ((T.occ || []).some(o => o.kind === 'feature_avail')) return '';
   if (!T.avail.length) return `<div class="card item"><b>🗓️ سجّلي مواعيدك المتاحة</b><div class="sub small">مرة واحدة بس: الأيام والساعات اللي تقدري تاخدي فيها حصص. كده الإشراف يعرض عليكي حصص في الأوقات اللي تناسبك من غير ما يسألك كل مرة.</div>
     <div class="actions mt"><button class="btn btn-brand sm" onclick="tutorTab('avail')">سجّلي مواعيدك</button></div></div>`;
   if (T.availAt && Date.now() - T.availAt.getTime() < 30 * 864e5) return '';
@@ -701,47 +716,83 @@ async function tAvailTouch(silent) {
   if (T.preview) return;
   try { await sb.rpc('tutor_availability_touch'); T.availAt = new Date(); if (!silent) showToast('تمام ✅ شكراً'); tutorRender(); } catch (e) { showToast(dbError(e), true); }
 }
+/* جدول أسبوعي بالمربعات: كل مربع = ساعة؛ دوسة تخليه متاح/مش متاح، والحفظ تلقائي */
+const T_H0 = 8, T_H1 = 24; // من 8 الصبح لـ 12 بالليل
+const T_DORDER = [6, 0, 1, 2, 3, 4, 5]; // السبت → الجمعة
+const tHourLbl = h => { const hh = h % 12 || 12; return `${hh}${h < 12 ? 'ص' : h === 12 ? 'ظ' : 'م'}`; };
+function tGridFromAvail() {
+  const g = new Set();
+  (T.avail || []).forEach(a => { const s = tHM(a.start_time), e = tHM(a.end_time); const sh = +s.slice(0, 2) + (+s.slice(3) / 60), eh = e === '00:00' ? 24 : +e.slice(0, 2) + (+e.slice(3) / 60);
+    for (let h = T_H0; h < T_H1; h++) if (sh < h + 1 && eh > h) g.add(a.weekday + '-' + h); });
+  return g;
+}
+function tGridSessions() { // حصص الأسبوع الجاي على الجدول (يوم-ساعة بتوقيت القاهرة)
+  const m = {}, now = Date.now(), lim = now + 7 * 864e5;
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: CAIRO_TZ, weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
+  const WD = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  tOcc(T.week || []).filter(s => !tCancelled(s)).forEach(s => { const st = new Date(s.scheduled_at).getTime(); if (st < now - 3600e3 || st > lim) return;
+    for (let t = st; t < st + tDur(s) * 60e3; t += 30 * 60e3) { const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map(x => [x.type, x.value])); m[WD[p.weekday] + '-' + (+p.hour % 24)] = s.group_key ? (s.group_name || 'مجموعة') : s.student_name; } });
+  return m;
+}
 function tAvailHtml() {
-  const by = {}; (T.avail || []).forEach(a => (by[a.weekday] ||= []).push(a));
-  const order = [6, 0, 1, 2, 3, 4, 5];
-  return `<p class="sub small">حطي الأوقات اللي <b>تقدري تاخدي فيها حصص</b> كل أسبوع (بتوقيت القاهرة). حصص الأكاديمية بتتشال من الوقت المتاح لوحدها، فمش محتاجة تعدّلي حاجة غير لو مواعيدك اتغيرت.</p>
-    ${T.availAt ? `<p class="sub small">آخر تحديث: ${esc(relDayLabel(T.availAt.toISOString(), CAIRO_TZ))}</p>` : ''}
-    <div class="list">${order.map(d => `<div class="card item"><div class="item-head"><b>${T_WD[d]}</b>
-        <button class="btn btn-ghost sm" onclick="tAvailAdd(${d})">+ وقت</button></div>
-        ${(by[d] || []).map(a => `<div class="item-head mt" style="gap:8px"><span>🟢 من ${tHM12(a.start_time)} لـ ${tHM12(a.end_time)}</span>
-          <button class="btn btn-ghost sm" onclick="tAvailDel('tutor_availability', ${jsq(a.id)})">✕</button></div>`).join('') || '<div class="sub small mt">مش متاحة</div>'}
-      </div>`).join('')}</div>
-    <div class="actions mt"><button class="btn btn-ghost sm" onclick="tAvailCopy()">📋 نفس المواعيد لكل الأيام</button></div>
-    <div class="section-title"><h2>أوقات مشغولة (اختياري)</h2></div>
-    <p class="sub small">لو عندك ارتباط في يوم معين جوه مواعيدك المتاحة (أي حاجة)، علّميه هنا عشان الإشراف مايعرضش عليكي حصة فيه. مش محتاجة تكتبي تفاصيل.</p>
+  if (!T.grid || !T.gridDirty) T.grid = tGridFromAvail();
+  const ses = tGridSessions(), hrs = []; for (let h = T_H0; h < T_H1; h++) hrs.push(h);
+  return `<div class="card item avail-help"><b>🗓️ إمتى تقدري تاخدي حصص كل أسبوع؟</b>
+      <div class="sub small">دوسي على المربعات اللي تناسبك تبقى <span class="pos"><b>خضرا</b></span>، ودوسي تاني تشيليها. دوسة على <b>اسم اليوم</b> تعلّم اليوم كله، ودوسة على <b>الساعة</b> تعلّمها في كل الأيام. بيتحفظ لوحده.</div></div>
+    <div class="avail-wrap"><table class="avail-grid" id="avail-grid"><thead><tr><th></th>${T_DORDER.map(d => `<th onclick="tGridDay(${d})">${T_WD[d]}</th>`).join('')}</tr></thead>
+      <tbody>${hrs.map(h => `<tr><th onclick="tGridHour(${h})">${tHourLbl(h)}</th>${T_DORDER.map(d => { const k = d + '-' + h; return `<td data-k="${k}" class="${T.grid.has(k) ? 'on' : ''}${ses[k] ? ' ses' : ''}" title="${esc(ses[k] || '')}" onclick="tGridTap('${k}')">${ses[k] ? '📚' : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="avail-legend small"><span><i class="lg on"></i> متاحة</span><span><i class="lg"></i> مش متاحة</span><span>📚 حصة أكاديمية الأسبوع ده</span></div>
+    <div class="item-head mt"><span id="avail-status" class="sub small">${T.availAt ? `آخر تحديث: ${esc(relDayLabel(T.availAt.toISOString(), CAIRO_TZ))}` : 'لسه ماسجلتيش'}</span>
+      ${T.grid.size ? `<button class="btn btn-ghost sm" onclick="tGridClear()">🧹 مسح الكل</button>` : ''}</div>
+    <div class="sub small" id="avail-sum" style="white-space:pre-line">${esc(tGridSummary())}</div>
+    <div class="section-title"><h2>يوم معيّن مشغولة فيه؟ (اختياري)</h2></div>
+    <p class="sub small">لو عندك ارتباط في يوم معيّن جوه مواعيدك (أي حاجة)، علّميه هنا عشان الإشراف مايعرضش عليكي حصة فيه. مش محتاجة تكتبي تفاصيل.</p>
     <div class="list">${(T.busy || []).map(b => `<div class="card item"><div class="item-head"><span>⛔ ${esc(relDayLabel(b.starts_at, CAIRO_TZ))} من ${tTime(b.starts_at)} لـ ${tTime(b.ends_at)}</span>
         <button class="btn btn-ghost sm" onclick="tAvailDel('tutor_busy', ${jsq(b.id)})">✕</button></div></div>`).join('') || '<div class="card empty small">مفيش</div>'}</div>
-    <div class="actions mt"><button class="btn btn-ghost sm" onclick="tBusyAdd()">+ وقت مشغول</button></div>`;
+    <div class="actions mt"><button class="btn btn-ghost sm" onclick="tBusyAdd()">+ يوم/وقت مشغولة فيه</button></div>
+    <p class="sub small mt">المواعيد بتوقيت القاهرة. حصص الأكاديمية بتتشال من وقتك المتاح لوحدها، فمش محتاجة تعدّلي حاجة غير لو مواعيدك اتغيرت.</p>`;
 }
-function tAvailAdd(d) {
-  openModal(`🟢 وقت متاح — ${T_WD[d]}`, `<div class="field-row"><div class="field"><label>من</label><input id="av-from" type="time" class="input" value="16:00" step="900"></div>
-      <div class="field"><label>لحد</label><input id="av-to" type="time" class="input" value="21:00" step="900"></div></div>
-    <div id="form-error" class="err hidden"></div>
-    <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="tAvailSave(${d})">حفظ</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>`);
+function tGridRanges() { // المربعات → فترات متصلة لكل يوم
+  const rows = [];
+  for (let d = 0; d < 7; d++) { let s = null;
+    for (let h = T_H0; h <= T_H1; h++) { const on = h < T_H1 && T.grid.has(d + '-' + h);
+      if (on && s == null) s = h; if (!on && s != null) { rows.push({ weekday: d, start_time: String(s).padStart(2, '0') + ':00', end_time: String(h).padStart(2, '0') + ':00' }); s = null; } } }
+  return rows;
 }
-function tAvailSave(d) {
-  return runSubmit(async () => {
-    const f = document.getElementById('av-from').value, t = document.getElementById('av-to').value;
-    if (!f || !t || t <= f) return formError('الساعة "لحد" لازم تبقى بعد "من"');
-    await q(sb.from('tutor_availability').insert({ tutor_id: tAvailTid(), weekday: d, start_time: f, end_time: t }));
-    closeModal(); await tAvailLoad(); await tAvailTouch(true); tutorRender();
-  });
+function tGridSummary() {
+  const by = {}; tGridRanges().forEach(r => (by[r.weekday] ||= []).push(`${tHM12(r.start_time)}–${r.end_time === '24:00' ? '12 بالليل' : tHM12(r.end_time)}`));
+  return T_DORDER.filter(d => by[d]).map(d => `${T_WD[d]}: ${by[d].join('، ')}`).join('\n');
 }
-async function tAvailCopy() {
-  const src = (T.avail || []); if (!src.length) return showToast('سجّلي يوم واحد الأول وبعدين انسخيه');
-  const first = src[0]; const same = src.filter(a => a.weekday === first.weekday);
-  if (!confirm(`هتتنسخ مواعيد ${T_WD[first.weekday]} (${same.map(a => tHM12(a.start_time) + '–' + tHM12(a.end_time)).join('، ')}) لكل الأيام اللي مالهاش مواعيد. تمام؟`)) return;
-  const have = new Set(src.map(a => a.weekday)); const rows = [];
-  for (let d = 0; d < 7; d++) if (!have.has(d)) same.forEach(a => rows.push({ tutor_id: tAvailTid(), weekday: d, start_time: a.start_time, end_time: a.end_time }));
-  try { if (rows.length) await q(sb.from('tutor_availability').insert(rows)); await tAvailLoad(); await tAvailTouch(true); tutorRender(); } catch (e) { showToast(dbError(e), true); }
+function tGridPaint() {
+  document.querySelectorAll('#avail-grid td[data-k]').forEach(td => td.classList.toggle('on', T.grid.has(td.dataset.k)));
+  const s = document.getElementById('avail-sum'); if (s) s.textContent = tGridSummary();
+  tGridQueue();
+}
+function tGridTap(k) { T.grid.has(k) ? T.grid.delete(k) : T.grid.add(k); tGridPaint(); }
+function tGridDay(d) { const ks = []; for (let h = T_H0; h < T_H1; h++) ks.push(d + '-' + h); const all = ks.every(k => T.grid.has(k)); ks.forEach(k => all ? T.grid.delete(k) : T.grid.add(k)); tGridPaint(); }
+function tGridHour(h) { const ks = T_DORDER.map(d => d + '-' + h); const all = ks.every(k => T.grid.has(k)); ks.forEach(k => all ? T.grid.delete(k) : T.grid.add(k)); tGridPaint(); }
+function tGridClear() { if (!confirm('تمسحي كل مواعيدك المتاحة؟')) return; T.grid.clear(); tGridPaint(); tutorRender(); }
+function tGridQueue() {
+  T.gridDirty = true; const st = document.getElementById('avail-status'); if (st) st.textContent = '… بيتحفظ';
+  clearTimeout(T._gridTimer); T._gridTimer = setTimeout(tGridSave, 900);
+}
+async function tGridSave() {
+  if (T._gridSaving) return (T._gridAgain = true);
+  T._gridSaving = true; const tid = tAvailTid(); const rows = tGridRanges().map(r => ({ ...r, tutor_id: tid }));
+  try {
+    await q(sb.from('tutor_availability').delete().eq('tutor_id', tid));
+    if (rows.length) await q(sb.from('tutor_availability').insert(rows));
+    if (T.preview) { try { await q(sb.from('tutors').update({ availability_updated_at: new Date().toISOString() }).eq('id', tid)); } catch (e) {} }
+    else await sb.rpc('tutor_availability_touch');
+    T.availAt = new Date(); T.avail = rows;
+    const st = document.getElementById('avail-status'); if (st) st.innerHTML = '<span class="pos">✓ اتحفظ</span>';
+  } catch (e) { showToast(dbError(e), true); const st = document.getElementById('avail-status'); if (st) st.innerHTML = '<span class="neg">ماتحفظش — جربي تاني</span>'; }
+  T._gridSaving = false;
+  if (T._gridAgain) { T._gridAgain = false; return tGridSave(); }
+  T.gridDirty = false;
 }
 async function tAvailDel(tbl, id) {
-  try { await q(sb.from(tbl).delete().eq('id', id)); await tAvailLoad(); if (tbl === 'tutor_availability') await tAvailTouch(true); tutorRender(); } catch (e) { showToast(dbError(e), true); }
+  try { await q(sb.from(tbl).delete().eq('id', id)); await tAvailLoad(); tutorRender(); } catch (e) { showToast(dbError(e), true); }
 }
 function tBusyAdd() {
   const d0 = dateStr(new Date());

@@ -33,6 +33,7 @@ Deno.serve(async (req) => {
     }
     const body = await req.json().catch(() => ({}));
     const campaign = String(body.campaign || ''); if (!campaign) return json({ error: 'campaign مطلوب' }, 400);
+    const tUrl = /^\.\/\?[a-z]+=[a-z_]+$/.test(String(body.tutor_url || '')) ? String(body.tutor_url) : './'; // مثلاً ./?t=avail يفتح التبويب على طول
     const { data: occ } = await admin.from('occasions').select('id,target,tutor_id,family_id,emoji,title,message').eq('campaign', campaign).is('seen_at', null);
     const vapid = { publicKey: S.vapid_public, privateKey: S.vapid_private, subject: S.vapid_subject };
     let sent = 0, people = 0;
@@ -44,7 +45,7 @@ Deno.serve(async (req) => {
         const o: any = occ!.find((x: any) => x.tutor_id === t.id);
         const { data: subs } = await admin.from('push_subscriptions').select('*').eq('user_id', t.user_id);
         if (!subs?.length) continue; people++;
-        sent += (await pushTo(subs, { title: `${o.emoji || '📣'} ${o.title}`, body: o.message, tag: 'occ-' + o.id, url: './' }, vapid, 'push_subscriptions')).filter(Boolean).length;
+        sent += (await pushTo(subs, { title: `${o.emoji || '📣'} ${o.title}`, body: o.message, tag: 'occ-' + o.id, url: tUrl }, vapid, 'push_subscriptions')).filter(Boolean).length;
       }
     }
     if (fIds.length) {

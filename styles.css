@@ -455,3 +455,15 @@ body.hide-profit .owner-only{display:none!important}
 .sf-tags{display:flex;flex-wrap:wrap;gap:4px}
 .sf-tag{font-size:12px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:2px 7px;white-space:nowrap}
 #students-view mark{background:rgba(250,204,21,.45);color:inherit;border-radius:3px;padding:0 1px}
+/* مواعيدي: جدول أسبوعي بالمربعات */
+.avail-wrap{overflow-x:auto;margin:8px 0;-webkit-overflow-scrolling:touch}
+.avail-grid{border-collapse:separate;border-spacing:3px;width:100%;min-width:320px;table-layout:fixed;user-select:none;-webkit-user-select:none}
+.avail-grid th{font-size:12px;font-weight:600;color:var(--sub);padding:4px 0;cursor:pointer;white-space:nowrap}
+.avail-grid thead th{position:sticky;top:0;background:var(--bg);z-index:1}
+.avail-grid tbody th{width:38px;text-align:center}
+.avail-grid td{height:30px;border-radius:7px;background:var(--muted-soft);border:1px solid var(--border);cursor:pointer;text-align:center;font-size:12px;transition:background .12s;-webkit-tap-highlight-color:transparent}
+.avail-grid td.on{background:var(--ok);border-color:var(--ok)}
+.avail-grid td.ses{box-shadow:inset 0 0 0 2px var(--brand)}
+.avail-legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--sub)}
+.avail-legend .lg{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;background:var(--muted-soft);border:1px solid var(--border)}
+.avail-legend .lg.on{background:var(--ok);border-color:var(--ok)}
