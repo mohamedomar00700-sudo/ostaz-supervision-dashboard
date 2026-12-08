@@ -5895,3 +5895,44 @@ function renderStudents() {
       <tbody>${list || `<tr><td colspan="4" class="empty">مفيش طلاب بالفلتر ده${anyF ? ' — <a href="javascript:void(0)" onclick="sfClear()">امسح الفلاتر</a>' : ''}</td></tr>`}</tbody></table></div></div>`;
   if (focus) { const i = document.getElementById('sf-q'); i.focus(); try { i.setSelectionRange(caret, caret); } catch (_) {} }
 }
+
+/* ===== 🔎 مين فاضي؟ — المعلمين المتاحين في ميعاد معيّن (من مواعيدهم المسجلة، ناقص حصصهم وأوقاتهم المشغولة) ===== */
+const FF_SUBJ = ['', 'رياضيات', 'علوم', 'فيزياء', 'كيمياء', 'أحياء', 'إنجليزي', 'عربي', 'تربية إسلامية', 'قرآن', 'سوشيال', 'ICT'];
+function openFreeFinder() {
+  const d0 = todayStr();
+  openModal('🔎 مين فاضي؟', `<p class="sub small">بيدوّر في المواعيد المتاحة اللي المعلمين سجلوها في البوابة، وبيشيل حصصهم وأوقاتهم المشغولة. المواعيد بتوقيت القاهرة.</p>
+    <div class="field-row"><div class="field"><label>اليوم</label><input id="ff-date" type="date" class="input" value="${d0}"></div>
+      <div class="field"><label>الساعة (القاهرة)</label><input id="ff-time" type="time" class="input" value="17:00" step="900"></div></div>
+    <div class="field-row"><div class="field"><label>المدة</label><select id="ff-min" class="input">${[30, 45, 60, 90, 120, 180].map(m => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${durLabel(m)}</option>`).join('')}</select></div>
+      <div class="field"><label>المادة</label><select id="ff-subj" class="input">${FF_SUBJ.map(x => `<option value="${esc(x)}">${x ? esc(x) : 'أي مادة'}</option>`).join('')}</select></div></div>
+    <label class="small"><input type="checkbox" id="ff-en"> بالإنجليزي (ماث / ساينس / فيزيكس…)</label>
+    <div class="modal-foot"><button class="btn btn-brand" onclick="runFreeFinder()">دوّر</button><button class="btn btn-ghost" onclick="closeModal()">قفل</button></div>
+    <div id="ff-out" class="mt"></div>`);
+  runFreeFinder(true);
+}
+async function runFreeFinder(quiet) {
+  const out = document.getElementById('ff-out'); if (!out) return;
+  const d = document.getElementById('ff-date').value, t = document.getElementById('ff-time').value;
+  if (!d || !t) return;
+  const at = new Date(new Date(`${d}T${t}:00Z`).getTime() - cairoOffsetMs(`${d}T${t}:00Z`));
+  out.innerHTML = '<div class="sub small">بيدوّر…</div>';
+  try {
+    const subj = document.getElementById('ff-subj').value || null;
+    const [{ data, error }, sm] = await Promise.all([
+      sb.rpc('tutors_free_at', { p_at: at.toISOString(), p_minutes: Number(document.getElementById('ff-min').value), p_subject: subj, p_en: document.getElementById('ff-en').checked }),
+      sb.rpc('tutors_availability_summary')]);
+    if (error) throw error;
+    const withTpl = (sm.data || []).filter(x => x.slots > 0).length;
+    const rows = (data || []).filter(r => !subj || r.matches_subject);
+    const other = subj ? (data || []).filter(r => !r.matches_subject) : [];
+    const stale = r => !r.updated_at || Date.now() - new Date(r.updated_at) > 30 * 864e5;
+    const card = r => `<div class="card item"><div class="item-head"><div><b>${esc(r.name)}</b> <span class="sub small">${esc(r.subject_label || '')}</span>
+        ${stale(r) ? '<div class="small warn-txt">مواعيدها ماتأكدتش من أكتر من شهر</div>' : ''}</div>
+        ${r.whatsapp_group ? `<a class="btn btn-ghost sm" href="${esc(r.whatsapp_group)}" target="_blank" rel="noopener">💬 الجروب</a>` : ''}</div></div>`;
+    out.innerHTML = `<div class="section-title"><h2>متاحين (${rows.length})</h2></div>
+      <div class="list">${rows.map(card).join('') || '<div class="card empty small">مفيش حد متاح في الميعاد ده من اللي سجلوا مواعيدهم</div>'}</div>
+      ${other.length ? `<details class="mt"><summary class="small">فاضيين بس مش متسجلين للمادة دي (${other.length})</summary><div class="list mt">${other.map(card).join('')}</div></details>` : ''}
+      <p class="sub small mt">📌 ${withTpl} معلم بس مسجلين مواعيدهم المتاحة في البوابة — اللي مش في القايمة ممكن يكون فاضي بس لسه ماسجلش.</p>`;
+  } catch (e) { out.innerHTML = ''; if (!quiet) showToast(dbError(e), true); }
+}
+function cairoOffsetMs(isoZ) { const g = new Date(isoZ); return new Date(g.toLocaleString('en-US', { timeZone: 'Africa/Cairo' })) - new Date(g.toLocaleString('en-US', { timeZone: 'UTC' })); }

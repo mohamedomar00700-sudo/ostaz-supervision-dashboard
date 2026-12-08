@@ -88,6 +88,7 @@ async function tutorRefresh() {
       T.students = state.plans.filter(p => p.tutor_id === T.preview).map(p => { const st = byId(state.students, p.student_id) || {};
         return { student_id: p.student_id, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(p.student_id, p.subject) : (!!st.curriculum && st.curriculum !== 'arabic'), subject: p.subject, meeting_link: p.meeting_link, rate: p.tutor_rate_egp ?? byId(state.tutors, T.preview)?.default_rate_egp, weekly: p.weekly_sessions }; })
         .sort((a, b) => (a.student_name || '').localeCompare(b.student_name || '', 'ar'));
+      await tAvailLoad();
       tutorRender();
     } catch (e) { showToast(dbError(e), true); }
     return;
@@ -109,6 +110,7 @@ async function tutorRefresh() {
     try { const rr = await sb.rpc('tutor_reports_mine', { p_from: new Date(from.getTime() - 40 * 864e5).toISOString(), p_to: to.toISOString() }); T.reports = rr.data || []; } catch (e) { T.reports = []; }
     try { const soonIds = T.week.filter(r => r.status === 'scheduled' && new Date(r.scheduled_at).getTime() > Date.now() - 3 * 3600e3).map(r => r.id);
       T.acks = new Set(soonIds.length ? (await q(sb.from('session_acks').select('session_id').eq('party', 'tutor').in('session_id', soonIds))).map(a => a.session_id) : []); } catch (e) { T.acks = new Set(); }
+    await tAvailLoad();
     tutorRender();
     tutorReportPrompt();
     tutorBadge();
@@ -189,12 +191,15 @@ function tutorRender() {
       ${needRep.length ? `<div class="card item rep-nudge"><b>📝 ${needRep.length === 1 ? 'فيه حصة محتاجة تقرير' : `فيه ${needRep.length} حصص محتاجة تقرير`}</b>
         <div class="sub small">اكتبي تقرير قصير بعد كل حصة (المدة واللي اتشرح والواجب) — الإشراف بيبعته لولي الأمر، وكده حسابك بيتأكد أول بأول.</div>
         ${needRep.filter(s => !occ.some(o => o.id === s.id)).map(s => `<div class="item-head mt" style="gap:8px"><span>${esc(s.group_key ? '👥 ' + (s.group_name || 'مجموعة') : s.student_name)} <span class="sub small">${esc(relDayLabel(s.scheduled_at, CAIRO_TZ))} ${tTime(s.scheduled_at)}</span></span>${tRepBtn(s)}</div>`).join('')}</div>` : ''}
+      ${tAvailNudgeHtml()}
       ${tutorRequestsHtml()}
       <div class="actions mb"><button class="btn btn-ghost sm" onclick="tutorPickForAdd()">➕ عملتي حصة مش ظاهرة هنا؟ سجّليها</button></div>
       ${days.length ? days.map(k => `<div class="section-title"><h2>${k === todayKey ? 'النهارده' : esc(relDayLabel(byDay[k][0].scheduled_at, CAIRO_TZ))}</h2></div>
         <div class="list">${byDay[k].map(s => tutorSessionCard(s)).join('')}</div>`).join('')
         : '<div class="card empty">مفيش حصص في الأيام الجاية 👌<br><span class="small">أي حصة الإشراف يحجزها هتظهر هنا على طول، ويوصلك تذكير قبلها.</span></div>'}
       <p class="sub small mt">المواعيد بتوقيت القاهرة. لأي تعديل في المواعيد أو ملاحظة عن الطالب تواصلي مع الإشراف.</p>`;
+  } else if (T.tab === 'avail') {
+    el.innerHTML = tAvailHtml();
   } else if (T.tab === 'students') {
     const rows = T.students;
     el.innerHTML = `<p class="sub small">حطي لينك الحصة الثابت (زوم / جوجل ميت) لكل طالب مرة واحدة، وهيظهر في كل حصصه الجاية وفي رسايل التذكير.</p>
@@ -663,4 +668,103 @@ ${list.length ? `الحصص (${nSess(units)}):\n${lines}` : 'لسه مفيش ح�
       <button class="btn btn-ghost" onclick="copyText(window._tsText,'اتنسخ ✓')">📋 نسخ</button>
       <button class="btn btn-ghost" onclick="tutorStatement(${!detailed})">${detailed ? 'ملخص بس' : 'بالتفصيل'}</button></div>
     <p class="sub small">الكشف محسوب من تقاريرك، من أول الشهر لحد النهارده، وتقدري تبعتيه في أي وقت. أي حصة من غير تقرير مش بتتحسب — اكتبي تقريرها من "حصصي" وهتدخل الكشف على طول. ولو فيه حصة مش في الجدول اطلبي "حصة إضافية".</p>`);
+}
+
+/* ===== مواعيدي المتاحة: قالب أسبوعي + أوقات "مشغولة" من غير تفاصيل ===== */
+const T_WD = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+const tAvailTid = () => T.preview || T.me?.id;
+async function tAvailLoad() {
+  const tid = tAvailTid(); if (!tid) return;
+  try {
+    const [a, b, u] = await Promise.all([
+      q(sb.from('tutor_availability').select('*').eq('tutor_id', tid).order('weekday').order('start_time')),
+      q(sb.from('tutor_busy').select('*').eq('tutor_id', tid).gte('ends_at', new Date().toISOString()).order('starts_at')),
+      sb.rpc('tutor_availability_updated', { p_tutor: T.preview || null })]);
+    T.avail = a; T.busy = b; T.availAt = u.data ? new Date(u.data) : null;
+  } catch (e) { T.avail = T.avail || []; T.busy = T.busy || []; }
+}
+const tHM = t => (t || '').slice(0, 5);
+function tHM12(t) { const [h, m] = tHM(t).split(':').map(Number); const p = h < 12 ? 'ص' : 'م'; const hh = h % 12 || 12; return `${hh}${m ? ':' + String(m).padStart(2, '0') : ''} ${p}`; }
+function tAvailNudgeHtml() {
+  if (T.preview || !T.avail) return '';
+  if (!T.avail.length) return `<div class="card item"><b>🗓️ سجّلي مواعيدك المتاحة</b><div class="sub small">مرة واحدة بس: الأيام والساعات اللي تقدري تاخدي فيها حصص. كده الإشراف يعرض عليكي حصص في الأوقات اللي تناسبك من غير ما يسألك كل مرة.</div>
+    <div class="actions mt"><button class="btn btn-brand sm" onclick="tutorTab('avail')">سجّلي مواعيدك</button></div></div>`;
+  if (T.availAt && Date.now() - T.availAt.getTime() < 30 * 864e5) return '';
+  return `<div class="card item"><b>🗓️ مواعيدك المتاحة لسه زي ما هي؟</b><div class="sub small">${esc(tAvailSummary())}</div>
+    <div class="actions mt"><button class="btn btn-brand sm" onclick="tAvailTouch()">✅ أيوه زي ما هي</button><button class="btn btn-ghost sm" onclick="tutorTab('avail')">✏️ عدّلي</button></div></div>`;
+}
+function tAvailSummary() {
+  const by = {}; (T.avail || []).forEach(a => (by[a.weekday] ||= []).push(`${tHM12(a.start_time)}–${tHM12(a.end_time)}`));
+  return Object.keys(by).map(d => `${T_WD[d]}: ${by[d].join('، ')}`).join(' · ') || 'لسه مفيش مواعيد';
+}
+async function tAvailTouch(silent) {
+  if (T.preview) return;
+  try { await sb.rpc('tutor_availability_touch'); T.availAt = new Date(); if (!silent) showToast('تمام ✅ شكراً'); tutorRender(); } catch (e) { showToast(dbError(e), true); }
+}
+function tAvailHtml() {
+  const by = {}; (T.avail || []).forEach(a => (by[a.weekday] ||= []).push(a));
+  const order = [6, 0, 1, 2, 3, 4, 5];
+  return `<p class="sub small">حطي الأوقات اللي <b>تقدري تاخدي فيها حصص</b> كل أسبوع (بتوقيت القاهرة). حصص الأكاديمية بتتشال من الوقت المتاح لوحدها، فمش محتاجة تعدّلي حاجة غير لو مواعيدك اتغيرت.</p>
+    ${T.availAt ? `<p class="sub small">آخر تحديث: ${esc(relDayLabel(T.availAt.toISOString(), CAIRO_TZ))}</p>` : ''}
+    <div class="list">${order.map(d => `<div class="card item"><div class="item-head"><b>${T_WD[d]}</b>
+        <button class="btn btn-ghost sm" onclick="tAvailAdd(${d})">+ وقت</button></div>
+        ${(by[d] || []).map(a => `<div class="item-head mt" style="gap:8px"><span>🟢 من ${tHM12(a.start_time)} لـ ${tHM12(a.end_time)}</span>
+          <button class="btn btn-ghost sm" onclick="tAvailDel('tutor_availability', ${jsq(a.id)})">✕</button></div>`).join('') || '<div class="sub small mt">مش متاحة</div>'}
+      </div>`).join('')}</div>
+    <div class="actions mt"><button class="btn btn-ghost sm" onclick="tAvailCopy()">📋 نفس المواعيد لكل الأيام</button></div>
+    <div class="section-title"><h2>أوقات مشغولة (اختياري)</h2></div>
+    <p class="sub small">لو عندك ارتباط في يوم معين جوه مواعيدك المتاحة (أي حاجة)، علّميه هنا عشان الإشراف مايعرضش عليكي حصة فيه. مش محتاجة تكتبي تفاصيل.</p>
+    <div class="list">${(T.busy || []).map(b => `<div class="card item"><div class="item-head"><span>⛔ ${esc(relDayLabel(b.starts_at, CAIRO_TZ))} من ${tTime(b.starts_at)} لـ ${tTime(b.ends_at)}</span>
+        <button class="btn btn-ghost sm" onclick="tAvailDel('tutor_busy', ${jsq(b.id)})">✕</button></div></div>`).join('') || '<div class="card empty small">مفيش</div>'}</div>
+    <div class="actions mt"><button class="btn btn-ghost sm" onclick="tBusyAdd()">+ وقت مشغول</button></div>`;
+}
+function tAvailAdd(d) {
+  openModal(`🟢 وقت متاح — ${T_WD[d]}`, `<div class="field-row"><div class="field"><label>من</label><input id="av-from" type="time" class="input" value="16:00" step="900"></div>
+      <div class="field"><label>لحد</label><input id="av-to" type="time" class="input" value="21:00" step="900"></div></div>
+    <div id="form-error" class="err hidden"></div>
+    <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="tAvailSave(${d})">حفظ</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>`);
+}
+function tAvailSave(d) {
+  return runSubmit(async () => {
+    const f = document.getElementById('av-from').value, t = document.getElementById('av-to').value;
+    if (!f || !t || t <= f) return formError('الساعة "لحد" لازم تبقى بعد "من"');
+    await q(sb.from('tutor_availability').insert({ tutor_id: tAvailTid(), weekday: d, start_time: f, end_time: t }));
+    closeModal(); await tAvailLoad(); await tAvailTouch(true); tutorRender();
+  });
+}
+async function tAvailCopy() {
+  const src = (T.avail || []); if (!src.length) return showToast('سجّلي يوم واحد الأول وبعدين انسخيه');
+  const first = src[0]; const same = src.filter(a => a.weekday === first.weekday);
+  if (!confirm(`هتتنسخ مواعيد ${T_WD[first.weekday]} (${same.map(a => tHM12(a.start_time) + '–' + tHM12(a.end_time)).join('، ')}) لكل الأيام اللي مالهاش مواعيد. تمام؟`)) return;
+  const have = new Set(src.map(a => a.weekday)); const rows = [];
+  for (let d = 0; d < 7; d++) if (!have.has(d)) same.forEach(a => rows.push({ tutor_id: tAvailTid(), weekday: d, start_time: a.start_time, end_time: a.end_time }));
+  try { if (rows.length) await q(sb.from('tutor_availability').insert(rows)); await tAvailLoad(); await tAvailTouch(true); tutorRender(); } catch (e) { showToast(dbError(e), true); }
+}
+async function tAvailDel(tbl, id) {
+  try { await q(sb.from(tbl).delete().eq('id', id)); await tAvailLoad(); if (tbl === 'tutor_availability') await tAvailTouch(true); tutorRender(); } catch (e) { showToast(dbError(e), true); }
+}
+function tBusyAdd() {
+  const d0 = dateStr(new Date());
+  openModal('⛔ وقت مشغول', `<div class="field"><label>اليوم</label><input id="bz-date" type="date" class="input" value="${d0}"></div>
+    <div class="field-row"><div class="field"><label>من</label><input id="bz-from" type="time" class="input" value="16:00" step="900"></div>
+      <div class="field"><label>لحد</label><input id="bz-to" type="time" class="input" value="18:00" step="900"></div></div>
+    <label class="small"><input type="checkbox" id="bz-all"> اليوم كله</label>
+    <div id="form-error" class="err hidden"></div>
+    <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="tBusySave()">حفظ</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>`);
+}
+function tBusySave() {
+  return runSubmit(async () => {
+    const d = document.getElementById('bz-date').value; const all = document.getElementById('bz-all').checked;
+    const f = all ? '00:00' : document.getElementById('bz-from').value, t = all ? '23:59' : document.getElementById('bz-to').value;
+    if (!d || !f || !t || t <= f) return formError('اختاري اليوم والساعات صح');
+    const s = cairoToDate(d, f), e = cairoToDate(d, t);
+    await q(sb.from('tutor_busy').insert({ tutor_id: tAvailTid(), starts_at: s.toISOString(), ends_at: e.toISOString() }));
+    closeModal(); await tAvailLoad(); tutorRender();
+  });
+}
+// يوم + ساعة بتوقيت القاهرة → Date (القاهرة UTC+2 من غير توقيت صيفي حالياً؛ بنحسبها من فرق التوقيت الفعلي)
+function cairoToDate(d, t) {
+  const guess = new Date(`${d}T${t}:00Z`);
+  const off = (new Date(guess.toLocaleString('en-US', { timeZone: 'Africa/Cairo' })) - new Date(guess.toLocaleString('en-US', { timeZone: 'UTC' })));
+  return new Date(guess.getTime() - off);
 }

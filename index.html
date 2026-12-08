@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="u53">
+<meta name="app-version" content="u54">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1d4ed8">
 <title>لوحة إشراف - أستاذ أونلاين</title>
@@ -156,6 +156,7 @@
     <section id="view-tutors" class="hidden">
       <div class="toolbar">
         <input class="input search" id="tutor-search" placeholder="بحث باسم المعلم أو المادة…" oninput="renderTutors()">
+        <button class="btn btn-ghost" onclick="openFreeFinder()">🔎 مين فاضي؟</button>
         <button class="btn btn-brand" onclick="openTutorForm()">+ معلم جديد</button>
       </div>
       <div class="sstats" id="tutors-stats"></div>
@@ -220,6 +221,7 @@
     <button data-tab="today" class="tab active" onclick="tutorTab('today')"><span class="ti">📅</span><span class="tl">حصصي</span></button>
     <button data-tab="students" class="tab" onclick="tutorTab('students')"><span class="ti">🎒</span><span class="tl">طلابي</span></button>
     <button data-tab="money" class="tab" onclick="tutorTab('money')"><span class="ti">💰</span><span class="tl">حسابي</span></button>
+    <button data-tab="avail" class="tab" onclick="tutorTab('avail')"><span class="ti">🗓️</span><span class="tl">مواعيدي</span></button>
   </nav>
   <main class="wrap"><div id="tutor-content"></div></main>
 </div>
@@ -254,8 +256,8 @@
 <div id="loading" class="loading hidden">جاري التحميل…</div>
 
 <script src="parent.js?v=u3"></script>
-<script src="tutor.js?v=u53"></script>
-<script src="app.js?v=u52"></script>
+<script src="tutor.js?v=u54"></script>
+<script src="app.js?v=u54"></script>
 <script src="helper.js?v=u27"></script>
 <script src="update.js?v=u1"></script>
 </body>
