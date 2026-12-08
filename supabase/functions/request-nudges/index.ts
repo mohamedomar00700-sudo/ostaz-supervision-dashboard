@@ -1,0 +1,69 @@
+// Supabase Edge Function: request-nudges — تذكيرات الطلبات (بتتنادى من تريجرز قاعدة البيانات والكرون بسر الكرون)
+// tutor_request_nudge: المعلمة فكّرت الإشراف بطلب مستني → إشعار للمشرفين
+// tutor_nudge: الإشراف فكّر المعلمة بحاجة → إشعار للمعلمة
+// stale_requests: ملخص يومي بالطلبات اللي مستنية أكتر من 3 أيام → إشعار للمشرفين
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { sendWebPush } from './webpush.js';
+
+const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
+const KIND: Record<string, string> = { reschedule: 'تأجيل / تغيير معاد', cancel: 'إلغاء حصة', absent: 'الطالب ماحضرش', extend: 'الحصة اتمدت', remove_student: 'إيقاف طالب', other: 'طلب', payment_info: 'تغيير رقم التحويل', add_session: 'حصة إضافية', swap_student: 'حضر أخ/أخت بداله', new_student: 'حصة مع طالب جديد' };
+
+async function push(subs: any[], payload: object, vapid: any) {
+  const r = await Promise.all((subs || []).map(async (s) => {
+    try {
+      const x = await sendWebPush({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(payload), vapid, { ttl: 3600, urgency: 'high' });
+      if (x.status === 404 || x.status === 410) await admin.from('push_subscriptions').delete().eq('id', s.id);
+      else if (x.ok) await admin.from('push_subscriptions').update({ last_ok_at: new Date().toISOString() }).eq('id', s.id);
+      return x.ok;
+    } catch { return false; }
+  }));
+  return r.filter(Boolean).length;
+}
+async function supSubs() {
+  const { data: sups } = await admin.from('supervisors').select('id').eq('active', true);
+  const ids = (sups || []).map((x: any) => x.id);
+  if (!ids.length) return [];
+  const { data } = await admin.from('push_subscriptions').select('*').in('user_id', ids);
+  return data || [];
+}
+const daysAgo = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 864e5);
+
+Deno.serve(async (req) => {
+  try {
+    const { data: rows } = await admin.from('app_secrets').select('key,value');
+    const S = Object.fromEntries((rows || []).map((r: any) => [r.key, r.value]));
+    if (!S.cron_secret || req.headers.get('x-cron-secret') !== S.cron_secret) return json({ error: 'forbidden' }, 403);
+    const vapid = { publicKey: S.vapid_public, privateKey: S.vapid_private, subject: S.vapid_subject };
+    const body = await req.json().catch(() => ({}));
+
+    if (body.action === 'tutor_request_nudge') {
+      const { data: r } = await admin.from('tutor_requests').select('*, tutors(name), students(name)').eq('id', body.id).maybeSingle();
+      if (!r || r.status !== 'pending') return json({ sent: 0 });
+      const d = daysAgo(r.created_at);
+      return json({ sent: await push(await supSubs(), {
+        title: `🔔 ${r.tutors?.name || 'معلمة'} بتفكّرك بطلب`,
+        body: `${KIND[r.kind] || 'طلب'} — ${r.students?.name || (r.kind === 'new_student' ? r.old_value || '' : r.new_value || '')}\nمستني ${d ? 'من ' + d + ' يوم' : 'من النهارده'}. افتح الطلب وردّ عليه.`,
+        tag: 'req-n-' + r.id, url: './?req=1', requireInteraction: true }, vapid) });
+    }
+
+    if (body.action === 'tutor_nudge') {
+      const { data: n } = await admin.from('tutor_nudges').select('*, tutors(name,user_id)').eq('id', body.id).maybeSingle();
+      if (!n?.tutors?.user_id) return json({ sent: 0 });
+      const { data: subs } = await admin.from('push_subscriptions').select('*').eq('user_id', n.tutors.user_id);
+      return json({ sent: await push(subs || [], { title: '🔔 تذكير من الإشراف', body: String(n.message).slice(0, 300), tag: 'nudge-' + n.id, url: './', requireInteraction: true }, vapid) });
+    }
+
+    if (body.action === 'stale_requests') {
+      const { data: rs } = await admin.from('tutor_requests').select('id,created_at,tutors(name)').eq('status', 'pending').lt('created_at', new Date(Date.now() - 3 * 864e5).toISOString()).order('created_at');
+      if (!rs?.length) return json({ sent: 0, stale: 0 });
+      const byT: Record<string, number> = {};
+      rs.forEach((r: any) => { const k = r.tutors?.name || 'معلمة'; byT[k] = (byT[k] || 0) + 1; });
+      return json({ stale: rs.length, sent: await push(await supSubs(), {
+        title: `⏰ ${rs.length} ${rs.length === 1 ? 'طلب' : 'طلبات'} من المعلمات مستنية أكتر من 3 أيام`,
+        body: `${Object.entries(byT).map(([k, v]) => `${k} (${v})`).join('، ')}\nأقدمهم من ${daysAgo(rs[0].created_at)} يوم — ردّ عليهم أو اسأل المعلمة.`,
+        tag: 'stale-req', url: './?req=1', requireInteraction: false }, vapid) });
+    }
+    return json({ error: 'unknown action' }, 400);
+  } catch (e) { return json({ error: String((e as any)?.message || e).slice(0, 300) }, 500); }
+});

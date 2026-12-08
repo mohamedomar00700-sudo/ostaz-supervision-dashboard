@@ -1903,6 +1903,7 @@ function renderTutors() {
         <button class="btn btn-ghost sm" onclick="openSchedule('tutor', ${tid})">📋 الجدول</button>
         ${!t.user_id ? `<button class="btn btn-ghost sm" onclick="openTutorInvite(${tid})">📲 دعوة للبوابة</button>` : ''}
         <button class="btn btn-ghost sm" onclick="tutorPreview(${tid})">👁 شوف بوابتها</button>
+        <button class="btn btn-ghost sm" onclick="openTutorNudge({tutor_id:${tid}})">🔔 فكّرها</button>
         <button class="btn btn-ghost sm" onclick="openTutorStatement(${tid})">كشف حساب</button>
         <button class="btn btn-ghost sm" onclick="copyText(tutGroupName(byId(state.tutors, ${tid})), 'اتنسخ اسم الجروب ✓')">🏷 اسم الجروب</button>
         <button class="btn btn-ghost sm" onclick="openTutorForm(${tid})">تعديل</button>
@@ -2827,7 +2828,8 @@ function renderAttention() {
     items.push(`<button class="att att-next" onclick="setDayMode('day'); setDay(todayStr())">⏰ الجاية: <b>${esc(v.st?.name || '')}</b> ${esc(ns.subject || '')} — ${timeStr(new Date(ns.scheduled_at))} <span class="sub">(${mins < 60 ? `بعد ${mins} د` : `بعد ${durLabel(Math.round(mins / 5) * 5)}`})</span></button>`);
   }
   const tr = (state.tutorReqs || []).length;
-  if (tr) items.push(`<button class="att att-next" onclick="openTutorRequests()">📨 <b>${tr}</b> ${tr === 1 ? 'طلب' : 'طلبات'} من المعلمات مستنية ردك</button>`);
+  const trLate = (state.tutorReqs || []).filter(r => Date.now() - new Date(r.created_at) >= 3 * 864e5 || r.nudged_at).length;
+  if (tr) items.push(`<button class="att ${trLate ? 'att-warn' : 'att-next'}" onclick="openTutorRequests()">📨 <b>${tr}</b> ${tr === 1 ? 'طلب' : 'طلبات'} من المعلمات مستنية ردك${trLate ? ` <span class="sub">(${trLate} متأخر أو المعلمة فكّرت)</span>` : ''}</button>`);
   const mr = (state.missingReports || []).length;
   if (mr) items.push(`<button class="att att-warn" onclick="openMissingReports()">⏳ <b>${mr}</b> ${mr === 1 ? 'حصة لسه مالهاش تقرير' : 'حصص لسه مالهاش تقرير'} من المعلمة</button>`);
   const _ls = allLoadedSessions();
@@ -4433,14 +4435,17 @@ async function openTutorRequests() {
   const sessIds = list.map(r => r.session_id).filter(Boolean);
   const sess = sessIds.length ? await q(sb.from('sessions').select('*').in('id', sessIds)) : [];
   window._reqData = { list, sess };
-  const pending = list.filter(r => r.status === 'pending'), done = list.filter(r => r.status !== 'pending').slice(0, 10);
+  const lastNudge = r => r.nudged_at ? new Date(r.nudged_at).getTime() : 0;
+  const pending = list.filter(r => r.status === 'pending').sort((a, b) => lastNudge(b) - lastNudge(a) || new Date(a.created_at) - new Date(b.created_at)), done = list.filter(r => r.status !== 'pending').slice(0, 10);
+  const ageD = r => Math.floor((Date.now() - new Date(r.created_at).getTime()) / 864e5);
   const card = r => {
     const s = sess.find(x => x.id === r.session_id), tu = byId(state.tutors, r.tutor_id), st = byId(state.students, r.student_id), fam = st ? byId(state.families, st.family_id) : null;
     const late = s && r.kind === 'cancel' && (sStart(s) - new Date(r.created_at).getTime()) < LATE_HOURS * 3600e3;
     return `<div class="card item ${r.status === 'pending' ? 's-confirm' : ''}">
       <div class="item-head"><div><div class="item-title">${REQ_KIND[r.kind]}</div>
         <div class="sub small">${esc(tu?.name || '')} · ${ago(r.created_at)}</div></div>
-        ${r.status === 'pending' ? '<span class="badge b-pending">مستني</span>' : r.status === 'approved' ? '<span class="badge b-done">اتوافق</span>' : '<span class="badge b-cancel">اترفض</span>'}</div>
+        ${r.status === 'pending' ? '<span class="badge b-pending">مستني</span>' : r.status === 'approved' ? '<span class="badge b-done">اتوافق</span>' : r.status === 'withdrawn' ? '<span class="badge b-cancel">المعلمة سحبته</span>' : '<span class="badge b-cancel">اترفض</span>'}</div>
+      ${r.status === 'pending' && (ageD(r) >= 3 || r.nudged_at) ? `<div class="actions" style="margin-top:4px">${ageD(r) >= 3 ? `<span class="pill bad">⏰ مستني من ${ageD(r)} يوم</span>` : ''}${r.nudged_at ? `<span class="pill bad">🔔 المعلمة فكّرت ${ago(r.nudged_at)}${r.nudge_count > 1 ? ` (${r.nudge_count} مرات)` : ''}</span>` : ''}</div>` : ''}
       ${r.kind === 'payment_info' ? `<div class="meta"><span>القديم: <b>${esc(r.old_value || '—')}</b></span><span>الجديد: <b class="pos">${esc(r.new_value || '')}</b></span></div>
         ${r.status === 'pending' ? `<div class="pill bad mt" style="display:inline-block;white-space:normal">⚠️ كلّم المعلمة على رقمها المعروف واتأكد إنها هي اللي طلبت قبل الموافقة</div>` : ''}` : `
       <div class="meta"><span>الطالب: <b>${esc(s?.group_key ? '👥 ' + (s.group_name || 'مجموعة') : st?.name || (r.kind === 'new_student' ? r.old_value || '' : ''))}</b> <span class="sub small">${esc(fam?.name || (r.kind === 'new_student' && !st ? 'طالب جديد — محتاج يتربط بملفه' : ''))}</span></span>
@@ -4456,7 +4461,8 @@ async function openTutorRequests() {
       ${r.decision_note ? `<div class="sub small mt">ردّك: ${esc(r.decision_note)}</div>` : ''}
       ${r.status === 'pending' ? `<div class="actions"><button class="btn btn-ok sm" onclick="approveTutorRequest(${jsq(r.id)})">${r.kind === 'payment_info' ? '✓ اتأكدت — اعتمد الرقم' : '✓ موافقة وتنفيذ'}</button>
         <button class="btn btn-ghost sm" onclick="rejectTutorRequest(${jsq(r.id)})">✕ رفض</button>
-        ${st ? `<button class="btn btn-ghost sm" onclick="openStudentProfile(${jsq(st.id)})">🎒 ملف الطالب</button>` : ''}</div>` : ''}
+        ${st ? `<button class="btn btn-ghost sm" onclick="openStudentProfile(${jsq(st.id)})">🎒 ملف الطالب</button>` : ''}
+        <button class="btn btn-ghost sm" onclick="openTutorNudge({tutor_id:${jsq(r.tutor_id)}, request_id:${jsq(r.id)}, session_id:${jsq(r.session_id || null)}, back:'req'})">🔔 اسأل المعلمة</button></div>` : ''}
     </div>`;
   };
   openModal(`طلبات المعلمات${pending.length ? ` (${pending.length})` : ''}`, `
@@ -4498,6 +4504,33 @@ function linkNewStudentRequest(r, qry) {
         await decideRequest(r, 'approved', `اتسجلت الحصة على ${st?.name || ''}${past ? ' ✓' : ''}`);
       } });
   };
+}
+/* ----- 🔔 تذكير للمعلمة: كارت في بوابتها + إشعار، ونشوف إمتى شافته ----- */
+async function openTutorNudge(o) {
+  const tu = byId(state.tutors, o.tutor_id); if (!tu) return;
+  const s = o.session_id ? findSession(o.session_id) : null;
+  const sv = s ? sessionView(s) : null;
+  const when = s ? `${sv?.st?.name || ''} ${relDayLabel ? relDayLabel(s.scheduled_at, CAIRO_TZ) : ''} الساعة ${fmtTime(s.scheduled_at, CAIRO_TZ)}` : '';
+  const tpl = o.request_id ? ['بخصوص طلبك: محتاجين منك تفاصيل أكتر — ابعتيلنا على الجروب.', 'بخصوص طلبك: الحصة دي اتعملت فعلاً؟ وكانت مدتها قد إيه؟', 'بخصوص طلبك: لو مش محتاجاه خلاص اسحبيه من "طلباتي".']
+    : s ? [`متنسيش حصة ${when} 🙏`, `محتاجين تقرير حصة ${when}.`, `ضيفي لينك حصة ${sv?.st?.name || 'الطالب'} من "طلابي".`]
+    : ['محتاجين تقارير الحصص اللي فاتت 🙏', 'سجّلي مواعيدك المتاحة من تبويب "🗓️ مواعيدي".', 'ابعتي كشف حصص الشهر من "حسابي".'];
+  let hist = [];
+  try { hist = await q(sb.from('tutor_nudges').select('*').eq('tutor_id', tu.id).order('created_at', { ascending: false }).limit(5)); } catch (e) {}
+  const back = o.back === 'req' ? 'openTutorRequests()' : 'closeModal()';
+  openModal(`🔔 تذكير لـ ${tu.name}`, `
+    ${!tu.user_id ? `<div class="pill bad mb" style="display:block;white-space:normal">⚠️ ${esc(tu.name)} مش على البوابة — التذكير مش هيوصلها. ابعتلها على جروب الواتساب بدل كده.</div>` : '<p class="sub small">هيظهرلها كارت في صفحة "حصصي" + إشعار على الموبايل، ولما تدوس "تمام، شفت" هيبان هنا.</p>'}
+    <div class="chips" style="margin:0 0 8px">${tpl.map((t, i) => `<button type="button" class="chip" onclick="document.getElementById('nd-msg').value=_ndTpl[${i}]">${esc(t.length > 38 ? t.slice(0, 36) + '…' : t)}</button>`).join('')}</div>
+    <div class="field"><label>الرسالة</label><textarea id="nd-msg" class="input" rows="3" maxlength="600" placeholder="اكتب التذكير…"></textarea></div>
+    <div id="form-error" class="err hidden"></div>
+    <div class="modal-foot">${tu.user_id ? `<button class="btn btn-brand" id="form-submit" onclick="_ndSend()">🔔 ابعت</button>` : `<button class="btn btn-wa" onclick="copyText(document.getElementById('nd-msg').value, 'اتنسخت ✓ ابعتها على الجروب')">📋 انسخ للواتساب</button>`}<button class="btn btn-ghost" onclick="${back}">رجوع</button></div>
+    ${hist.length ? `<div class="section-title"><h2>آخر التذكيرات</h2></div><div class="list">${hist.map(n => `<div class="card item"><div class="small" style="white-space:pre-line">${esc(n.message)}</div>
+      <div class="sub small mt">${ago(n.created_at)} · ${n.seen_at ? `<span class="pos">✓ شافته ${ago(n.seen_at)}</span>` : '<span class="neg">لسه ماشافتهوش</span>'}</div></div>`).join('')}</div>` : ''}`);
+  window._ndTpl = tpl;
+  window._ndSend = () => runSubmit(async () => {
+    const msg = document.getElementById('nd-msg').value.trim(); if (msg.length < 2) return formError('اكتب التذكير');
+    await q(sb.from('tutor_nudges').insert({ tutor_id: tu.id, session_id: o.session_id || null, request_id: o.request_id || null, message: msg }));
+    showToast(`اتبعت لـ ${tu.name} ✓`); o.back === 'req' ? openTutorRequests() : openTutorNudge(o);
+  });
 }
 async function decideRequest(r, status, note) {
   await q(sb.from('tutor_requests').update({ status, decision_note: note || null, decided_by: currentUser.id, decided_at: new Date().toISOString() }).eq('id', r.id));
@@ -4608,6 +4641,7 @@ function openSessionActions(id) {
     ${s.status === 'done' || cancelled ? a('↺', 'إرجاع لمجدولة', `setStatus(${I},'scheduled')`) : ''}
     ${a('✏️', 'تعديل الحصة', `openSessionForm(${I})`)}
     ${a('🔁', 'مهمة ترحيل', `openRelayForm({student_id:${jsq(s.student_id)}, session_id:${I}, tutor_id:${jsq(s.tutor_id)}})`)}
+    ${a('🔔', 'فكّر المعلمة بحاجة (يظهرلها في التطبيق)', `openTutorNudge({tutor_id:${jsq(s.tutor_id)}, session_id:${I}})`)}
     ${a('🎒', 'ملف الطالب', `openStudentProfile(${jsq(s.student_id)})`)}
     ${a('📋', 'جدول الطالب', `openSchedule('student', ${jsq(s.student_id)})`)}
     ${a('📋', 'جدول المعلم', `openSchedule('tutor', ${jsq(s.tutor_id)})`)}
