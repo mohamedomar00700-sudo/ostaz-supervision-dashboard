@@ -31,6 +31,8 @@ function tGNode(root) { // بيعدّل النصوص في مكانها (من غ�
   while ((n = w.nextNode())) { if (n.parentElement && /^(TEXTAREA|SCRIPT|STYLE)$/.test(n.parentElement.tagName)) continue; const g = tG(n.nodeValue); if (g !== n.nodeValue) n.nodeValue = g; }
   root.querySelectorAll && [root, ...root.querySelectorAll('[placeholder],[title]')].forEach(el => ['placeholder', 'title'].forEach(at => { const v = el.getAttribute && el.getAttribute(at); if (v) { const g = tG(v); if (g !== v) el.setAttribute(at, g); } }));
 }
+// صيغة المعلم على الجهاز ده — الـ service worker بيقراها ويحوّل الإشعارات للمذكر لو المعلم راجل
+function tSaveDeviceGender(g) { try { caches.open('ostaz-meta').then(c => c.put('/__tutor_gender', new Response(g))).catch(() => {}); } catch (e) {} }
 function tGenderHooks() { // البوابة كلها (+ النوافذ والرسايل)، وفي لوحة الإشراف: صقّور والجولة بس
   if (window._tgHooked) return; window._tgHooked = true;
   const st = window.showToast, cf = window.confirm.bind(window);
@@ -42,7 +44,7 @@ function tGenderHooks() { // البوابة كلها (+ النوافذ والر�
   ob.observe(document.body, { childList: true, subtree: true });
 }
 async function enterTutor(me) {
-  T.me = me; tGenderHooks();
+  T.me = me; tGenderHooks(); tSaveDeviceGender(me.gender === 'm' ? 'm' : 'f');
   if (location.search || location.hash) history.replaceState(null, '', location.pathname);
   ['auth', 'pending', 'app'].forEach(v => document.getElementById('view-' + v).classList.add('hidden'));
   document.getElementById('view-tutor').classList.remove('hidden');

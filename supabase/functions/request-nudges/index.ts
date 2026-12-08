@@ -63,6 +63,17 @@ Deno.serve(async (req) => {
         tag: 'nudge-r-' + n.id, url: n.request_id ? './?req=1' : './', requireInteraction: true }, vapid) });
     }
 
+    if (body.action === 'tutor_joined') {
+      const { data: t } = await admin.from('tutors').select('name,gender,user_id').eq('id', body.id).maybeSingle();
+      if (!t?.user_id) return json({ sent: 0 });
+      const m = t.gender === 'm';
+      const { count } = await admin.from('tutors').select('id', { count: 'exact', head: true }).not('user_id', 'is', null);
+      return json({ sent: await push(await supSubs(), {
+        title: `🎉 ${t.name} ${m ? 'دخل' : 'دخلت'} بوابة المعلمين`,
+        body: `${m ? 'حسابه اتربط بملفه' : 'حسابها اتربط بملفها'} — بقى عندنا ${count || 0} على البوابة.\nلو ${m ? 'محتاج' : 'محتاجة'} مساعدة في أول يوم ${m ? 'كلّمه' : 'كلّمها'} على الجروب.`,
+        tag: 'joined-' + body.id, url: './', requireInteraction: false }, vapid) });
+    }
+
     if (body.action === 'stale_requests') {
       const { data: rs } = await admin.from('tutor_requests').select('id,created_at,tutors(name)').eq('status', 'pending').lt('created_at', new Date(Date.now() - 3 * 864e5).toISOString()).order('created_at');
       if (!rs?.length) return json({ sent: 0, stale: 0 });

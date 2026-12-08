@@ -1,0 +1,1 @@
+-- (متطبّقة بالـ migration: tutor_joined_notify) — trigger trg_tutor_joined على tutors: أول ما user_id يتحط → request-nudges (tutor_joined) → إشعار للمشرفين
