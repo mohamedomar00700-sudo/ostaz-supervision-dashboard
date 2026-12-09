@@ -21,7 +21,7 @@
 }
 *{box-sizing:border-box;}
 html,body{margin:0;background:var(--bg);color:var(--text);}
-body{font-family:-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;font-size:15px;line-height:1.5;
+body{font-family:'IBM Plex Sans Arabic',-apple-system,'Segoe UI',Tahoma,Arial,sans-serif;font-size:15px;line-height:1.55;
   padding-bottom:env(safe-area-inset-bottom,0px);min-height:100vh;}
 h1{font-size:19px;margin:0 0 4px;}
 h2{font-size:17px;margin:0;}
@@ -483,3 +483,11 @@ html,body{overflow-x:hidden;max-width:100%;}
 .card,.item,.item-head > *{min-width:0;}
 .card .sub,.card .small,.msg-preview{overflow-wrap:anywhere;}
 .actions{flex-wrap:wrap;}
+
+/* الخطوط: IBM Plex Sans Arabic للكلام، Cairo للعناوين والأرقام الكبيرة */
+h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM Plex Sans Arabic',sans-serif;letter-spacing:0;}
+.num{font-variant-numeric:tabular-nums;}
+/* قايمة ⋯ المزيد */
+.more-btn{color:var(--sub);}
+.act-ic{font-size:18px;width:28px;text-align:center;}
+.act-danger b{color:var(--danger);}

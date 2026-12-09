@@ -212,6 +212,12 @@ function makeSearchable(sel) {
 /* ============================================================
    النافذة المنبثقة + نماذج الإدخال
    ============================================================ */
+// قايمة "⋯ المزيد": الزراير الأقل استخداماً بتتجمع هنا عشان الكارت يفضل نضيف
+function actionSheet(title, items) {
+  window._acts = items.filter(Boolean);
+  openModal(title, `<div class="list">${window._acts.map((x, i) => `<button class="wk-row${x.danger ? ' act-danger' : ''}" onclick="_actRun(${i})"><span class="act-ic">${x.i}</span><span><b>${esc(x.l)}</b>${x.sub ? `<br><span class="sub small">${esc(x.sub)}</span>` : ''}</span><span class="sub">‹</span></button>`).join('')}</div>`);
+}
+function _actRun(i) { const x = (window._acts || [])[i]; if (!x) return; closeModal(); setTimeout(x.fn, 30); }
 function openModal(title, html) {
   document.getElementById('modal-title').textContent = title;
   document.getElementById('modal-body').innerHTML = html;

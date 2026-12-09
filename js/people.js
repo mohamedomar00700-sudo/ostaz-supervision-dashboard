@@ -62,15 +62,9 @@ function renderFamilies() {
       </div>
       <div class="actions">
         <button class="btn btn-brand sm" onclick="openPaymentForm(${fid})">+ دفعة</button>
-        <button class="btn btn-ghost sm" onclick="openSchedule('family', ${fid})">📋 الجدول</button>
         <button class="btn btn-wa sm" onclick="openFamilyInvoice(${fid})">📄 ${f.billing_cycle === 'prepaid' ? 'كشف رصيد' : 'فاتورة'}</button>
-        <button class="btn btn-ghost sm" onclick="openParentLink(${fid})">📱 بوابة ولي الأمر</button>
-        <button class="btn btn-ghost sm" onclick="openFamilyHoliday(${fid})">🏖 إجازة</button>
         ${b.balance < 0 ? `<button class="btn btn-ghost sm" onclick="openPaymentReminder(${fid})">📲 مطالبة</button>` : ''}
-        <button class="btn btn-ghost sm" onclick="openFamilyStatement(${fid})">كشف حساب</button>
-        <button class="btn btn-ghost sm" onclick="copyText(famGroupName(byId(state.families, ${fid})), 'اتنسخ اسم الجروب ✓')">🏷 اسم الجروب</button>
-        <button class="btn btn-ghost sm" onclick="openFamilyForm(${fid})">تعديل</button>
-        ${isAdmin ? `<button class="btn btn-danger sm" onclick="confirmDelete(${jsq('أسرة ' + f.name + ' وكل طلابها')}, () => q(sb.from('families').delete().eq('id', ${fid})))">حذف</button>` : ''}
+        <button class="btn btn-ghost sm more-btn" onclick="familyMore(${fid})">⋯ المزيد</button>
       </div>
     </div>`;
   }).join('') || `<div class="card empty">لا توجد نتائج.</div>`;
@@ -539,18 +533,37 @@ function renderTutors() {
       <div class="actions">
         ${b.due > 0 ? `<button class="btn btn-brand sm" onclick="openPayoutForm(${tid})">صرف مستحقات</button>
         <button class="btn btn-wa sm" onclick="openTutorStatementMessage(${tid})">📲 ${g('كشف للمعلم', 'كشف للمعلمة')}</button>` : ''}
-        <button class="btn btn-ghost sm" onclick="openSchedule('tutor', ${tid})">📋 الجدول</button>
         ${!t.user_id ? (() => { const iv = (state.tutorInvites || []).find(x => x.tutor_id === t.id && !x.used_at); const live = iv && new Date(iv.expires_at) > new Date();
           return `<button class="btn ${live ? 'btn-ghost' : 'btn-brand'} sm" onclick="openTutorInvite(${tid})">📲 ${live ? `${g('اتبعتله', 'اتبعتلها')} دعوة ${ago(iv.created_at)}` : iv ? 'الدعوة انتهت — ابعت تاني' : 'دعوة للبوابة'}</button>`; })() : ''}
-        <button class="btn btn-ghost sm" onclick="tutorPreview(${tid})">👁 ${g('شوف بوابته', 'شوف بوابتها')}</button>
-        <button class="btn btn-ghost sm" onclick="openTutorNudge({tutor_id:${tid}})">🔔 ${g('فكّره', 'فكّرها')}</button>
         <button class="btn btn-ghost sm" onclick="openTutorStatement(${tid})">كشف حساب</button>
-        <button class="btn btn-ghost sm" onclick="copyText(tutGroupName(byId(state.tutors, ${tid})), 'اتنسخ اسم الجروب ✓')">🏷 اسم الجروب</button>
-        <button class="btn btn-ghost sm" onclick="openTutorForm(${tid})">تعديل</button>
-        ${isAdmin ? `<button class="btn btn-danger sm" onclick="confirmDelete(${jsq('المعلم ' + t.name)}, () => q(sb.from('tutors').delete().eq('id', ${tid})))">حذف</button>` : ''}
+        <button class="btn btn-ghost sm more-btn" onclick="tutorMore(${tid})">⋯ المزيد</button>
       </div>
     </div>`;
   }).join('') || `<div class="card empty">لا توجد نتائج.</div>`;
+}
+function tutorMore(id) {
+  const t = byId(state.tutors, id); if (!t) return; const g = (m, f) => (isMaleTutor(t) ? m : f);
+  actionSheet(t.name, [
+    { i: '📋', l: 'الجدول', sub: 'حصصه الجاية ورسالة المواعيد', fn: () => openSchedule('tutor', id) },
+    { i: '🔔', l: g('فكّره بحاجة', 'فكّرها بحاجة'), sub: 'كارت في بوابته + إشعار', fn: () => openTutorNudge({ tutor_id: id }) },
+    { i: '👁', l: g('شوف بوابته', 'شوف بوابتها'), fn: () => tutorPreview(id) },
+    t.user_id ? null : { i: '📲', l: 'دعوة للبوابة', fn: () => openTutorInvite(id) },
+    { i: '🏷', l: 'انسخ اسم الجروب', fn: () => copyText(tutGroupName(t), 'اتنسخ اسم الجروب ✓') },
+    { i: '✏️', l: 'تعديل البيانات', sub: 'الرقم، التحويل، المواد، الصيغة', fn: () => openTutorForm(id) },
+    isAdmin ? { i: '🗑', l: 'حذف', danger: true, fn: () => confirmDelete('المعلم ' + t.name, () => q(sb.from('tutors').delete().eq('id', id))) } : null,
+  ]);
+}
+function familyMore(id) {
+  const f = byId(state.families, id); if (!f) return;
+  actionSheet(f.name, [
+    { i: '📋', l: 'الجدول', sub: 'حصص الأسرة الجاية ورسالة المواعيد', fn: () => openSchedule('family', id) },
+    { i: '📒', l: 'كشف حساب', sub: 'كل الحصص والمدفوعات', fn: () => openFamilyStatement(id) },
+    { i: '📱', l: 'بوابة ولي الأمر', fn: () => openParentLink(id) },
+    { i: '🏖', l: 'إجازة الأسرة', sub: 'وقف كل الحصص فترة', fn: () => openFamilyHoliday(id) },
+    { i: '🏷', l: 'انسخ اسم الجروب', fn: () => copyText(famGroupName(f), 'اتنسخ اسم الجروب ✓') },
+    { i: '✏️', l: 'تعديل البيانات', fn: () => openFamilyForm(id) },
+    isAdmin ? { i: '🗑', l: 'حذف الأسرة', danger: true, fn: () => confirmDelete('أسرة ' + f.name + ' وكل طلابها', () => q(sb.from('families').delete().eq('id', id))) } : null,
+  ]);
 }
 function subjRowHtml(s = {}) {
   return `<div class="subj-row">
