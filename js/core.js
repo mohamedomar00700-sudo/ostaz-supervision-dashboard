@@ -145,7 +145,8 @@ async function copyText(text, okMsg) {
 /* ============================================================
    قائمة اختيار بالبحث (بديل للـ select العادي)
    ============================================================ */
-const normAr = s => String(s || '').toLowerCase().replace(/[إأآا]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').trim();
+// "عبد الرحمن" و"عبدالرحمن" نفس الاسم في البحث (المشرفين بيكتبوها بالطريقتين)
+const normAr = s => String(s || '').toLowerCase().replace(/[إأآا]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[ًٌٍَُِّْـ]/g, '').replace(/\s+/g, ' ').replace(/(^|\s)عبد\s+(?=\S)/g, '$1عبد').trim();
 function tutorOptions() {
   return state.tutors.map(t => {
     const subs = [...new Set(state.subjects.filter(x => x.tutor_id === t.id).map(x => x.subject))].join('، ');
