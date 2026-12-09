@@ -478,3 +478,8 @@ body.hide-profit .owner-only{display:none!important}
 .avail-grid{-webkit-touch-callout:none}
 .avail-grid.painting td{transition:none}
 .avail-grid.painting{outline:2px dashed var(--ok);outline-offset:3px;border-radius:8px}
+/* منع التمرير الأفقي على الموبايل: أي سطر طويل (رقم/لينك/يوزر) يتكسر بدل ما يوسّع الصفحة */
+html,body{overflow-x:hidden;max-width:100%;}
+.card,.item,.item-head > *{min-width:0;}
+.card .sub,.card .small,.msg-preview{overflow-wrap:anywhere;}
+.actions{flex-wrap:wrap;}
