@@ -586,9 +586,16 @@ function openFamilySchedules() {
 // مطالبة بالسداد
 async function openPaymentReminder(familyId, fromRound) {
   const f = byId(state.families, familyId);
-  const b = famBalance(f);
+  if (!f) return showToast('الأسرة مش لاقيها — اعمل تحديث للصفحة', true);
+  openModal(`مطالبة — ${f.name}`, '<div class="empty">جاري تجهيز الرسالة…</div>'); // يفتح فوراً حتى لو النت بطيء
+  try { await _paymentReminderBody(f, fromRound); }
+  catch (e) { const mb = document.getElementById('modal-body'); if (mb) mb.innerHTML = `<div class="empty">تعذر تجهيز المطالبة: ${esc(e.message || String(e))}</div>`; }
+}
+async function _paymentReminderBody(f, fromRound) {
+  const familyId = f.id, b = famBalance(f);
   let last = null;
-  try { const tx = await q(sb.from('family_transactions').select('*').eq('family_id', familyId).eq('type', 'payment').order('created_at', { ascending: false }).limit(1)); last = tx[0]; } catch (e) {}
+  try { const tx = await Promise.race([q(sb.from('family_transactions').select('*').eq('family_id', familyId).eq('type', 'payment').order('created_at', { ascending: false }).limit(1)),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]); last = tx[0]; } catch (e) {}
   const text = `السلام عليكم ورحمة الله 🌷
 نحيطكم علماً إن رصيد حصص الأسرة حالياً عليه مستحقات بقيمة *${fmt(-b.balance, 2)} ${f.currency}*.
 عدد الحصص اللي تمت حتى الآن: ${b.count}${last ? `\nآخر دفعة: ${fmt(last.amount, 2)} ${last.currency} بتاريخ ${fmtShortDate(last.created_at)}` : ''}
