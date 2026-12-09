@@ -1,0 +1,1 @@
+-- (متطبّقة بالـ migration: backups_bucket) — bucket "backups" (خاص، قراءة للأدمن بس) + cron weekly-backup (الجمعة 05:23 القاهرة) → Edge Function weekly-backup (آخر 12 نسخة)

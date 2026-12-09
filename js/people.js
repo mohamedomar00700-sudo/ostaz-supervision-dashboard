@@ -1,0 +1,708 @@
+// js/people.js — الأسر والطلاب، المعلمون
+// (جزء من app.js القديم — الملفات بتتحمّل بالترتيب في index.html وكلها بتشارك نفس النطاق العام)
+/* ============================================================
+   الأسر والطلاب
+   ============================================================ */
+function famBalance(f) {
+  const b = state.famBal[f.id] || { paid: 0, consumed: 0, done_count: 0 };
+  return { paid: Number(b.paid), consumed: Number(b.consumed), balance: Number(b.paid) - Number(b.consumed), count: Number(b.done_count) };
+}
+function renderFamilies() {
+  renderFamSwitch();
+  const term = normAr(document.getElementById('family-search').value || '');
+  const el = document.getElementById('families-list');
+  if (!state.families.length) {
+    el.innerHTML = `<div class="card empty">لسه مفيش أسر مسجّلة.<br><button class="btn btn-brand" onclick="openFamilyForm()">+ أضف أول أسرة</button></div>`;
+    return;
+  }
+  const FF = { all: () => true, owe: f => famBalance(f).balance < 0, low: lowPrepaid, empty: emptyPrepaid, nogroup: f => !f.whatsapp_group,
+    noprice: f => state.students.some(s => s.family_id === f.id && s.default_price == null) };
+  const counts = Object.fromEntries(Object.entries(FF).map(([k, fn]) => [k, state.families.filter(fn).length]));
+  document.getElementById('family-chips').innerHTML = [['all', 'الكل'], ['owe', '💸 عليها فلوس'], ['empty', '🔴 الباقة خلصت'], ['low', '🪫 باقة قربت تخلص'], ['nogroup', 'بدون جروب'], ['noprice', 'طالب بدون سعر']]
+    .filter(([k]) => k === 'all' || counts[k] || state.famFilter === k)
+    .map(([k, l]) => `<button class="chip ${(state.famFilter || 'all') === k ? 'active' : ''}" onclick="state.famFilter='${k}'; renderFamilies()">${l} (${counts[k]})</button>`).join('');
+  const fams = state.families.filter(f => state.students.some(s => s.family_id === f.id)), act = state.act || { stu: new Set() };
+  const actFam = new Set(state.students.filter(s => act.stu.has(s.id)).map(s => s.family_id));
+  const byC = {}; fams.forEach(f => byC[f.country || '—'] = (byC[f.country || '—'] || 0) + 1);
+  document.getElementById('families-stats').innerHTML = `<div class="sstat"><b class="num">${fams.length}</b><span>أسرة متسجلة</span></div><div class="sstat"><b class="num">${state.students.length}</b><span>طالب</span></div>
+    <div class="sstat"><b class="num pos">${act.stu.size}</b><span>طالب حضر آخر 30 يوم</span></div><div class="sstat"><b class="num pos">${actFam.size}</b><span>أسرة نشطة</span></div>
+    ${Object.entries(byC).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<div class="sstat"><b class="num">${n}</b><span>${(COUNTRIES[c]?.flag || '') + ' ' + esc(c)}</span></div>`).join('')}`;
+  const list = state.families.filter(FF[state.famFilter || 'all'] || FF.all).filter(f => {
+    if (!term) return true;
+    const studs = state.students.filter(s => s.family_id === f.id).map(s => `${s.name} ${s.notes || ''} ${plansOf(s.id).map(p => planLabel(p)).join(' ')}`).join(' ');
+    return normAr(`${f.name} ${f.parent_name || ''} ${f.whatsapp || ''} ${studs}`).includes(term);
+  });
+  el.innerHTML = list.map(f => {
+    const c = COUNTRIES[f.country] || {};
+    const b = famBalance(f);
+    const studs = state.students.filter(s => s.family_id === f.id);
+    const fid = jsq(f.id);
+    return `<div class="card item">
+      <div class="item-head">
+        <div>
+          <div class="item-title">${c.flag || ''} ${esc(f.name)}</div>
+          <div class="sub small">${esc(f.parent_name || '')}${f.parent_name ? ' · ' : ''}${esc(f.country)} · ${esc(f.currency)} · <span class="pill">${CYCLES[f.billing_cycle] || 'شهري'}</span></div>
+        </div>
+        <div style="text-align:left">
+          <div class="num ${b.balance < 0 ? 'neg' : 'pos'}" style="font-weight:800">${money(b.balance, f.currency)}</div>
+          <div class="sub small">${f.billing_cycle === 'prepaid' && emptyPrepaid(f) ? (b.balance < -0.01 ? '🔴 الباقة خلصت — مستحق على الأسرة' : '🔴 الباقة خلصت') : b.balance < 0 ? 'مستحق على الأسرة' : f.billing_cycle === 'prepaid' ? (lowPrepaid(f) ? '🪫 الباقة قربت تخلص' : 'رصيد الباقة') : 'رصيد'}</div>
+        </div>
+      </div>
+      ${f.whatsapp_group ? `<div class="actions" style="margin-top:8px"><a class="btn btn-wa sm" href="${esc(f.whatsapp_group)}" target="_blank" rel="noopener">💬 جروب الأسرة</a></div>` : ''}
+      <div class="meta"><span>واتساب: ${f.whatsapp ? `<b dir="ltr">${esc(f.whatsapp)}</b>` : `<a href="javascript:void(0)" onclick="openFamilyForm(${fid})">أضف الرقم</a>`}</span><span>حصص تمت: <b>${b.count}</b></span></div>
+      ${f.notes ? `<div class="sub small mt">📝 ${esc(f.notes)}</div>` : ''}
+      <div class="stu-list">
+        ${studs.map(s => `<button class="stu-row" onclick="openStudentProfile(${jsq(s.id)})">
+          <div class="stu-top"><b>${esc(s.name)}</b><span class="num">${s.default_price != null ? `${fmt(s.default_price)} ${esc(f.currency)}<span class="sub small">/ساعة</span>${s.price_tentative ? ' <span class="warn-txt small" style="cursor:pointer" onclick="event.stopPropagation(); openPendingRates()">💰 مؤقت</span>' : ''}` : '<span class="neg">بدون سعر</span>'}</span></div>
+          <div class="sub small">${esc(s.grade_level)} · ${esc(CURRICULA[s.curriculum])}</div>
+          ${plansOf(s.id).length ? `<div class="plan-lines">${plansOf(s.id).map(p => `<span class="plan ${p.tutor_id ? '' : 'no-tutor'}">${esc(planLabel(p))}${p.student_price != null ? ` · <b>${fmt(p.student_price)} ${esc(f.currency)}</b>` : ''}</span>`).join('')}</div>` : ''}
+          ${s.notes ? `<div class="small warn-note">⚠️ ${esc(s.notes)}</div>` : ''}
+        </button>`).join('')}
+        <button class="stu" style="background:transparent;border:1px dashed var(--brand)" onclick="openStudentForm(${fid})">+ طالب</button>
+      </div>
+      <div class="actions">
+        <button class="btn btn-brand sm" onclick="openPaymentForm(${fid})">+ دفعة</button>
+        <button class="btn btn-ghost sm" onclick="openSchedule('family', ${fid})">📋 الجدول</button>
+        <button class="btn btn-wa sm" onclick="openFamilyInvoice(${fid})">📄 ${f.billing_cycle === 'prepaid' ? 'كشف رصيد' : 'فاتورة'}</button>
+        <button class="btn btn-ghost sm" onclick="openParentLink(${fid})">📱 بوابة ولي الأمر</button>
+        <button class="btn btn-ghost sm" onclick="openFamilyHoliday(${fid})">🏖 إجازة</button>
+        ${b.balance < 0 ? `<button class="btn btn-ghost sm" onclick="openPaymentReminder(${fid})">📲 مطالبة</button>` : ''}
+        <button class="btn btn-ghost sm" onclick="openFamilyStatement(${fid})">كشف حساب</button>
+        <button class="btn btn-ghost sm" onclick="copyText(famGroupName(byId(state.families, ${fid})), 'اتنسخ اسم الجروب ✓')">🏷 اسم الجروب</button>
+        <button class="btn btn-ghost sm" onclick="openFamilyForm(${fid})">تعديل</button>
+        ${isAdmin ? `<button class="btn btn-danger sm" onclick="confirmDelete(${jsq('أسرة ' + f.name + ' وكل طلابها')}, () => q(sb.from('families').delete().eq('id', ${fid})))">حذف</button>` : ''}
+      </div>
+    </div>`;
+  }).join('') || `<div class="card empty">لا توجد نتائج.</div>`;
+}
+function openFamilyForm(id, pre) {
+  const f = id ? byId(state.families, id) : (pre || null);
+  const isNew = !id;
+  const fields = [
+    { name: 'name', label: 'اسم الأسرة', required: true, value: f?.name, placeholder: 'مثال: أسرة أحمد الشهري' },
+    { name: 'parent_name', label: 'اسم ولي الأمر', value: f?.parent_name },
+    [{ name: 'country', label: 'الدولة', type: 'select', required: true, value: f?.country || 'السعودية',
+       options: Object.keys(COUNTRIES).map(k => ({ v: k, l: `${COUNTRIES[k].flag} ${k}` })) },
+     { name: 'currency', label: 'عملة الدفع', type: 'select', required: true, value: f?.currency || 'SAR',
+       options: CURRENCIES.map(c => ({ v: c, l: c })) }],
+    { name: 'billing_cycle', label: 'طريقة المحاسبة', type: 'select', value: f?.billing_cycle || 'monthly', options: Object.entries(CYCLES).map(([v, l]) => ({ v, l })) },
+    [{ name: 'cycle_start', label: 'بداية الباقة الحالية', type: 'date', value: f?.cycle_start || '', hint: 'للباقة بس — عدّ الحصص في التقرير بيبدأ من هنا' },
+     { name: 'package_size', label: 'عدد حصص الباقة', type: 'number', value: f?.package_size ?? '', hint: 'مثال: 16' }],
+    { name: 'whatsapp_group', label: 'لينك جروب واتساب الأسرة', type: 'url', value: f?.whatsapp_group, placeholder: 'https://chat.whatsapp.com/…' },
+    { name: 'acquisition', label: 'جت لنا منين؟', value: f?.acquisition, placeholder: 'إحالة من أسرة … / حملة إعلانية / سوشيال ميديا', hint: 'بيظهر في لوحة الأعمال (مصادر العملاء)' },
+    { name: 'whatsapp', label: 'رقم واتساب ولي الأمر', type: 'tel', value: f?.whatsapp, placeholder: '9665xxxxxxxx', hint: 'بكود الدولة — للاستخدام الداخلي فقط ولا يظهر للمعلم' },
+    { name: 'notes', label: 'ملاحظات', type: 'textarea', value: f?.notes },
+  ];
+  let extra = '';
+  if (isNew) extra = `<h3 class="mt">أول طالب (اختياري)</h3>` + [
+    { name: 'st_name', label: 'اسم الطالب' },
+    [{ name: 'st_grade', label: 'الصف', list: GRADES }, { name: 'st_curr', label: 'المنهج', type: 'select', value: 'arabic', options: Object.entries(CURRICULA).map(([v, l]) => ({ v, l })) }],
+    { name: 'st_price', label: 'سعر الساعة (بعملة الأسرة)', type: 'number' },
+  ].map(x => Array.isArray(x) ? `<div class="field-row">${x.map(fieldHtml).join('')}</div>` : fieldHtml(x)).join('');
+  openModal(!isNew ? 'تعديل الأسرة' : 'أسرة جديدة', formHtml(fields, 'حفظ', extra));
+  document.getElementById('f_country').addEventListener('change', e => {
+    document.getElementById('f_currency').value = COUNTRIES[e.target.value].cur;
+  });
+  window._formSubmit = () => runSubmit(async () => {
+    const row = { name: fv('name'), parent_name: fv('parent_name') || null, country: fv('country'), currency: fv('currency'), whatsapp: fv('whatsapp') || null, whatsapp_group: cleanGroup(fv('whatsapp_group')), acquisition: fv('acquisition') || null, billing_cycle: fv('billing_cycle'), cycle_start: fv('cycle_start') || null, package_size: fnum('package_size') || null, notes: fv('notes') || null };
+    if (isNew && fv('st_name') && !fv('st_grade')) return formError('اكتب صف الطالب أو امسح اسمه');
+    if (!isNew) {
+      await q(sb.from('families').update(row).eq('id', f.id));
+    } else {
+      const [nf] = await q(sb.from('families').insert(row).select());
+      if (pre?._leadId) { await q(sb.from('leads').update({ family_id: nf.id, status: 'won', stage: 4, status_at: new Date().toISOString() }).eq('id', pre._leadId)); state.leads = null; }
+      if (fv('st_name')) {
+        await q(sb.from('students').insert({ family_id: nf.id, name: fv('st_name'), grade_level: fv('st_grade'), curriculum: fv('st_curr'), default_price: fnum('st_price') }));
+      }
+    }
+    closeModal(); showToast('تم الحفظ ✓'); await refreshAll();
+  });
+}
+function openStudentForm(familyId, id) {
+  const s = id ? byId(state.students, id) : null;
+  const fam = byId(state.families, familyId);
+  const fields = [
+    [{ name: 'name', label: 'اسم الطالب', required: true, value: s?.name },
+     { name: 'gender', label: 'ولد ولا بنت؟', type: 'select', value: s?.gender || '', options: [{ v: '', l: 'تلقائي من الاسم' }, { v: 'f', l: '👧 بنت' }, { v: 'm', l: '👦 ولد' }] }],
+    [{ name: 'grade_level', label: 'الصف الدراسي', required: true, value: s?.grade_level, list: GRADES },
+     { name: 'curriculum', label: 'المنهج', type: 'select', required: true, value: s?.curriculum || 'arabic', options: Object.entries(CURRICULA).map(([v, l]) => ({ v, l })) }],
+    [{ name: 'default_price', label: `سعر الساعة برايفت (${fam.currency})`, type: 'number', value: s?.default_price, hint: 'بيتحسب على المدة الفعلية (ساعة ونص = 1.5 × السعر).' },
+     { name: 'group_price', label: `سعر الساعة في المجموعة (${fam.currency})`, type: 'number', value: s?.group_price, hint: 'اختياري — لو بياخد حصص مجموعات.' }],
+    { name: 'price_tentative', label: 'السعر ده', type: 'select', value: s?.price_tentative ? '1' : '0', options: [{ v: '0', l: '✅ مؤكد' }, { v: '1', l: '💰 مؤقت — لسه مش متأكدين' }], hint: 'المؤقت بيفضل ظاهر في التنبيهات لحد ما يتأكد.' },
+    { name: 'notes', label: 'ملاحظات', type: 'textarea', value: s?.notes },
+  ];
+  const plans = s ? plansOf(s.id) : [];
+  const planBlock = `<div class="field"><label>المواد والمعلمين</label>
+    <datalist id="subj-list2">${SUBJECT_LIST.map(x => `<option value="${x}">`).join('')}</datalist>
+    <div class="plan-head small sub"><span>المادة</span><span>بالأسبوع</span><span>المعلم</span><span>أجره/س</span><span>سعر الأسرة</span><span></span></div>
+    <div id="plan-rows">${(plans.length ? plans : [{}]).map(planRowHtml).join('')}</div>
+    <button type="button" class="btn btn-ghost sm" onclick="document.getElementById('plan-rows').insertAdjacentHTML('beforeend', planRowHtml())">+ مادة</button></div>`;
+  const del = s && isAdmin ? `<button type="button" class="btn btn-danger" style="margin-top:6px" onclick="closeModal(); confirmDelete(${jsq('الطالب ' + s.name)}, () => q(sb.from('students').delete().eq('id', ${jsq(s.id)})))">حذف الطالب</button>` : '';
+  openModal(`${s ? 'تعديل طالب' : 'طالب جديد'} — ${fam.name}`, formHtml(fields, 'حفظ', planBlock + del));
+  window._formSubmit = () => runSubmit(async () => {
+    const row = { family_id: familyId, name: fv('name'), ...(fv('gender') ? { gender: fv('gender') } : {}), grade_level: fv('grade_level'), curriculum: fv('curriculum'), default_price: fnum('default_price'), group_price: fnum('group_price'), notes: fv('notes') || null, price_tentative: fv('price_tentative') === '1' };
+    let sid = s?.id;
+    // كان مؤقت واتأكد → نعدّل الحصص اللي اتسجلت بالسعر المؤقت
+    if (s?.price_tentative && !row.price_tentative && row.default_price > 0) { const { error } = await sb.rpc('confirm_student_price', { p_student: s.id, p_price: row.default_price }); if (error) throw error; }
+    if (s) await q(sb.from('students').update(row).eq('id', s.id));
+    else { const [ns] = await q(sb.from('students').insert(row).select()); sid = ns.id; }
+    const rows = [...document.querySelectorAll('#plan-rows .plan-row')].map(r => ({
+      student_id: sid, subject: r.querySelector('.pl-subject').value.trim(),
+      weekly_sessions: r.querySelector('.pl-weekly').value ? Number(r.querySelector('.pl-weekly').value) : null,
+      tutor_id: r.querySelector('.pl-tutor').value || null,
+      tutor_rate_egp: r.querySelector('.pl-rate').value ? Number(r.querySelector('.pl-rate').value) : null,
+      student_price: r.querySelector('.pl-price').value ? Number(r.querySelector('.pl-price').value) : null,
+      ...(r.dataset.rc ? { rate_confirmed: r.dataset.rc === '1' } : {}),
+    })).filter(x => x.subject);
+    if (s) await q(sb.from('student_subjects').delete().eq('student_id', sid));
+    if (rows.length) await q(sb.from('student_subjects').insert(rows));
+    closeModal(); showToast('تم الحفظ ✓'); await refreshAll();
+  });
+}
+function planRowHtml(p = {}) {
+  return `<div class="plan-row"${p.id ? ` data-rc="${p.rate_confirmed === false ? '0' : '1'}"` : ''}>
+    <input class="input pl-subject" placeholder="المادة" value="${esc(p.subject || '')}" list="subj-list2">
+    <input class="input pl-weekly" type="number" min="1" max="14" inputmode="numeric" placeholder="×أسبوع" value="${esc(p.weekly_sessions ?? '')}">
+    <select class="input pl-tutor"><option value="">— بدون —</option>${state.tutors.map(t => `<option value="${esc(t.id)}" ${t.id === p.tutor_id ? 'selected' : ''}>${esc(tutLabel(t))}</option>`).join('')}</select>
+    <input class="input pl-rate" type="number" min="0" step="5" inputmode="numeric" placeholder="أجر/س" title="أجر المعلم في الساعة للطالب ده (لو مختلف عن أجره الافتراضي)" value="${esc(p.tutor_rate_egp ?? '')}">
+    <input class="input pl-price" type="number" min="0" step="0.5" inputmode="decimal" placeholder="سعر الأسرة" title="سعر الساعة للأسرة في المادة دي — سيبه فاضي لو زي سعر الطالب العام" value="${esc(p.student_price ?? '')}">
+    <button type="button" class="btn btn-ghost icon" onclick="this.parentElement.remove()">✕</button>
+  </div>`;
+}
+async function openFamilyStatement(familyId) {
+  const f = byId(state.families, familyId);
+  const studIds = state.students.filter(s => s.family_id === familyId).map(s => s.id);
+  try {
+    const [tx, ss] = await Promise.all([
+      q(sb.from('family_transactions').select('*').eq('family_id', familyId)),
+      studIds.length ? fetchAll(() => sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done').order('id')) : [],
+    ]);
+    const rows = [
+      ...tx.map(t => ({ at: t.created_at, desc: (t.type === 'refund' ? 'استرداد' : t.type === 'discount' ? '🎁 خصم' : 'دفعة') + (t.note ? ` — ${t.note}` : ''), amt: t.type === 'refund' ? -Number(t.amount) : Number(t.amount), id: t.id, kind: 'tx' })),
+      ...ss.map(s => ({ at: s.scheduled_at, desc: `${kindWord(s)} ${byId(state.students, s.student_id)?.name || ''}${s.subject ? ' — ' + s.subject : ''} (${durLabel(sMins(s))})`, amt: -charges(s).fam, kind: 'session' })),
+    ].sort((a, b) => new Date(a.at) - new Date(b.at));
+    let run = 0;
+    const body = rows.map(r => { run += r.amt; return `<tr>
+      <td class="num">${fmtShortDate(r.at)}</td><td>${esc(r.desc)}</td>
+      <td class="num ${r.amt < 0 ? 'neg' : 'pos'}">${fmt(r.amt, 2)}</td><td class="num">${fmt(run, 2)}</td>
+      <td>${r.kind === 'tx' && isAdmin ? `<button class="btn btn-danger sm" onclick="closeModal(); confirmDelete('هذه الدفعة', () => q(sb.from('family_transactions').delete().eq('id', ${jsq(r.id)})))">حذف</button>` : ''}</td></tr>`; }).reverse().join('');
+    openModal(`كشف حساب — ${f.name}`, `
+      <div class="kpis mb">
+        <div class="card kpi"><div class="l">الرصيد الحالي</div><div class="v num ${run < 0 ? 'neg' : 'pos'}">${money(run, f.currency)}</div></div>
+      </div>
+      <div class="scrollx"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th><th>الرصيد</th><th></th></tr></thead>
+      <tbody>${body || '<tr><td colspan="5" class="empty">لا توجد حركات بعد</td></tr>'}</tbody></table></div>
+      <p class="sub small">الرصيد = المدفوعات − أسعار الحصص اللي تمت. الحصص الملغاة لا تُخصم.</p>
+      <div class="modal-foot"><button class="btn btn-brand" onclick="openPaymentForm(${jsq(familyId)})">+ تسجيل دفعة</button></div>`);
+  } catch (e) { showToast(dbError(e), true); }
+}
+/* ----- دفعات الأسر: طريقة الاستلام + اللي وصل فعلاً بالجنيه ----- */
+const PAY_METHODS = ['ويسترن يونيون', 'تطبيق تحويل', 'استلام بالجنيه المصري', 'تحويل بنكي', 'أخرى'];
+const CYCLES = { monthly: 'شهري', weekly: 'أسبوعي', prepaid: 'مقدّم (باقة)' };
+function txEgp(t) { // الجنيه اللي وصل فعلاً (أو تقدير بسعر السوق لو ماتسجلش)
+  if (t.type === 'discount') return { v: 0, est: false }; // الخصم مش فلوس داخلة
+  const sign = t.type === 'refund' ? -1 : 1;
+  if (t.received_egp != null) return { v: sign * Number(t.received_egp), est: false };
+  return { v: sign * Number(t.amount) * Number(t.market_rate || fxRate(t.currency)), est: t.currency !== 'EGP' };
+}
+function txFxDiff(t) { // فرق العملة = الواصل فعلاً − المبلغ × سعر السوق يوم الدفع
+  if (t.type === 'discount' || t.received_egp == null || t.currency === 'EGP' || !t.market_rate) return null;
+  const sign = t.type === 'refund' ? -1 : 1;
+  return sign * (Number(t.received_egp) - Number(t.amount) * Number(t.market_rate));
+}
+function openPaymentForm(familyId) {
+  if (!state.families.length) { showToast('أضف أسرة الأول', true); switchTab('families'); return; }
+  const fields = [
+    { name: 'family_id', label: 'الأسرة', type: 'select', searchable: true, required: true, placeholder: 'اختر الأسرة…', value: familyId,
+      options: state.families.map(f => ({ v: f.id, l: `${f.name} (${f.currency})` })) },
+    [{ name: 'type', label: 'النوع', type: 'select', value: 'payment', options: [{ v: 'payment', l: 'دفعة مستلمة' }, { v: 'discount', l: '🎁 خصم للأسرة' }, { v: 'refund', l: 'استرداد للأسرة' }] },
+     { name: 'method', label: 'طريقة الاستلام', type: 'select', value: 'ويسترن يونيون', options: PAY_METHODS.map(m => ({ v: m, l: m })) }],
+    { name: 'amount', label: 'المبلغ اللي اتحسب للأسرة', type: 'number', required: true, hint: 'بعملة الأسرة' },
+    { name: 'received_egp', label: 'المبلغ اللي وصلك فعلاً بالجنيه', type: 'number', hint: ' ' },
+    { name: 'date', label: 'تاريخ الاستلام', type: 'date', value: todayStr() },
+    { name: 'note', label: 'ملاحظة', placeholder: 'مثال: شهر أكتوبر — رقم الحوالة MTCN …' },
+  ];
+  openModal('تسجيل دفعة', formHtml(fields, 'تسجيل', `<label class="radio mb hidden" id="wrap_newpkg"><input type="checkbox" id="f_newpkg"> دي باقة جديدة — ابدأ عدّ الحصص من أول حصة بعد النهارده
+    <span class="field-row" style="display:flex;gap:8px;align-items:center;margin-top:6px">عدد الحصص: <input id="f_newpkg_n" class="input" type="number" min="1" style="width:90px"></span></label>`));
+  const $ = n => document.getElementById('f_' + n);
+  const upd = () => {
+    const f = byId(state.families, $('family_id').value);
+    const cur = f?.currency || '';
+    const np = document.getElementById('wrap_newpkg'); if (np) { np.classList.toggle('hidden', f?.billing_cycle !== 'prepaid'); const nn = document.getElementById('f_newpkg_n'); if (nn && !nn.value && f?.package_size) nn.value = f.package_size; }
+    document.getElementById('hint_amount').textContent = cur ? `بالـ ${cur} — ده اللي بيتخصم من مستحقات الأسرة` : 'بعملة الأسرة';
+    const egpFam = cur === 'EGP';
+    const egpPay = $('method').value === 'استلام بالجنيه المصري';
+    const isDisc = $('type').value === 'discount';
+    document.getElementById('wrap_received_egp').classList.toggle('hidden', isDisc || egpFam || (!isAdmin && !egpPay));
+    document.getElementById('wrap_method')?.classList.toggle('hidden', isDisc);
+    document.querySelector('#wrap_amount label').textContent = isDisc ? 'قيمة الخصم' : 'المبلغ اللي اتحسب للأسرة';
+    // استلام بالمصري: اكتب الجنيه واحنا نحسب المقابل بعملة الأسرة (لو المبلغ ماتكتبش يدوي)
+    if (egpPay && !egpFam && document.activeElement === $('received_egp') && fxRate(cur)) {
+      const g = Number($('received_egp').value) || 0;
+      let a = g ? Math.round(g / (Math.round(fxRate(cur) * 100) / 100) * 100) / 100 : 0;
+      const due = -famBalance(f).balance; // لو دفعوا مقابل الفاتورة بالظبط (فرق تقريب الجنيه) → نسجّل المستحق بالظبط
+      if (a && due > 0 && Math.abs(a - due) <= Math.max(0.5, due * 0.01)) a = Math.round(due * 100) / 100;
+      $('amount').value = a || '';
+    }
+    const amt = Number($('amount').value) || 0, got = Number($('received_egp').value) || 0, mr = fxRate(cur);
+    let h = cur && !egpFam ? `بسعر السوق النهارده ≈ ${fmt(amt * mr, 2)} ج (1 ${cur} = ${fmt(mr, 4)} ج).` : '';
+    if (got && amt && !egpFam) {
+      const eff = got / amt, diff = got - amt * mr;
+      h += ` السعر الفعلي اللي وصلك: ${fmt(eff, 4)} ج — ${diff >= 0 ? 'مكسب' : 'خسارة'} فرق عملة ${fmt(Math.abs(diff), 2)} ج.`;
+    }
+    if (egpPay && !egpFam) h = `اكتب الجنيهات اللي وصلت، والمقابل بالـ ${cur} هيتحسب لوحده فوق (بسعر ${fmt(mr, 2)}). لو دفعوا مقابل الفاتورة، هيتسجل المستحق بالظبط من غير كسور.`;
+    else if (!egpFam) h += ' لو مش عارفه دلوقتي سيبه فاضي وعدّله بعدين.';
+    document.getElementById('hint_received_egp').textContent = h;
+    document.querySelector('#wrap_received_egp label').textContent = $('method').value === 'استلام بالجنيه المصري'
+      ? 'المبلغ اللي استلمته بالجنيه *' : 'المبلغ اللي وصلك فعلاً بالجنيه';
+  };
+  ['family_id', 'amount', 'received_egp', 'method', 'type'].forEach(n => { $(n).addEventListener('input', upd); $(n).addEventListener('change', upd); });
+  upd();
+  window._formSubmit = () => runSubmit(async () => {
+    const f = byId(state.families, fv('family_id'));
+    const amount = fnum('amount');
+    if (!(amount > 0)) return formError('اكتب مبلغ صحيح');
+    const disc = fv('type') === 'discount';
+    const got = disc ? null : f.currency === 'EGP' ? amount : fnum('received_egp');
+    if (!disc && fv('method') === 'استلام بالجنيه المصري' && !(got > 0)) return formError('اكتب المبلغ اللي استلمته بالجنيه');
+    const d = fv('date') ? new Date(`${fv('date')}T12:00:00`) : new Date();
+    await q(sb.from('family_transactions').insert({ family_id: f.id, amount, currency: f.currency, type: fv('type'), method: disc ? 'خصم' : fv('method'),
+      received_egp: got || null, note: fv('note') || null, created_at: d.toISOString() }));
+    if (f.billing_cycle === 'prepaid' && document.getElementById('f_newpkg')?.checked)
+      await q(sb.from('families').update({ cycle_start: fv('date') || todayStr(), package_size: Number(document.getElementById('f_newpkg_n').value) || f.package_size || null }).eq('id', f.id));
+    closeModal(); showToast('تم تسجيل الدفعة ✓'); await refreshAll();
+  });
+}
+function openEditReceived(txId) {
+  const t = (state.fin?.tx || []).find(x => x.id === txId); if (!t) return;
+  openModal('تعديل المبلغ اللي وصل بالجنيه', formHtml([
+    { name: 'received_egp', label: `${money(t.amount, t.currency)} وصلوا كام جنيه؟`, type: 'number', required: true, value: t.received_egp ?? '',
+      hint: `بسعر السوق يوم الدفع ≈ ${fmt(Number(t.amount) * Number(t.market_rate || fxRate(t.currency)), 2)} ج` },
+    { name: 'method', label: 'طريقة الاستلام', type: 'select', value: t.method || 'ويسترن يونيون', options: PAY_METHODS.map(m => ({ v: m, l: m })) },
+  ], 'حفظ'));
+  window._formSubmit = () => runSubmit(async () => {
+    await q(sb.from('family_transactions').update({ received_egp: fnum('received_egp'), method: fv('method') }).eq('id', t.id));
+    closeModal(); showToast('تم الحفظ ✓'); await loadFinance(true);
+  });
+}
+
+/* ----- فواتير الأسر حسب طريقة المحاسبة ----- */
+function periodFor(cycle, which) { // which: 0 = الحالية، -1 = اللي فاتت
+  const now = new Date();
+  if (cycle === 'weekly') {
+    const from = weekStart(todayStr()); from.setDate(from.getDate() + 7 * which);
+    const to = new Date(from); to.setDate(to.getDate() + 7);
+    return { from, to, label: which ? 'الأسبوع اللي فات' : 'الأسبوع ده' };
+  }
+  if (cycle === 'prepaid') {
+    const to = new Date(parseDay(todayStr()).getTime() + 864e5), from = new Date(to.getTime() - (which ? 60 : 30) * 864e5);
+    return { from, to, label: which ? 'آخر 60 يوم' : 'آخر 30 يوم' };
+  }
+  const from = new Date(now.getFullYear(), now.getMonth() + which, 1), to = new Date(now.getFullYear(), now.getMonth() + which + 1, 1);
+  return { from, to, label: `شهر ${from.toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' })}` };
+}
+function lowPrepaid(f) { // لسه فيها رصيد بس أقل من ساعتين
+  if (f.billing_cycle !== 'prepaid') return false;
+  const prices = state.students.filter(s => s.family_id === f.id).map(s => Number(s.default_price || 0));
+  const hour = Math.max(20, ...prices), bal = famBalance(f).balance;
+  return bal > 0.01 && bal < 2 * hour;
+}
+function emptyPrepaid(f) { return f.billing_cycle === 'prepaid' && famBalance(f).balance <= 0.01; } // الباقة خلصت
+function finPeriod() { // فترة قسم المالية المختارة
+  const r = state.fin?.range || finRange();
+  const whole = r.fromD.getDate() === 1 && r.toD.getDate() === 1 && (r.toD.getMonth() - r.fromD.getMonth() + 12) % 12 === 1;
+  if (r.sel && r.sel !== 'custom' && r.sel !== 'this' && r.sel !== 'last' && FIN_LBL[r.sel]) return { from: r.fromD, to: r.toD, label: `${FIN_LBL[r.sel]} (${r.fromD.toLocaleDateString('ar-EG-u-nu-latn', { month: 'short', year: 'numeric' })} – ${new Date(r.toD.getTime() - 864e5).toLocaleDateString('ar-EG-u-nu-latn', { month: 'short', year: 'numeric' })})` };
+  return { from: r.fromD, to: r.toD, label: whole ? `شهر ${r.fromD.toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' })}` : `الفترة من ${r.from} إلى ${r.toIncl}` };
+}
+// ملخص لكل طالب: عدد الحصص لكل مادة والوقت والمبلغ
+function perStudentSummary(ss) {
+  const m = {};
+  ss.forEach(s => { const x = m[s.student_id] ||= { mins: 0, amt: 0, subj: {} }; x.mins += sMins(s); x.amt += charges(s).fam; const k = s.subject || 'حصة'; x.subj[k] = (x.subj[k] || 0) + sMins(s) / 60; });
+  return Object.entries(m).map(([sid, x]) => ({ st: byId(state.students, sid), ...x, n: x.mins / 60, subj: Object.fromEntries(Object.entries(x.subj).map(([k, v]) => [k, fmtU(v)])) })).sort((a, b) => (a.st?.name || '').localeCompare(b.st?.name || '', 'ar'));
+}
+// حصص معلمة واحدة مجمّعة لكل طالب (المجموعة سطر لوحدها)
+function tutorStudentSummary(ss) {
+  const m = {};
+  occurrences(ss).forEach(o => {
+    const key = o.group_key ? 'g:' + (o.group_series || o.group_name || o.group_key) : 's:' + o.student_id;
+    const x = m[key] ||= { mins0: 0, who: o.group_key ? `👥 ${o.group_name || 'مجموعة'} (${groupNames(o._members)})` : (byId(state.students, o.student_id)?.name || ''), fam: o.group_key ? '' : byId(state.families, byId(state.students, o.student_id)?.family_id)?.name || '', n: 0, mins: 0, amt: 0, subjects: {} };
+    x.mins += sMins(o); x.amt += occTut(o); const k = o.subject || 'حصة'; x.subjects[k] = (x.subjects[k] || 0) + sMins(o) / 60;
+  });
+  return Object.values(m).map(x => ({ ...x, n: x.mins / 60, subj: Object.keys(x.subjects).length > 1 ? Object.entries(x.subjects).map(([k, v]) => `${k} ${fmtU(v)}`).join('، ') : Object.keys(x.subjects)[0] })).sort((a, b) => b.n - a.n);
+}
+// عدد الحصص بالساعة: الساعة = حصة، نص الساعة = نص حصة
+const fmtU = u => { u = Math.round(u * 100) / 100; return Number.isInteger(u) ? String(u) : fmt(u, 2).replace(/0$/, ''); };
+const nSess = n => { n = Math.round(n * 100) / 100; return n === 1 ? 'حصة واحدة' : n === 2 ? 'حصتين' : n === 0.5 ? 'نص حصة' : `${fmtU(n)} ${Number.isInteger(n) && n >= 3 && n <= 10 ? 'حصص' : 'حصة'}`; };
+const unitsOf = rows => rows.reduce((a, s) => a + sMins(s), 0) / 60;
+const _invRate = {};
+async function toggleInvoiceEgp(familyId, which, detailed) {
+  const f = byId(state.families, familyId);
+  try {
+    await q(sb.from('families').update({ invoice_egp: !f.invoice_egp }).eq('id', familyId));
+    f.invoice_egp = !f.invoice_egp;
+    openFamilyInvoice(familyId, which, detailed);
+  } catch (e) { showToast(dbError(e), true); }
+}
+async function openFamilyInvoice(familyId, which = null, detailed = false) {
+  const f = byId(state.families, familyId);
+  const cycle = f.billing_cycle || 'monthly';
+  if (which === null) which = cycle === 'monthly' && new Date().getDate() <= 10 ? -1 : 0; // أول الشهر: الفاتورة غالباً عن الشهر اللي فات
+  const p = which === 'fin' ? finPeriod() : periodFor(cycle, which);
+  const studIds = state.students.filter(s => s.family_id === familyId).map(s => s.id);
+  try {
+    const [ss, tx, ssBefore, txBefore] = await Promise.all([
+      studIds.length ? fetchAll(() => sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done')
+        .gte('scheduled_at', p.from.toISOString()).lt('scheduled_at', p.to.toISOString()).order('scheduled_at').order('id')) : [],
+      q(sb.from('family_transactions').select('*').eq('family_id', familyId).gte('created_at', p.from.toISOString()).lt('created_at', p.to.toISOString())),
+      studIds.length ? fetchAll(() => sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done').lt('scheduled_at', p.from.toISOString()).order('id')) : [],
+      q(sb.from('family_transactions').select('*').eq('family_id', familyId).lt('created_at', p.from.toISOString())),
+    ]);
+    const c = COUNTRIES[f.country] || COUNTRIES['مصر'];
+    const sum = (rows) => rows.reduce((a, s) => a + charges(s).fam, 0);
+    const paidOf = (rows) => rows.reduce((a, t) => a + (t.type === 'refund' ? -1 : 1) * Number(t.amount), 0);
+    const discOf = rows => rows.filter(t => t.type === 'discount').reduce((a, t) => a + Number(t.amount), 0);
+    const bill = ss.filter(s => charges(s).fam > 0), free = ss.filter(s => !(charges(s).fam > 0)); // المجانية / المش محسوبة ما تدخلش في العدد
+    const freeMins = free.reduce((a, s) => a + sMins(s), 0);
+    const total = sum(ss), mins = bill.reduce((a, s) => a + sMins(s), 0), paid = paidOf(tx);
+    const prev = paidOf(txBefore) - sum(ssBefore);          // رصيد قبل الفترة (+ لصالحهم / − عليهم)
+    const bal = prev + paid - total;                         // الرصيد في نهاية الفترة
+    // اللي اتدفع في الفترة بيسدّد الحساب السابق الأول — فلو اتسدّد مايظهرش في الرسالة (ولو اتسدّد جزء منه يظهر الباقي بس)
+    const cashIn = paid - discOf(tx), settled = prev < 0 && cashIn > 0 ? Math.min(-prev, cashIn) : 0;
+    const prevShown = prev + settled, cashShown = cashIn - settled;
+    const cur = f.currency;
+    // المقابل بالجنيه: بسعر السوق النهارده (قابل للتعديل)، والمبلغ بيتقرّب لأعلى جنيه
+    const showEgp = cur !== 'EGP' && !!f.invoice_egp;
+    const rate = showEgp ? (Number(_invRate[familyId]) || Math.round(fxRate(cur) * 100) / 100) : 0;
+    const egpOf = v => Math.ceil(v * rate);
+    const egpLine = showEgp && bal < 0 && rate > 0
+      ? `\nبالجنيه المصري: *${fmt(egpOf(-bal), 0)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : '';
+    const lines = detailed
+      ? ss.map(s => { const v = sessionView(s);
+          return `• ${new Date(s.scheduled_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', timeZone: c.tz })} — ${v.st?.name || ''}${s.subject ? ': ' + s.subject : ''}${s.kind === 'regular' || s.kind === 'group' ? '' : ` (${kindWord(s)})`}${s.group_key ? ' 👥' : ''} — ${durLabel(sMins(s))} = ${!(charges(s).fam > 0) ? (s.kind === 'trial' ? 'مجانية 🎁' : 'مش محسوبة عليكم ✓') : `${fmt(charges(s).fam, 2)} ${cur}`}`; }).join('\n')
+      : perStudentSummary(bill).map(x => `• *${x.st?.name || ''}*: ${nSess(x.n)} (${Object.entries(x.subj).map(([k, n]) => `${k} ${n}`).join('، ')}) — ${durLabel(x.mins)} = ${fmt(x.amt, 2)} ${cur}`).join('\n');
+    const closing = cycle === 'prepaid'
+      ? (bal <= 0 ? 'رصيد الباقة خلص، برجاء التجديد لاستمرار الحصص 🙏' : lowPrepaid(f) ? 'رصيد الباقة قرب يخلص، برجاء التجديد قريب 🙏' : 'شكراً لثقتكم 🌷')
+      : (bal < 0 ? 'برجاء التكرم بسداد المستحق، ولأي استفسار إحنا موجودين 🙏' : 'شكراً لالتزامكم 🌷');
+    const text = `السلام عليكم ورحمة الله 🌷
+${cycle === 'prepaid' ? 'كشف رصيد الباقة' : 'فاتورة حصص'} ${p.label} — ${f.name}
+
+${lines || '— لا توجد حصص منفذة في الفترة —'}
+
+عدد الحصص: ${fmtU(unitsOf(bill))} (الساعة = حصة) · إجمالي الوقت: ${mins ? durLabel(mins) : '0'}${freeMins ? `\n＋ ${durLabel(freeMins)} ${free.every(x => x.kind === 'trial') ? 'تجريبية مجانية' : 'مش محسوبة عليكم'} 🎁` : ''}
+إجمالي الحصص: *${fmt(total, 2)} ${cur}*${Math.abs(prevShown) >= 0.01 ? `\n${prevShown < 0 ? 'متبقي من الحساب السابق' : 'رصيد سابق لصالحكم'}: ${fmt(Math.abs(prevShown), 2)} ${cur}` : ''}${cashShown >= 0.01 ? `\nالمدفوع: ${fmt(cashShown, 2)} ${cur}` : ''}${discOf(tx) ? `\nخصم: ${fmt(discOf(tx), 2)} ${cur} 🎁` : ''}
+${bal < 0 ? `المطلوب سداده: *${fmt(-bal, 2)} ${cur}*${egpLine}` : `الرصيد لصالحكم: *${fmt(bal, 2)} ${cur}*`}${bal < 0 && cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
+
+${closing}
+${SIGN_F}`;
+    const F = jsq(familyId), W = jsq(which);
+    const chip = (w, label) => `<button class="chip ${which === w ? 'active' : ''}" onclick="openFamilyInvoice(${F}, ${jsq(w)}, ${detailed})">${label}</button>`;
+    const nowBal = famBalance(f).balance;
+    openModal(`${cycle === 'prepaid' ? 'كشف رصيد' : 'فاتورة'} — ${f.name}`, `
+      <div class="chips"><span class="sub small" style="align-self:center">${CYCLES[cycle]}:</span>
+        ${chip(0, periodFor(cycle, 0).label)}${chip(-1, periodFor(cycle, -1).label)}
+        ${state.fin ? chip('fin', '📊 ' + finPeriod().label + ' (من المالية)') : ''}</div>
+      <div class="chips"><button class="chip ${!detailed ? 'active' : ''}" onclick="openFamilyInvoice(${F}, ${W}, false)">ملخص لكل طالب</button>
+        <button class="chip ${detailed ? 'active' : ''}" onclick="openFamilyInvoice(${F}, ${W}, true)">بالتفصيل حصة حصة</button></div>
+      ${cur !== 'EGP' ? `<div class="chips"><button class="chip ${showEgp ? 'active' : ''}" onclick="toggleInvoiceEgp(${F}, ${W}, ${detailed})">💱 ${showEgp ? 'المقابل بالمصري ظاهر' : 'اكتب المقابل بالجنيه المصري'}</button>
+        ${showEgp ? `<span class="sub small" style="align-self:center">سعر ${cur}:</span><input class="input" type="number" step="0.01" style="width:90px" value="${rate}"
+          onchange="_invRate[${F}]=Number(this.value)||0; openFamilyInvoice(${F}, ${W}, ${detailed})">
+          <span class="sub small" style="align-self:center">(سعر السوق النهارده ${fmt(fxRate(cur), 2)})</span>` : ''}</div>` : ''}
+      <div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}
+      ${Math.abs(nowBal - bal) >= 0.01 ? `<p class="sub small mt">ℹ️ الفاتورة محسوبة لحد آخر ${p.label}. رصيد الأسرة النهارده: ${nowBal < 0 ? 'عليها' : 'لها'} ${fmt(Math.abs(nowBal), 2)} ${cur} (فيه حصص أو دفعات بعد الفترة).</p>` : ''}`);
+  } catch (e) { showToast(dbError(e), true); }
+}
+
+/* ----- كشف المعلمة عن فترة (للتسوية الشهرية) ----- */
+async function openTutorPeriodMessage(tutorId, detailed = false) {
+  const t = byId(state.tutors, tutorId), r = state.fin?.range || finRange();
+  try {
+    const [ss, po] = await Promise.all([
+      fetchAll(() => sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done').gte('scheduled_at', r.fromD.toISOString()).lt('scheduled_at', r.toD.toISOString()).order('scheduled_at').order('id')),
+      q(sb.from('tutor_payouts').select('*').eq('tutor_id', tutorId).eq('paid', true).gte('created_at', r.fromD.toISOString()).lt('created_at', r.toD.toISOString())),
+    ]);
+    const oc = occurrences(ss);
+    const earned = oc.reduce((a, o) => a + occTutExact(o), 0), mins = oc.reduce((a, s) => a + sMins(s), 0);
+    const paid = po.reduce((a, p) => a + Number(p.total_egp), 0);
+    const b = tutBalance(t);
+    const label = r.fromD.getDate() === 1 && new Date(r.toD.getTime() - 1).getMonth() === r.fromD.getMonth()
+      ? `شهر ${r.fromD.toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' })}` : `الفترة ${r.from} إلى ${r.toIncl}`;
+    const lines = detailed
+      ? oc.map(s => `• ${new Date(s.scheduled_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric' })} — ${occWho(s)}${s.subject ? ' (' + s.subject + ')' : ''}${s.kind === 'regular' || s.kind === 'group' ? '' : ' ' + kindWord(s)} — ${durLabel(sMins(s))} = ${fmt(occTutExact(s), 2)} ج`).join('\n')
+      : '\n' + tutorBlocksText(ss).text;
+    const text = `${greetTutor(t.name)}
+كشف حصصك عن ${label}:
+${lines || '— لا توجد حصص —'}
+
+━━━━━━━━━━━━
+🧮 الإجمالي: ${oc.length} ${oc.length >= 3 && oc.length <= 10 ? 'حصص' : 'حصة'} — ${mins ? durLabel(mins) : '0'}
+💰 المستحق عن الفترة: ${fmt(earned, 2)} ج${paid ? `\n✔️ تم تحويل: ${fmt(paid, 2)} ج` : ''}
+${b.due > 0.01 ? `✅ *المتبقي ${tg(t, 'لكِ', 'لك')}: ${fmt(roundUp5(b.due))} ج*${roundUp5(b.due) - b.due >= 0.01 ? ` (${fmt(b.due, 2)} اتقرّب لأعلى)` : ''}${payTo(t) ? `\n💳 على: ${payTo(t)}` : ''}` : b.due < -0.01 ? `💚 مدفوع ${tg(t, 'لكِ', 'لك')} مقدّم: *${fmt(-b.due, 2)} ج* — هيتخصم من الحصص الجاية` : 'لا يوجد متبقي ✅'}
+
+لو فيه أي ملاحظة على الكشف ${tg(t, 'بلّغينا', 'بلّغنا')} قبل التحويل 🙏
+${SIGN_T}`;
+    const T = jsq(tutorId);
+    openModal(`كشف ${label} — ${t.name}`, `<div class="chips"><button class="chip ${!detailed ? 'active' : ''}" onclick="openTutorPeriodMessage(${T}, false)">ملخص لكل طالب</button>
+      <button class="chip ${detailed ? 'active' : ''}" onclick="openTutorPeriodMessage(${T}, true)">بالتفصيل حصة حصة</button></div>
+      <div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}`);
+  } catch (e) { showToast(dbError(e), true); }
+}
+
+/* ============================================================
+   المعلمون
+   ============================================================ */
+function tutBalance(t) {
+  const b = state.tutBal[t.id] || { earned_egp: 0, paid_egp: 0, done_count: 0 };
+  return { earned: Number(b.earned_egp), paid: Number(b.paid_egp), due: Number(b.earned_egp) - Number(b.paid_egp), count: Number(b.done_count) };
+}
+// مواعيد المعلمين المتاحة (للسطر اللي في الكارت وفلتر "ماسجلوش مواعيد") — بتتحمّل مرة كل دقيقة بالكتير
+const AV_WD = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+function loadTutorAvail() {
+  if (state._avLoading || (state.tutorAvail && Date.now() - state._avAt < 60e3)) return;
+  state._avLoading = true;
+  Promise.all([q(sb.from('tutor_availability').select('tutor_id,weekday,start_time,end_time').order('weekday').order('start_time')),
+    q(sb.from('tutor_invites').select('*').order('created_at', { ascending: false })).catch(() => [])])
+    .then(([rows, inv]) => { state.tutorAvail = rows; state.tutorInvites = inv; state._avAt = Date.now(); if (document.getElementById('tutors-list')) renderTutors(); })
+    .catch(() => { state.tutorAvail = state.tutorAvail || []; }).finally(() => { state._avLoading = false; });
+}
+const avH = t => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); if (h === 0 || h === 24) return '12 بالليل'; const hh = h % 12 || 12; return `${hh}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'ص' : 'م'}`; };
+function tutorAvailLine(t) {
+  if (!state.tutorAvail) return '';
+  const rows = state.tutorAvail.filter(a => a.tutor_id === t.id);
+  const m = isMaleTutor(t);
+  if (!rows.length) return `<div class="sub small mt">🗓️ <span class="neg">${m ? 'ماسجلش مواعيده المتاحة' : 'ماسجلتش مواعيدها المتاحة'}</span></div>`;
+  const by = {}; rows.forEach(a => (by[a.weekday] ||= []).push(`${avH(a.start_time)}–${avH(a.end_time)}`));
+  const groups = []; [6, 0, 1, 2, 3, 4, 5].filter(d => by[d]).forEach(d => { const k = by[d].join('، '); const g = groups.find(x => x.k === k); g ? g.d.push(d) : groups.push({ k, d: [d] }); });
+  const stale = !t.availability_updated_at || Date.now() - new Date(t.availability_updated_at) > 30 * 864e5;
+  return `<div class="sub small mt">🗓️ ${m ? 'متاح' : 'متاحة'}: ${esc(groups.map(g => `${g.d.map(d => AV_WD[d]).join(' و')} ${g.k}`).join(' · '))}
+    ${t.availability_updated_at ? `<span class="${stale ? 'warn-txt' : ''}">· اتحدّثت ${ago(t.availability_updated_at)}</span>` : ''}</div>`;
+}
+function renderTutors() {
+  loadTutorAvail();
+  const term = normAr(document.getElementById('tutor-search').value || '');
+  const el = document.getElementById('tutors-list');
+  if (!state.tutors.length) {
+    el.innerHTML = `<div class="card empty">لسه مفيش معلمين مسجّلين.<br><button class="btn btn-brand" onclick="openTutorForm()">+ أضف أول معلم</button></div>`;
+    return;
+  }
+  const TF = { all: () => true, due: t => tutBalance(t).due > 0, norate: t => tutorMissingRates(t).length > 0, nogroup: t => !t.whatsapp_group, noavail: t => !!state.tutorAvail && !state.tutorAvail.some(a => a.tutor_id === t.id) };
+  const tc = Object.fromEntries(Object.entries(TF).map(([k, fn]) => [k, state.tutors.filter(fn).length]));
+  document.getElementById('tutor-chips').innerHTML = [['all', 'الكل'], ['due', '💰 ليه مستحقات'], ['norate', 'طلاب بدون أجر متفق عليه'], ['nogroup', 'بدون جروب'], ['noavail', '🗓️ ماسجلوش مواعيد']]
+    .filter(([k]) => k === 'all' || tc[k] || state.tutFilter === k)
+    .map(([k, l]) => `<button class="chip ${(state.tutFilter || 'all') === k ? 'active' : ''}" onclick="state.tutFilter='${k}'; renderTutors()">${l} (${tc[k]})</button>`).join('');
+  { const act = state.act || { tut: new Set() }; const due = state.tutors.filter(t => tutBalance(t).due > 0.01);
+    document.getElementById('tutors-stats').innerHTML = `<div class="sstat"><b class="num">${state.tutors.length}</b><span>معلم/ة</span></div><div class="sstat"><b class="num pos">${act.tut.size}</b><span>شغالين آخر 30 يوم</span></div>
+      <div class="sstat"><b class="num">${state.tutors.filter(t => t.user_id).length}</b><span>على البوابة</span></div><div class="sstat"><b class="num">${new Set(state.plans.filter(p => p.tutor_id).map(p => p.student_id)).size}</b><span>طالب ليه معلم ثابت</span></div>
+      <div class="sstat"><b class="num ${due.length ? 'neg' : ''}">${fmt(Math.round(due.reduce((a, t) => a + tutBalance(t).due, 0)))}</b><span>ج مستحقات لـ ${due.length}</span></div>`; }
+  const list = state.tutors.filter(TF[state.tutFilter || 'all'] || TF.all).filter(t => {
+    if (!term) return true;
+    const subs = state.subjects.filter(s => s.tutor_id === t.id).map(s => s.subject).join(' ');
+    const studs = state.plans.filter(p => p.tutor_id === t.id).map(p => byId(state.students, p.student_id)?.name || '').join(' ');
+    return normAr(`${t.name} ${t.phone || ''} ${subs} ${studs}`).includes(term);
+  });
+  el.innerHTML = list.map(t => {
+    const subs = state.subjects.filter(s => s.tutor_id === t.id);
+    const b = tutBalance(t);
+    const tid = jsq(t.id), g = (m, f) => (isMaleTutor(t) ? m : f);
+    return `<div class="card item">
+      <div class="item-head">
+        <div>
+          <div class="item-title">${esc(t.name)}${t.subject_label ? ` <span class="sub small">· ${esc(t.subject_label)}</span>` : ''}</div>
+          <div class="sub small" dir="ltr" style="text-align:right">${esc(t.phone || '')}${t.wa_username ? `${t.phone ? ' · ' : ''}${esc(t.wa_username)} <span dir="rtl">(يوزر واتساب${t.phone ? '' : ' — الرقم مخفي'})</span>` : ''}</div>
+          ${tutorAvailLine(t)}
+        </div>
+        <div style="text-align:left">
+          <div class="num ${b.due > 0.01 ? 'neg' : b.due < -0.01 ? 'pos' : ''}" style="font-weight:800">${money(Math.abs(b.due), 'EGP')}</div>
+          <div class="sub small">${b.due < -0.01 ? 'مدفوع مقدّم (للحصص الجاية)' : 'مستحقات لم تُصرف'}</div>
+        </div>
+      </div>
+      ${t.whatsapp_group || t.phone ? `<div class="actions" style="margin-top:8px">
+        ${t.whatsapp_group ? `<a class="btn btn-wa sm" href="${esc(t.whatsapp_group)}" target="_blank" rel="noopener">💬 جروب المعلم</a>` : ''}
+        ${t.phone ? `<a class="btn btn-ghost sm" href="https://wa.me/${waNumber(t.phone, 'مصر')}" target="_blank" rel="noopener">واتساب خاص</a>` : ''}
+      </div>` : ''}
+      <div class="meta">
+        ${(() => { const miss = tutorMissingRates(t); return miss.length
+          ? `<span class="neg">⚠️ ${miss.length === 1 ? 'طالب' : miss.length + ' طلاب'} بدون أجر متفق عليه: <b>${esc(miss.map(p => byId(state.students, p.student_id)?.name || '').join('، '))}</b></span>`
+          : `<span>الأجر: <b>${tutorRateLabel(t)}</b></span>`; })()}
+        ${(() => { const pp = pendingRates().filter(p => p.tutor_id === t.id); return pp.length ? `<span class="warn-txt" style="cursor:pointer" onclick="openPendingRates()">💰 سعر مؤقت مع: <b>${esc(pp.map(p => byId(state.students, p.student_id)?.name || '').join('، '))}</b></span>` : ''; })()}
+        <span>حصص تمت: <b>${b.count}</b></span>
+        <span>البوابة: ${t.user_id ? `<b class="pos">✅ مفعّلة</b>${t.portal_last_seen ? ` <span class="sub small">(آخر دخول ${ago(t.portal_last_seen)})</span>` : ''}` : (state.tutorInvites || []).some(x => x.tutor_id === t.id && !x.used_at && new Date(x.expires_at) > new Date()) || t.email ? `<b class="warn-txt">${g('اتبعتله دعوة — مستني يدخل', 'اتبعتلها دعوة — مستنية تدخل')}</b>` : '<span class="sub">مش مفعّلة</span>'}</span>
+        ${t.vodafone_cash ? `<span>${/^[^:]+:/.test(t.vodafone_cash) ? 'تحويل' : 'فودافون كاش'}: <b dir="ltr">${esc(t.vodafone_cash)}</b></span>` : ''}
+        ${t.bank_account ? `<span>${/^[^:]+:/.test(t.bank_account) ? 'تحويل' : 'بنك'}: <b>${esc(t.bank_account)}</b></span>` : ''}
+      </div>
+      ${subs.length ? `<div class="meta"><span>المواد: <b>${[...new Set(subs.map(s => esc(s.subject) + (s.curriculum && s.curriculum !== 'arabic' ? ' (EN)' : '') + (s.grade_level ? ` (${esc(s.grade_level)})` : '')))].join('، ')}</b></span></div>` : ''}
+      ${(() => { const ps = state.plans.filter(p => p.tutor_id === t.id); if (!ps.length) return '';
+        const weekly = ps.reduce((a, p) => a + (p.weekly_sessions || 0), 0);
+        return `<div class="sub small mt">الطلاب (${ps.length})${weekly ? ` · ${weekly} حصة/أسبوع على الأقل` : ''}</div>
+        <div class="students">${ps.map(p => { const st = byId(state.students, p.student_id); const fam = st && byId(state.families, st.family_id);
+          return `<button class="stu" onclick="openStudentForm(${jsq(st?.family_id)}, ${jsq(p.student_id)})" title="${esc(fam?.name || '')}">${esc(st?.name || '')} · ${esc(p.subject)}${p.weekly_sessions ? ' ×' + p.weekly_sessions : ''}</button>`; }).join('')}</div>`; })()}
+      ${t.notes ? `<div class="sub small mt">📝 ${esc(t.notes)}</div>` : ''}
+      <div class="actions">
+        ${b.due > 0 ? `<button class="btn btn-brand sm" onclick="openPayoutForm(${tid})">صرف مستحقات</button>
+        <button class="btn btn-wa sm" onclick="openTutorStatementMessage(${tid})">📲 ${g('كشف للمعلم', 'كشف للمعلمة')}</button>` : ''}
+        <button class="btn btn-ghost sm" onclick="openSchedule('tutor', ${tid})">📋 الجدول</button>
+        ${!t.user_id ? (() => { const iv = (state.tutorInvites || []).find(x => x.tutor_id === t.id && !x.used_at); const live = iv && new Date(iv.expires_at) > new Date();
+          return `<button class="btn ${live ? 'btn-ghost' : 'btn-brand'} sm" onclick="openTutorInvite(${tid})">📲 ${live ? `${g('اتبعتله', 'اتبعتلها')} دعوة ${ago(iv.created_at)}` : iv ? 'الدعوة انتهت — ابعت تاني' : 'دعوة للبوابة'}</button>`; })() : ''}
+        <button class="btn btn-ghost sm" onclick="tutorPreview(${tid})">👁 ${g('شوف بوابته', 'شوف بوابتها')}</button>
+        <button class="btn btn-ghost sm" onclick="openTutorNudge({tutor_id:${tid}})">🔔 ${g('فكّره', 'فكّرها')}</button>
+        <button class="btn btn-ghost sm" onclick="openTutorStatement(${tid})">كشف حساب</button>
+        <button class="btn btn-ghost sm" onclick="copyText(tutGroupName(byId(state.tutors, ${tid})), 'اتنسخ اسم الجروب ✓')">🏷 اسم الجروب</button>
+        <button class="btn btn-ghost sm" onclick="openTutorForm(${tid})">تعديل</button>
+        ${isAdmin ? `<button class="btn btn-danger sm" onclick="confirmDelete(${jsq('المعلم ' + t.name)}, () => q(sb.from('tutors').delete().eq('id', ${tid})))">حذف</button>` : ''}
+      </div>
+    </div>`;
+  }).join('') || `<div class="card empty">لا توجد نتائج.</div>`;
+}
+function subjRowHtml(s = {}) {
+  return `<div class="subj-row">
+    <input class="input sj-subject" placeholder="المادة" value="${esc(s.subject || '')}" list="subj-list">
+    <select class="input sj-curr">${Object.entries(CURRICULA).map(([v, l]) => `<option value="${v}" ${s.curriculum === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <input class="input sj-grade" placeholder="المرحلة (اختياري)" value="${esc(s.grade_level || '')}">
+    <button type="button" class="btn btn-ghost icon" onclick="this.parentElement.remove()">✕</button>
+  </div>`;
+}
+// دعوة المعلم للبوابة: لينك خاص بيه بيشتغل مرة واحدة ولمدة 7 أيام — يدخل بأي حساب ويتربط بملفه لوحده
+async function openTutorInvite(id, fresh) {
+  const t = byId(state.tutors, id); if (!t) return;
+  if (t.user_id) return showToast(`${t.name} على البوابة بالفعل ✅`);
+  let inv;
+  try {
+    const open = fresh ? [] : await q(sb.from('tutor_invites').select('*').eq('tutor_id', id).is('used_at', null).gt('expires_at', new Date(Date.now() + 864e5).toISOString()).order('created_at', { ascending: false }).limit(1));
+    inv = open[0] || (await q(sb.from('tutor_invites').insert({ tutor_id: id }).select()))[0];
+  } catch (e) { return showToast(dbError(e), true); }
+  state.tutorInvites = [inv, ...(state.tutorInvites || []).filter(x => x.tutor_id !== id)];
+  const male = isMaleTutor(t), g = (m, f) => (male ? m : f);
+  const url = `${location.origin + location.pathname}?inv=${inv.token}${male ? '&m=1' : ''}`;
+  const text = `${greetTutor(t.name)}
+عملنا لحضرتك حساب على *بوابة المعلمين — أستاذ أونلاين* 🎉
+
+هتلاقي فيها:
+📝 تقرير الحصة في دقيقة (الطالب حضر؟ اتشرح إيه؟ الواجب) — وإحنا بنوصّله لولي الأمر
+💰 حصصك ومستحقاتك والتحويلات قدامك أول بأول
+📨 أي طلب (حصة إضافية، تأجيل، طالب جديد) يوصلنا على طول و${g('تشوف', 'تشوفي')} ردّنا
+🗓️ ${g('تسجّل', 'تسجّلي')} مواعيدك المتاحة، فنرشّحك لأي طالب جديد في ميعاد يناسبك
+🔗 لينك الحصة لكل طالب في مكان واحد
+🔔 تذكير على الموبايل قبل حصصك الثابتة اللي في جدولك
+
+${g('ادخل', 'ادخلي')} من اللينك ده (خاص ${g('بيك', 'بيكي')}، ${g('ماتبعتهوش', 'ماتبعتيهوش')} لحد):
+${url}
+و${g('دوس', 'دوسي')} *"الدخول بحساب جوجل"* — أو "سجّل حساب جديد" بأي إيميل وباسورد. حسابك هيتربط لوحده.
+
+📱 على الآيفون: ${g('افتح', 'افتحي')} اللينك من Safari ← زرار المشاركة ⬆︎ ← "إضافة إلى الشاشة الرئيسية".
+📱 على أندرويد: من Chrome ← ⋮ ← "إضافة إلى الشاشة الرئيسية".
+وبعدها ${g('فعّل', 'فعّلي')} الإشعارات لما التطبيق يسألك 🔔
+${SIGN_T}`;
+  openModal(`دعوة ${t.name} للبوابة`, `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}
+    <p class="sub small mt">اللينك بيشتغل مرة واحدة، ولحد ${esc(fmtShortDate(inv.expires_at))}. أول ما ${g('يدخل بيه هيتربط بملفه وكارته', 'تدخل بيه هتتربط بملفها وكارتها')} هيبقى "✅ مفعّلة". مش هتشوف أي بيانات أو أرقام للأسر ولا أسعارهم.</p>
+    <div class="actions"><button class="btn btn-ghost sm" onclick="openTutorInvite(${jsq(id)}, true)">🔄 لينك جديد (لو القديم ضاع)</button></div>`);
+}
+function openTutorForm(id) {
+  const t = id ? byId(state.tutors, id) : null;
+  const subs = t ? state.subjects.filter(s => s.tutor_id === t.id) : [];
+  const fields = [
+    { name: 'name', label: 'اسم المعلم', required: true, value: t?.name, placeholder: 'أ. …', hint: 'الاسم بس من غير المادة — ده اللي بيظهر في الرسايل وللأسر' },
+    [{ name: 'subject_label', label: 'المادة (للعرض عندنا)', value: t?.subject_label, placeholder: 'رياضيات / إنجليزي…', hint: 'بتظهر جنب الاسم في القوايم بس' },
+     { name: 'gender', label: 'الصيغة', type: 'select', value: t?.gender || 'f', options: [{ v: 'f', l: '👩 مس (مؤنث)' }, { v: 'm', l: '👨 مستر (مذكر)' }] }],
+    { name: 'whatsapp_group', label: 'لينك جروب واتساب المعلم', type: 'url', value: t?.whatsapp_group, placeholder: 'https://chat.whatsapp.com/…' },
+    [{ name: 'phone', label: 'رقم الموبايل / واتساب', type: 'tel', value: t?.phone, placeholder: '01xxxxxxxxx', hint: 'داخلي فقط — لا يظهر لولي الأمر' },
+     { name: 'default_rate_egp', label: 'أجر الساعة (EGP)', type: 'number', value: t?.default_rate_egp, hint: 'بيتضرب في مدة الحصة الفعلية' }],
+    [{ name: 'vodafone_cash', label: 'رقم فودافون كاش', type: 'tel', value: t?.vodafone_cash },
+     { name: 'bank_account', label: 'الحساب البنكي / InstaPay', value: t?.bank_account }],
+    { name: 'meeting_link', label: 'لينك الحصة الثابت (زووم / ميت)', type: 'url', value: t?.meeting_link, placeholder: 'https://zoom.us/j/…', hint: 'بيتحط لوحده على كل حصص المعلمة اللي مالهاش لينك خاص بالطالب' },
+    { name: 'email', label: 'إيميل المعلمة (للدخول على بوابة المعلمات)', type: 'email', value: t?.email, placeholder: 'name@gmail.com',
+      hint: t?.user_id ? '✅ المعلمة دخلت البوابة بالإيميل ده' : 'بعد الحفظ دوس "📲 دعوة للبوابة" من كارت المعلمة' },
+    { name: 'wa_username', label: 'اسم المستخدم على واتساب (لو رقمه مخفي)', value: t?.wa_username, placeholder: '@username', hint: 'مش منشن — ده اليوزر اللي المعلم عامله بدل ما يظهر رقمه' },
+    { name: 'notes', label: 'ملاحظات', type: 'textarea', value: t?.notes },
+  ];
+  const subjBlock = `<div class="field"><label>المواد اللي بيدرّسها</label>
+    <datalist id="subj-list">${['رياضيات', 'لغة عربية', 'English', 'علوم', 'فيزياء', 'كيمياء', 'أحياء', 'Math', 'Science', 'French', 'دراسات اجتماعية', 'قرآن'].map(x => `<option value="${x}">`).join('')}</datalist>
+    <div id="subj-rows">${(subs.length ? subs : [{}]).map(subjRowHtml).join('')}</div>
+    <button type="button" class="btn btn-ghost sm" onclick="document.getElementById('subj-rows').insertAdjacentHTML('beforeend', subjRowHtml())">+ مادة</button></div>`;
+  openModal(t ? 'تعديل معلم' : 'معلم جديد', formHtml(fields, 'حفظ', subjBlock));
+  window._formSubmit = () => runSubmit(async () => {
+    const row = { name: fv('name').replace(/\s*\([^)]*\)\s*/g, ' ').trim(), subject_label: fv('subject_label').trim() || null, gender: fv('gender') || null, phone: fv('phone') || null, wa_username: (v => v ? (v.startsWith('@') ? v : '@' + v) : null)(fv('wa_username').trim()), whatsapp_group: cleanGroup(fv('whatsapp_group')), default_rate_egp: fnum('default_rate_egp'),
+      vodafone_cash: fv('vodafone_cash') || null, bank_account: fv('bank_account') || null, notes: fv('notes') || null, email: fv('email').toLowerCase() || null, meeting_link: fv('meeting_link').trim() || null };
+    if (t && t.user_id && (t.email || '') !== (row.email || '') && !confirm('المعلمة مربوطة بالإيميل القديم — تغيير الإيميل مش هيفصلها. تكمل؟')) return;
+    let tutorId = t?.id;
+    if (t) await q(sb.from('tutors').update(row).eq('id', t.id));
+    if (t && row.meeting_link && row.meeting_link !== t.meeting_link) { // اللينك الجديد يتطبق على الطلاب والحصص الجاية اللي ماخدتش لينك خاص
+      await q(sb.from('student_subjects').update({ meeting_link: row.meeting_link }).eq('tutor_id', t.id).or(`meeting_link.is.null${t.meeting_link ? `,meeting_link.eq."${t.meeting_link}"` : ''}`));
+      await q(sb.from('sessions').update({ meeting_link: row.meeting_link }).eq('tutor_id', t.id).eq('status', 'scheduled').gte('scheduled_at', new Date().toISOString()).or(`meeting_link.is.null${t.meeting_link ? `,meeting_link.eq."${t.meeting_link}"` : ''}`));
+    }
+    else { const [nt] = await q(sb.from('tutors').insert(row).select()); tutorId = nt.id; }
+    const seen = new Set();
+    const subjRows = [...document.querySelectorAll('#subj-rows .subj-row')].map(r => ({
+      tutor_id: tutorId, subject: r.querySelector('.sj-subject').value.trim(),
+      curriculum: r.querySelector('.sj-curr').value, grade_level: r.querySelector('.sj-grade').value.trim() || null,
+    })).filter(x => x.subject && !seen.has(x.subject + x.curriculum + x.grade_level) && seen.add(x.subject + x.curriculum + x.grade_level));
+    if (t) await q(sb.from('tutor_subjects').delete().eq('tutor_id', tutorId));
+    if (subjRows.length) await q(sb.from('tutor_subjects').insert(subjRows));
+    closeModal(); showToast('تم الحفظ ✓'); await refreshAll();
+  });
+}
+async function openTutorStatement(tutorId) {
+  const t = byId(state.tutors, tutorId);
+  try {
+    const [ss, po] = await Promise.all([
+      fetchAll(() => sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done').order('id')),
+      q(sb.from('tutor_payouts').select('*').eq('tutor_id', tutorId)),
+    ]);
+    const rows = [
+      ...occurrences(ss).map(s => ({ at: s.scheduled_at, desc: `${s.group_key ? '' : kindWord(s) + ' '}${occWho(s)}${s.subject ? ' — ' + s.subject : ''} (${durLabel(sMins(s))})`, amt: occTut(s) })),
+      ...po.filter(p => p.paid).map(p => ({ at: p.paid_at || p.created_at, desc: `صرف${p.method ? ' (' + p.method + ')' : ''}${p.note ? ' — ' + p.note : ''}`, amt: -Number(p.total_egp), id: p.id })),
+    ].sort((a, b) => new Date(a.at) - new Date(b.at));
+    let run = 0;
+    const body = rows.map(r => { run += r.amt; return `<tr><td class="num">${fmtShortDate(r.at)}</td><td>${esc(r.desc)}</td>
+      <td class="num ${r.amt < 0 ? 'neg' : ''}">${fmt(r.amt, 2)}</td><td class="num">${fmt(run, 2)}</td>
+      <td>${r.id && isAdmin ? `<button class="btn btn-danger sm" onclick="closeModal(); confirmDelete('عملية الصرف دي', () => q(sb.from('tutor_payouts').delete().eq('id', ${jsq(r.id)})))">حذف</button>` : ''}</td></tr>`; }).reverse().join('');
+    openModal(`كشف حساب — ${t.name}`, `
+      <div class="kpis mb"><div class="card kpi"><div class="l">المستحق الآن</div><div class="v num">${money(run, 'EGP')}</div></div></div>
+      <div class="scrollx"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>EGP</th><th>الرصيد</th><th></th></tr></thead>
+      <tbody>${body || '<tr><td colspan="5" class="empty">لا توجد حركات بعد</td></tr>'}</tbody></table></div>
+      ${run > 0 ? `<div class="modal-foot"><button class="btn btn-brand" onclick="openPayoutForm(${jsq(tutorId)})">صرف المستحقات</button>
+        <button class="btn btn-wa" onclick="openTutorStatementMessage(${jsq(tutorId)})">📲 إرسال الكشف للمعلمة</button></div>` : ''}`);
+  } catch (e) { showToast(dbError(e), true); }
+}
+// المعلم بيستلم على إيه: InstaPay لو ده المفضّل عنده، وإلا المحفظة
+const payDest = t => { const v = `${t.bank_account || ''} ${t.vodafone_cash || ''}`;
+  return /بتفضّل إنستاباي|المفضّل|InstaPay —/.test(v) || (/^InstaPay/.test(t.bank_account || '') && !t.vodafone_cash) ? 'InstaPay' : t.vodafone_cash ? 'محفظة' : /^InstaPay/.test(t.bank_account || '') ? 'InstaPay' : 'محفظة'; };
+function openPayoutForm(tutorId) {
+  const t = byId(state.tutors, tutorId);
+  const b = tutBalance(t);
+  const range = finRange();
+  const fields = [
+    { name: 'total_egp', label: 'المبلغ المصروف (EGP)', type: 'number', required: true, value: roundUp5(b.due), hint: b.due < -0.01 ? `ليها رصيد مقدّم ${money(-b.due, 'EGP')} — أي مبلغ هتصرفه هيزود المقدّم` : `المستحق بالظبط ${money(b.due, 'EGP')} — اتقرّب لأعلى لأقرب 5. فرق التقريب هدية للمعلمة ومش بيتخصم الشهر الجاي` },
+    { name: 'method', label: 'وصلت للمعلم على', type: 'select', value: payDest(t),
+      options: [['محفظة', '📱 محفظته (فودافون كاش)'], ['InstaPay', '🏦 InstaPay بتاعه'], ['كاش', '💵 كاش'], ['تحويل بنكي', 'تحويل بنكي']].map(([v, l]) => ({ v, l })),
+      hint: 'المكان اللي الفلوس وصلت عليه عند المعلم — مش إنت حوّلت منين. ده اللي بيظهر في بوابته.' },
+    { name: 'fee_egp', label: 'رسوم التحويل (EGP)', type: 'number', step: 0.01, value: instaFee(roundUp5(b.due)), hint: 'InstaPay: 0.1% (أقل 0.5 وأقصى 20 جنيه) — بتتسجل مصروف «رسوم تحويل» على الأكاديمية. خليها 0 لو مفيش رسوم' },
+    [{ name: 'period_start', label: 'عن الفترة من', type: 'date', value: range.from }, { name: 'period_end', label: 'إلى', type: 'date', value: range.toIncl }],
+    { name: 'note', label: 'ملاحظة', placeholder: 'رقم العملية مثلاً' },
+  ];
+  openModal(`صرف مستحقات — ${t.name}`, formHtml(fields, 'تأكيد الصرف'));
+  // الرسوم بتتحسب لوحدها مع المبلغ، لحد ما المستخدم يعدّلها بإيده
+  const amtEl = document.getElementById('f_total_egp'), feeEl = document.getElementById('f_fee_egp');
+  let feeTouched = false;
+  feeEl?.addEventListener('input', () => { feeTouched = true; });
+  amtEl?.addEventListener('input', () => { if (!feeTouched && feeEl) feeEl.value = instaFee(Number(amtEl.value) || 0); });
+  window._formSubmit = () => runSubmit(async () => {
+    const amt = fnum('total_egp');
+    if (!(amt > 0)) return formError('اكتب مبلغ صحيح');
+    // التقريب لأعلى (أقل من 5 جنيه فوق المستحق) = هدية: الصرف يتسجل بالمستحق بالظبط والفرق مصروف لوحده، فمفيش مقدّم يتخصم بعدين
+    const due = Math.round(b.due * 100) / 100, tip = Math.round((amt - due) * 100) / 100;
+    const isTip = due > 0 && tip > 0.004 && tip < 5;
+    const now = new Date();
+    await q(sb.from('tutor_payouts').insert({ tutor_id: t.id, total_egp: isTip ? due : amt, method: fv('method'),
+      note: [fv('note'), isTip ? `اتحوّل ${fmt(amt)} ج (${fmt(tip, 2)} تقريب هدية)` : ''].filter(Boolean).join(' — ') || null,
+      period_start: fv('period_start'), period_end: fv('period_end'), paid: true, paid_at: now.toISOString() }));
+    if (isTip) try {
+      await q(sb.from('expenses').insert({ category: 'rounding', payee: t.name, amount_egp: tip, method: fv('method'), paid_at: now.toISOString(),
+        period_month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`, note: 'تقريب التحويل لأعلى — هدية' }));
+    } catch (e) {}
+    const fee = Math.round((Number(fv('fee_egp')) || 0) * 100) / 100;
+    if (fee > 0) try {
+      await q(sb.from('expenses').insert({ category: 'fees', payee: t.name, amount_egp: fee, method: fv('method'), paid_at: now.toISOString(),
+        period_month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`, note: `رسوم تحويل على ${fmt(amt, 2)} ج` }));
+    } catch (e) {}
+    closeModal(); showToast('تم تسجيل الصرف ✓'); await refreshAll();
+  });
+}
