@@ -32,6 +32,9 @@ const STATUS = {
   cancelled_by_tutor: { label: 'ألغاها المعلم', cls: 'b-cancel' },
   cancelled_by_academy: { label: 'ألغتها الأكاديمية', cls: 'b-cancel' },
 };
+// إلغاءات "تنظيف" (جدول قديم، تكرار، تسجيل غلط…) مش إلغاءات حقيقية: ما تتحسبش في التقارير ولا تظهر في الجدول
+const CLEANUP_REASONS = new Set(['جدول قديم', 'دمج', 'تصحيح', 'مش في حساب المعلمة', 'اتسجلت بالغلط', 'اتسجلت مرتين بالغلط', 'متسجلة مرتين بالغلط', 'تصحيح / متسجلة بالغلط']);
+const isCleanup = s => s.status === 'cancelled_by_academy' && CLEANUP_REASONS.has(String(s.cancel_reason || '').trim());
 const REQUESTERS = { parent: 'ولي الأمر', tutor: 'المعلم', supervisor: 'المشرف' };
 const CAIRO_TZ = 'Africa/Cairo';
 
@@ -298,9 +301,9 @@ async function loadMasters() {
 }
 async function loadDay() {
   const start = parseDay(state.day), end = new Date(start.getTime() + 864e5);
-  state.daySessions = await q(sb.from('sessions').select('*')
+  state.daySessions = (await q(sb.from('sessions').select('*')
     .gte('scheduled_at', start.toISOString()).lt('scheduled_at', end.toISOString())
-    .order('scheduled_at'));
+    .order('scheduled_at'))).filter(s => !isCleanup(s));
   loadAcks().then(() => { if (currentTab === 'daily') renderDaily(); }).catch(() => {});
 }
 // تأكيد التذكير من ولي الأمر والمعلم/ة + مين على البوابة
@@ -636,7 +639,7 @@ function openDone(id) {
 const CANCEL_PARTIES = {
   cancelled_by_student: { l: 'الطالب / الأسرة', icon: '👨‍👩‍👧', reasons: ['مرض', 'سفر', 'امتحانات / ضغط مذاكرة', 'مناسبة عائلية', 'لم يحضر', 'نسيان', 'مشكلة إنترنت / تقنية', 'ظروف مادية', 'إيقاف الاشتراك', 'أخرى'] },
   cancelled_by_tutor: { l: 'المعلم', icon: '🧑‍🏫', reasons: ['ظرف طارئ', 'مرض', 'تعارض مواعيد', 'مشكلة إنترنت / كهرباء', 'لم يحضر', 'اعتذار عن الطالب', 'ترك العمل', 'أخرى'] },
-  cancelled_by_academy: { l: 'الأكاديمية', icon: '🏫', reasons: ['إجازة رسمية', 'إعادة تنظيم الجدول', 'تغيير المعلم', 'عدم السداد', 'أخرى'] },
+  cancelled_by_academy: { l: 'الأكاديمية', icon: '🏫', reasons: ['إجازة رسمية', 'إعادة تنظيم الجدول', 'تغيير المعلم', 'عدم السداد', 'تصحيح / متسجلة بالغلط', 'أخرى'] },
 };
 const LATE_HOURS = 3;
 function cancelNoticeHours(s) {
@@ -705,6 +708,7 @@ async function openCancel(id) {
       if (pl.length) await q(sb.from('student_subjects').delete().in('id', pl.map(p => p.id)));
     }
     await refreshAll();
+    if (isCleanup({ status: cs.party, cancel_reason: cs.reason })) { closeModal(); showToast('اتشالت من الجدول (تصحيح — مش محسوبة إلغاء)'); return; }
     showCancelNotices(s, [s, ...affected], cs);
   });
 }
@@ -1230,8 +1234,8 @@ function weekStart(dayStr) { // الأسبوع يبدأ السبت
 }
 async function loadWeek() {
   const from = weekStart(state.day), to = new Date(from.getTime() + 7 * 864e5);
-  state.weekSessions = await q(sb.from('sessions').select('*')
-    .gte('scheduled_at', from.toISOString()).lt('scheduled_at', to.toISOString()).order('scheduled_at'));
+  state.weekSessions = (await q(sb.from('sessions').select('*')
+    .gte('scheduled_at', from.toISOString()).lt('scheduled_at', to.toISOString()).order('scheduled_at'))).filter(s => !isCleanup(s));
 }
 const norm = s => String(s || '').trim().replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
 function weekCoverage() {
@@ -3308,7 +3312,7 @@ async function loadReports() {
   const r = repRange();
   setLoading(true);
   try {
-    state.rep = { rows: await fetchAll(() => sb.from('sessions').select('*').gte('scheduled_at', r.from.toISOString()).lt('scheduled_at', r.to.toISOString()).order('scheduled_at').order('id')), r };
+    state.rep = { rows: (await fetchAll(() => sb.from('sessions').select('*').gte('scheduled_at', r.from.toISOString()).lt('scheduled_at', r.to.toISOString()).order('scheduled_at').order('id'))).filter(s => !isCleanup(s)), r };
     renderReports();
   } catch (e) { showToast(dbError(e), true); } finally { setLoading(false); }
 }
