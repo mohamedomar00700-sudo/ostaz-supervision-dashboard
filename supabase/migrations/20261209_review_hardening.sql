@@ -1,0 +1,5 @@
+-- (متطبّقة بالـ migrations: revoke_internal_helpers, index_cleanup, storage_watch)
+-- 1) revoke execute من anon/authenticated على دوال داخلية: req_fix_session_time, req_match_session, trial_auto_outcome_for, promote_all_grades, recompute_group_shares
+-- 2) search_path ثابت لـ is_en_lesson و norm_ar
+-- 3) شيل الفهارس المكررة على sessions + فهارس على tutor_requests(tutor_id,status), session_reports(tutor_id), tutor_nudges(request_id)
+-- 4) cleanup-cron-log يومي (cron.job_run_details أقدم من 3 أيام) + db_usage() + storage-check-weekly (الأحد) → request-nudges storage_check (إنذار من 60%)

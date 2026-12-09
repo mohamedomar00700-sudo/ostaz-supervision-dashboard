@@ -74,6 +74,18 @@ Deno.serve(async (req) => {
         tag: 'joined-' + body.id, url: './', requireInteraction: false }, vapid) });
     }
 
+    if (body.action === 'storage_check') { // فحص المساحة: إنذار للمشرفين من 60%
+      const { data: u, error } = await admin.rpc('db_usage');
+      if (error || !u) return json({ error: error?.message || 'no data' }, 500);
+      const dbP = u.db_mb / u.db_limit_mb, fP = u.files_mb / u.files_limit_mb, p = Math.max(dbP, fP);
+      if (p < 0.6 && !body.force) return json({ ok: true, ...u });
+      const lvl = p >= 0.85 ? '🚨' : p >= 0.75 ? '⚠️' : '📦';
+      return json({ ...u, sent: await push(await supSubs(), {
+        title: `${lvl} مساحة قاعدة البيانات ${Math.round(p * 100)}%`,
+        body: `القاعدة: ${u.db_mb} من ${u.db_limit_mb} MB · الملفات: ${u.files_mb} من ${u.files_limit_mb} MB\nأكبر جدول: ${u.top?.[0]?.t} (${u.top?.[0]?.mb} MB) — ابعت لصقّور/Claude يشوف ينضّف إيه قبل ما تتملي.`,
+        tag: 'storage', url: './', requireInteraction: p >= 0.75 }, vapid) });
+    }
+
     if (body.action === 'stale_requests') {
       const { data: rs } = await admin.from('tutor_requests').select('id,created_at,tutors(name)').eq('status', 'pending').lt('created_at', new Date(Date.now() - 3 * 864e5).toISOString()).order('created_at');
       if (!rs?.length) return json({ sent: 0, stale: 0 });
