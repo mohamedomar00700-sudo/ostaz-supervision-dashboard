@@ -579,6 +579,28 @@
       acts = acts.filter(a => !(a.op === 'add_session' && ntStu.has(nn(a.student_name))));
       if (acts.length < before) (data.warnings ||= []).push('حصص المعلمة الجديدة هتظهر بعد ما تضيفها من الكارت ده 👇');
     }
+    // حارس الأسماء: اسم أول عند أكتر من طالب ("سلطان" = سلطان أخو لطيفة ولا سلطان محسن؟) → نسأل قبل التسجيل
+    // إلا لو اسمه مكتوب بالكامل، أو هو بس اللي بياخد مع المعلم ده، أو ده رد على سؤال ("قصدي …")
+    if (!/قصدي|فعلا|فعلاً/.test(text) && typeof state !== 'undefined') {
+      const nz = s => normAr(s).replace(/\s+/g, ''), fName = n => { const w = normAr(String(n || '').replace(/\s*\(.*?\)/g, '')).split(' '); return /^(عبد|ابو)$/.test(w[0]) && w[1] ? w[0] + w[1] : w[0]; };
+      const typed = nz(text), paired = (sid, tid) => (state.plans || []).some(p => p.student_id === sid && p.tutor_id === tid);
+      const asked = new Set();
+      acts = acts.filter(a => {
+        if (a.op !== 'add_session') return true;
+        const st = (state.students || []).find(s => s.id === a.student_id); if (!st) return true;
+        const twins = (state.students || []).filter(x => x.id !== st.id && fName(x.name) === fName(st.name));
+        if (!twins.length) return true;
+        if (String(st.name).trim().includes(' ') && fName(st.name) !== nz(st.name) && typed.includes(nz(st.name))) return true;
+        if (paired(st.id, a.tutor_id) && !twins.some(x => paired(x.id, a.tutor_id))) return true;
+        const key = fName(st.name) + '|' + a.tutor_id; if (asked.has(key)) return false; asked.add(key);
+        const fam = x => (state.families || []).find(f => f.id === x.family_id)?.name || '';
+        const sib = x => { const s2 = (state.students || []).filter(y => y.family_id === x.family_id && y.id !== x.id).map(y => y.name).slice(0, 2); return s2.length ? '، أخو/أخت ' + s2.join(' و') : ''; };
+        (data.choices ||= []).push({ question: `فيه أكتر من طالب اسمه ${fName(st.name) === nz(st.name) ? st.name : String(st.name).split(' ')[0]} — ${a.subject || ''} مع ${a.tutor_name} ${dayLbl(a.date)}: أنهي واحد؟`,
+          options: [st, ...twins].slice(0, 3).map(x => `قصدي ${x.name} (${fam(x)}${x.grade_level ? '، ' + x.grade_level : ''}${sib(x)}) ${a.subject || ''} مع ${a.tutor_name} ${dayLbl(a.date)}`) });
+        (data.warnings ||= []).push(`❓ ${st.name}: الاسم ده عند أكتر من طالب — ما سجّلتهاش لحد ما تختار 👇`);
+        return false;
+      });
+    }
     // حارس الأسعار بالمبلغ: سعر الأسرة دايماً صغير (حوالي 15–30 درهم/ريال)، وسعر المعلم بالجنيه (80–200).
     // لو صقّور حط مبلغ كبير في سعر الأسرة أو مبلغ صغير في سعر المعلم → نصلّحه ونقول
     const FAM_MAX = 60, TUT_MIN = 50;

@@ -309,8 +309,12 @@ Deno.serve(async (req) => {
         const ask = (warn: string, question: string, opts: string[]) => { warnings.push('❓ ' + warn + ' — ما سجّلتهاش، اختار من تحت أو اكتب قصدك 👇'); extraChoices.push({ question, options: [...new Set(opts)].slice(0, 4) }); blocked++; return null; };
         if (!confirmed) {
           // 1) اسم الطالب متكرر (مريم/مريم) والمعلمة مش بتدّي اللي اتختار بالذات
-          const twins = stuList.filter((x: any) => x.id !== st.id && nz(x.name) === nz(st.name));
-          if (twins.length && !pair.has(st.id + '|' + tu.id)) {
+          // بالاسم الأول مش الاسم كامل: "سلطان" و"سلطان محسن" احتمالين (عبد/أبو + الكلمة اللي بعدها اسم أول واحد)
+          const fName = (n: string) => { const w = bare(n).split(/\s+/); return nz(/^(عبد|ابو|أبو)$/.test(w[0]) && w[1] ? w[0] + w[1] : w[0]); };
+          const twins = stuList.filter((x: any) => x.id !== st.id && fName(x.name) === fName(st.name));
+          const fullTyped = bare(st.name).includes(' ') && fName(st.name) !== nz(st.name) && nz0(text).includes(nz(st.name)); // كتب "سلطان محسن" بالكامل
+          const onlyMinePaired = pair.has(st.id + '|' + tu.id) && !twins.some((x: any) => pair.has(x.id + '|' + tu.id));
+          if (twins.length && !fullTyped && !onlyMinePaired) {
             const all = [st, ...twins];
             return ask(`فيه أكتر من طالب اسمه ${st.name}`, `${st.name}${subjTxt} مع ${tTitle(tu.name)} ${when} — أنهي ${st.name}؟`,
               all.slice(0, 3).map((x: any) => `قصدي ${sDesc(x)}${subjTxt} مع ${tTitle(tu.name)} ${when}`));
