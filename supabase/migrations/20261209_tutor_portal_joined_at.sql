@@ -1,0 +1,1 @@
+-- (متطبّقة بالـ migration: tutor_portal_joined_at) — tutors.portal_joined_at؛ التقارير الناقصة (للمعلم وللإشراف) بتتحسب من بعد أول دخول للبوابة بس

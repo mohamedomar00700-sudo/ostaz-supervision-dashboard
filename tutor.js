@@ -80,7 +80,7 @@ function tutorPreview(tid) {
   const t = byId(state.tutors, tid); if (!t) return;
   closeModal();
   T.preview = tid; T.tab = 'today'; T.month = 0;
-  T.me = { id: t.id, name: t.name, gender: t.gender, rate: t.default_rate_egp, pay: t.bank_account || t.vodafone_cash }; tGenderHooks();
+  T.me = { id: t.id, name: t.name, gender: t.gender, joined: t.portal_joined_at, rate: t.default_rate_egp, pay: t.bank_account || t.vodafone_cash }; tGenderHooks();
   document.getElementById('view-app').classList.add('hidden');
   document.getElementById('view-tutor').classList.remove('hidden');
   document.getElementById('tutor-name').textContent = t.name;
@@ -678,7 +678,8 @@ ${attended ? `⏱ ${durLabel(R.mins)}${R.mins !== planned ? ` ⚠️ (المعا
 // تذكير التقرير أول ما تفتح البوابة (مرة واحدة في كل فتحة) + فتح التقرير مباشرة من الإشعار (?rep=…)
 const T_URL_REP = new URLSearchParams(location.search).get('rep');
 function tNeedReports() {
-  return tOcc(T.week).filter(s => !tCancelled(s) && !tRepFor(s) && new Date(s.scheduled_at).getTime() > Date.now() - 7 * 864e5
+  const since = Math.max(Date.now() - 7 * 864e5, T.me?.joined ? new Date(T.me.joined).getTime() : 0); // من أول ما دخل البوابة بس
+  return tOcc(T.week).filter(s => !tCancelled(s) && !tRepFor(s) && new Date(s.scheduled_at).getTime() > since
     && Date.now() >= new Date(s.scheduled_at).getTime() + (s.duration_minutes || 60) * 60e3 - 5 * 60e3);
 }
 function tutorReportPrompt() {

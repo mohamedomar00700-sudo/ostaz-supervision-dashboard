@@ -2853,10 +2853,11 @@ async function loadAttention() {
   try { state.nudgeReplies = await q(sb.from('tutor_nudges').select('*').not('reply', 'is', null).is('reply_seen_at', null).order('replied_at', { ascending: false })); } catch (e) { state.nudgeReplies = []; }
   try { state.reports = await q(sb.from('session_reports').select('*').gte('created_at', new Date(now.getTime() - 40 * 864e5).toISOString()).order('created_at', { ascending: false })); } catch (e) { state.reports = []; }
   try { // حصص خلصت من أكتر من ساعة ومعلمتها على البوابة ولسه مالهاش تقرير
-    const linked = (state.tutors.length ? state.tutors : await q(sb.from('tutors').select('id,user_id'))).filter(t => t.user_id).map(t => t.id);
+    const tuList = (state.tutors.length ? state.tutors : await q(sb.from('tutors').select('id,user_id,portal_joined_at'))).filter(t => t.user_id);
+    const linked = tuList.map(t => t.id), joinedAt = Object.fromEntries(tuList.map(t => [t.id, t.portal_joined_at ? new Date(t.portal_joined_at).getTime() : 0]));
     const recent = linked.length ? await q(sb.from('sessions').select('*').in('tutor_id', linked).in('status', ['scheduled', 'in_progress', 'done'])
       .gte('scheduled_at', new Date(now.getTime() - 3 * 864e5).toISOString()).lte('scheduled_at', now.toISOString()).order('scheduled_at')) : [];
-    state.missingReports = occurrences(recent.filter(x => sEnd(x) < now.getTime() - 60 * 60e3)).filter(x => !repFor(x));
+    state.missingReports = occurrences(recent.filter(x => sEnd(x) < now.getTime() - 60 * 60e3 && sStart(x) >= (joinedAt[x.tutor_id] || 0))).filter(x => !repFor(x)); // من أول ما المعلم دخل البوابة
   } catch (e) { state.missingReports = []; }
   state.pendingTrials = await q(sb.from('sessions').select('*').eq('kind', 'trial').eq('status', 'done')
     .or('trial_outcome.is.null,trial_outcome.eq.thinking,and(trial_outcome.eq.switched,trial_outcome_reason.is.null)').gte('scheduled_at', new Date(now.getTime() - 45 * 864e5).toISOString()).order('scheduled_at'));
