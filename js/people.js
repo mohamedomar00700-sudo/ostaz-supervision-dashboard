@@ -526,7 +526,9 @@ ${SIGN_T}`;
    ============================================================ */
 function tutBalance(t) {
   const b = state.tutBal[t.id] || { earned_egp: 0, paid_egp: 0, done_count: 0 };
-  return { earned: Number(b.earned_egp), paid: Number(b.paid_egp), due: Number(b.earned_egp) - Number(b.paid_egp), count: Number(b.done_count) };
+  const due = Number(b.earned_egp) - Number(b.paid_egp);
+  // كسور تلت الساعة (83.33…) بتسيب فرق قروش بعد التحويل — أقل من جنيه = متسوّي
+  return { earned: Number(b.earned_egp), paid: Number(b.paid_egp), due: Math.abs(due) < 1 ? 0 : due, count: Number(b.done_count) };
 }
 // مواعيد المعلمين المتاحة (للسطر اللي في الكارت وفلتر "ماسجلوش مواعيد") — بتتحمّل مرة كل دقيقة بالكتير
 const AV_WD = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -603,7 +605,7 @@ function renderTutors() {
         </div>
         <div style="text-align:left">
           <div class="num ${b.due > 0.01 ? 'neg' : b.due < -0.01 ? 'pos' : ''}" style="font-weight:800">${money(Math.abs(b.due), 'EGP')}</div>
-          <div class="sub small">${b.due < -0.01 ? 'مدفوع مقدّم (للحصص الجاية)' : 'مستحقات لم تُصرف'}</div>
+          <div class="sub small">${b.due < -0.01 ? 'مدفوع مقدّم (للحصص الجاية)' : b.due > 0.01 ? 'مستحقات لم تُصرف' : '✓ متسوّي'}</div>
         </div>
       </div>
       ${t.whatsapp_group || t.phone ? `<div class="actions" style="margin-top:8px">
