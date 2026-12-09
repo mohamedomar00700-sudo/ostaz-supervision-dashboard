@@ -370,7 +370,9 @@ async function toggleInvoiceEgp(familyId, which, detailed) {
 async function openFamilyInvoice(familyId, which = null, detailed = false) {
   const f = byId(state.families, familyId);
   const cycle = f.billing_cycle || 'monthly';
-  if (which === null) which = cycle === 'monthly' && new Date().getDate() <= 10 ? -1 : 0; // أول الشهر: الفاتورة غالباً عن الشهر اللي فات
+  // لو الأسرة عليها فلوس: الافتراضي "كل المستحق" — كل شهر لسه ماتدفعش بتقسيمته + الإجمالي
+  if (which === null) which = cycle !== 'prepaid' && famBalance(f).balance < -0.009 ? 'open' : cycle === 'monthly' && new Date().getDate() <= 10 ? -1 : 0;
+  if (which === 'open') return openFamilyDues(familyId, detailed);
   const p = which === 'fin' ? finPeriod() : periodFor(cycle, which);
   const studIds = state.students.filter(s => s.family_id === familyId).map(s => s.id);
   try {
@@ -423,7 +425,7 @@ ${SIGN_F}`;
     const nowBal = famBalance(f).balance;
     openModal(`${cycle === 'prepaid' ? 'كشف رصيد' : 'فاتورة'} — ${f.name}`, `
       <div class="chips"><span class="sub small" style="align-self:center">${CYCLES[cycle]}:</span>
-        ${chip(0, periodFor(cycle, 0).label)}${chip(-1, periodFor(cycle, -1).label)}
+        ${cycle !== 'prepaid' ? chip('open', '📌 كل المستحق') : ''}${chip(0, periodFor(cycle, 0).label)}${chip(-1, periodFor(cycle, -1).label)}
         ${state.fin ? chip('fin', '📊 ' + finPeriod().label + ' (من المالية)') : ''}</div>
       <div class="chips"><button class="chip ${!detailed ? 'active' : ''}" onclick="openFamilyInvoice(${F}, ${W}, false)">ملخص لكل طالب</button>
         <button class="chip ${detailed ? 'active' : ''}" onclick="openFamilyInvoice(${F}, ${W}, true)">بالتفصيل حصة حصة</button></div>
@@ -433,6 +435,54 @@ ${SIGN_F}`;
           <span class="sub small" style="align-self:center">(سعر السوق النهارده ${fmt(fxRate(cur), 2)})</span>` : ''}</div>` : ''}
       <div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}
       ${Math.abs(nowBal - bal) >= 0.01 ? `<p class="sub small mt">ℹ️ الفاتورة محسوبة لحد آخر ${p.label}. رصيد الأسرة النهارده: ${nowBal < 0 ? 'عليها' : 'لها'} ${fmt(Math.abs(nowBal), 2)} ${cur} (فيه حصص أو دفعات بعد الفترة).</p>` : ''}`);
+  } catch (e) { showToast(dbError(e), true); }
+}
+
+/* ----- 📌 كل المستحق: الدفعات بتسدّد أقدم الحصص الأول، واللي فاضل يتعرض شهر بشهر ----- */
+async function openFamilyDues(familyId, detailed = false) {
+  const f = byId(state.families, familyId), cur = f.currency, cycle = f.billing_cycle || 'monthly';
+  const studIds = state.students.filter(s => s.family_id === familyId).map(s => s.id);
+  const F = jsq(familyId);
+  try {
+    const [ss, tx] = await Promise.all([
+      studIds.length ? fetchAll(() => sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done').order('scheduled_at').order('id')) : [],
+      q(sb.from('family_transactions').select('*').eq('family_id', familyId))]);
+    let credit = tx.reduce((a, t) => a + (t.type === 'refund' ? -1 : 1) * Number(t.amount), 0);
+    const c = COUNTRIES[f.country] || COUNTRIES['مصر'];
+    const mKey = d => d.toLocaleDateString('en-CA', { timeZone: c.tz || CAIRO_TZ }).slice(0, 7);
+    const months = {}; // شهر → { all: حصصه، amt: إجمالي، due: المتبقي منه }
+    ss.forEach(x => { const v = charges(x).fam; if (!(v > 0)) return;
+      const k = mKey(new Date(x.scheduled_at)), m = months[k] ||= { all: [], amt: 0, due: 0 };
+      m.all.push(x); m.amt += v;
+      const cover = Math.min(Math.max(credit, 0), v); credit -= cover; m.due += v - cover; });
+    const open = Object.keys(months).sort().filter(k => months[k].due >= 0.01);
+    const totalDue = open.reduce((a, k) => a + months[k].due, 0);
+    const mName = k => new Date(k + '-15T12:00:00').toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
+    const block = k => { const m = months[k], part = m.amt - m.due >= 1; // كسور أقل من 1 من تقريب دفعة قديمة: نعتبرها خصم صغير وما نكتبهاش
+      const lines = detailed
+        ? m.all.map(x => { const v = sessionView(x); return `• ${new Date(x.scheduled_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', timeZone: c.tz })} — ${v.st?.name || ''}${x.subject ? ': ' + x.subject : ''}${x.group_key ? ' 👥' : ''} — ${durLabel(sMins(x))} = ${fmt(charges(x).fam, 2)} ${cur}`; }).join('\n')
+        : perStudentSummary(m.all).map(y => `• *${y.st?.name || ''}*: ${nSess(y.n)} (${Object.entries(y.subj).map(([s2, n]) => `${s2} ${n}`).join('، ')}) — ${durLabel(y.mins)} = ${fmt(y.amt, 2)} ${cur}`).join('\n');
+      return `📅 *حساب ${mName(k)}*\n${lines}\nإجمالي الشهر: ${fmt(part ? m.amt : m.due, 2)} ${cur}${!part && m.amt - m.due >= 0.01 ? ` (بعد ${fmt(m.amt - m.due, 2)} رصيد سابق لصالحكم)` : ''}${part ? `\nاتدفع منه: ${fmt(m.amt - m.due, 2)} ${cur} — المتبقي: *${fmt(m.due, 2)} ${cur}*` : ''}`; };
+    const egp = cur !== 'EGP' && !!f.invoice_egp, rate = egp ? (Number(_invRate[familyId]) || Math.round(fxRate(cur) * 100) / 100) : 0;
+    const text = open.length ? `السلام عليكم ورحمة الله 🌷
+كشف حساب ${f.name}${open.length > 1 ? ` (${open.map(mName).join(' + ')})` : ` — ${mName(open[0])}`}
+
+${open.map(block).join('\n\n')}
+${open.length > 1 ? `\n${open.map(k => `${mName(k)}: ${fmt(months[k].due, 2)} ${cur}`).join('\n')}\n` : ''}
+الإجمالي المطلوب سداده: *${fmt(totalDue, 2)} ${cur}*${egp && rate > 0 ? `\nبالجنيه المصري: *${fmt(Math.ceil(totalDue * rate), 0)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : ''}${cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
+
+برجاء التكرم بسداد المستحق، ولأي استفسار إحنا موجودين 🙏
+${SIGN_F}` : '';
+    const chip = (w, label) => `<button class="chip ${w === 'open' ? 'active' : ''}" onclick="openFamilyInvoice(${F}, ${jsq(w)}, ${detailed})">${label}</button>`;
+    openModal(`فاتورة — ${f.name}`, `
+      <div class="chips"><span class="sub small" style="align-self:center">${CYCLES[cycle]}:</span>${chip('open', '📌 كل المستحق')}${chip(0, periodFor(cycle, 0).label)}${chip(-1, periodFor(cycle, -1).label)}</div>
+      <div class="chips"><button class="chip ${!detailed ? 'active' : ''}" onclick="openFamilyDues(${F}, false)">ملخص لكل طالب</button>
+        <button class="chip ${detailed ? 'active' : ''}" onclick="openFamilyDues(${F}, true)">بالتفصيل حصة حصة</button></div>
+      ${cur !== 'EGP' ? `<div class="chips"><button class="chip ${egp ? 'active' : ''}" onclick="toggleInvoiceEgp(${F}, 'open', ${detailed})">💱 ${egp ? 'المقابل بالمصري ظاهر' : 'اكتب المقابل بالجنيه المصري'}</button>
+        ${egp ? `<input class="input" type="number" step="0.01" style="width:90px" value="${rate}" onchange="_invRate[${F}]=Number(this.value)||0; openFamilyDues(${F}, ${detailed})">` : ''}</div>` : ''}
+      ${open.length ? `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}
+        <p class="sub small mt">ℹ️ الدفعات بتتحسب على أقدم الحصص الأول، فاللي ظاهر هنا الشهور اللي لسه عليها فلوس بس.</p>`
+        : `<div class="empty">مفيش مستحقات على الأسرة دي 👌${credit > 0.009 ? ` — ليها رصيد ${fmt(credit, 2)} ${cur}` : ''}</div>`}`);
   } catch (e) { showToast(dbError(e), true); }
 }
 
