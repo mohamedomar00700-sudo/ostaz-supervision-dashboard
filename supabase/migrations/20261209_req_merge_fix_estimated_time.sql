@@ -1,0 +1,3 @@
+-- (متطبّقة بالـ migration: req_merge_fix_estimated_time)
+-- req_fix_session_time(session, at): لما طلب "حصة إضافية/طالب جديد" يتقفل تلقائي على حصة ميعادها مكتوب "تقديري/افتراضي"،
+-- الحصة بتاخد ساعة المعلم (نفس اليوم بس). متركّبة في trg_req_auto_merge و trg_session_merge_requests.
