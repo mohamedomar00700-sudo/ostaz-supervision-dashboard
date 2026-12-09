@@ -189,7 +189,17 @@ async function openAlertsPanel() {
   body += `<hr class="sep">${alarmHtml(alarmCh)}`;
   body += `<hr class="sep"><div class="item-head"><div><b>صوت تنبيه واللوحة مفتوحة</b><div class="sub small">صفارة قوية من جوه الصفحة وهي مفتوحة قدامك (إضافي).</div></div>
     <button class="btn ${alertsOn ? 'btn-ok' : 'btn-ghost'} sm" onclick="toggleInPageAlerts()">${alertsOn ? 'شغال' : 'تشغيل'}</button></div>`;
+  const np = currentSupervisor?.notify_prefs || {};
+  body += `<hr class="sep"><b>إشعارات تانية توصلك إنت</b><div class="sub small mb">خاصة بيك بس — باقي المشرفين بيختاروا لنفسهم. تنبيهات الحصص نفسها شغالة دايماً.</div>
+    <div class="list">${NOTIFY_CATS.map(([k, l, sub]) => `<label class="radio"><input type="checkbox" ${np[k] !== false ? 'checked' : ''} onchange="setNotifyPref('${k}', this.checked)"> ${l} <span class="sub small">${sub}</span></label>`).join('')}</div>`;
   openModal('إشعارات الحصص', body);
+}
+const NOTIFY_CATS = [['requests', '📨 طلبات المعلمين وردودهم', 'وملخص الطلبات المتأخرة'], ['relay', '📎 ملفات ورسايل من المعلمين للأسر', ''], ['claims', '💳 إيصالات دفع من أولياء الأمور', ''],
+  ['joined', '🎉 معلم دخل البوابة', ''], ['storage', '📦 تحذير مساحة قاعدة البيانات', '']];
+async function setNotifyPref(k, on) {
+  const p = { ...(currentSupervisor?.notify_prefs || {}) }; if (on) delete p[k]; else p[k] = false;
+  try { const { error } = await sb.rpc('supervisor_set_notify_prefs', { p }); if (error) throw error; currentSupervisor.notify_prefs = p; showToast(on ? 'هيوصلك ✓' : 'مش هيوصلك تاني'); }
+  catch (e) { showToast(dbError(e), true); }
 }
 function startAlerts() {
   clearInterval(alertTimer);
@@ -230,6 +240,7 @@ async function loadAttention() {
     .gte('scheduled_at', now.toISOString()).lt('scheduled_at', todayEnd.toISOString()).order('scheduled_at').limit(1));
   state.nextSession = nxt[0] || null;
   try { state.tutorReqs = await q(sb.from('tutor_requests').select('*').eq('status', 'pending').order('created_at')); } catch (e) { state.tutorReqs = []; }
+  try { state.claims = await q(sb.from('payment_claims').select('*').eq('status', 'pending').order('created_at')); } catch (e) { state.claims = []; }
   try { state.nudgeReplies = await q(sb.from('tutor_nudges').select('*').not('reply', 'is', null).is('reply_seen_at', null).order('replied_at', { ascending: false })); } catch (e) { state.nudgeReplies = []; }
   try { state.reports = await q(sb.from('session_reports').select('*').gte('created_at', new Date(now.getTime() - 40 * 864e5).toISOString()).order('created_at', { ascending: false })); } catch (e) { state.reports = []; }
   try { // حصص خلصت من أكتر من ساعة ومعلمتها على البوابة ولسه مالهاش تقرير
@@ -239,6 +250,15 @@ async function loadAttention() {
       .gte('scheduled_at', new Date(now.getTime() - 3 * 864e5).toISOString()).lte('scheduled_at', now.toISOString()).order('scheduled_at')) : [];
     state.missingReports = occurrences(recent.filter(x => sEnd(x) < now.getTime() - 60 * 60e3 && sStart(x) >= (joinedAt[x.tutor_id] || 0))).filter(x => !repFor(x)); // من أول ما المعلم دخل البوابة
   } catch (e) { state.missingReports = []; }
+  try { // أسر بتبعد: كان ليها حصص في آخر 45 يوم، وآخر حصة من 10 أيام أو أكتر، ومفيش ولا حصة جاية
+    const [dn, upc] = await Promise.all([fetchAll(() => sb.from('sessions').select('student_id,scheduled_at').eq('status', 'done').gte('scheduled_at', new Date(now.getTime() - 45 * 864e5).toISOString()).order('scheduled_at').order('id')),
+      fetchAll(() => sb.from('sessions').select('student_id').in('status', ['scheduled', 'in_progress']).gte('scheduled_at', new Date(now.getTime() - 864e5).toISOString()).lte('scheduled_at', new Date(now.getTime() + 45 * 864e5).toISOString()).order('scheduled_at').order('id'))]);
+    const famOf = id => byId(state.students, id)?.family_id, last = {}, hasUp = new Set(upc.map(x => famOf(x.student_id)));
+    dn.forEach(x => { const f = famOf(x.student_id); if (f && (!last[f] || x.scheduled_at > last[f])) last[f] = x.scheduled_at; });
+    const snooze = (() => { try { return JSON.parse(localStorage.getItem('drift_snooze') || '{}'); } catch (e) { return {}; } })();
+    state.drifting = Object.entries(last).map(([fid, at]) => ({ f: byId(state.families, fid), days: Math.floor((now - new Date(at)) / 864e5) }))
+      .filter(x => x.f && x.days >= 10 && !hasUp.has(x.f.id) && !(snooze[x.f.id] && now - new Date(snooze[x.f.id]) < 14 * 864e5)).sort((a, b) => a.days - b.days);
+  } catch (e) { state.drifting = []; }
   state.pendingTrials = await q(sb.from('sessions').select('*').eq('kind', 'trial').eq('status', 'done')
     .or('trial_outcome.is.null,trial_outcome.eq.thinking,and(trial_outcome.eq.switched,trial_outcome_reason.is.null)').gte('scheduled_at', new Date(now.getTime() - 45 * 864e5).toISOString()).order('scheduled_at'));
   try { // قرروا يكملوا بعد التجريبية ولسه مالهمش ولا حصة عادية (المواعيد لسه بتتنسق) — بعد يوم من التجربة
@@ -274,6 +294,8 @@ function renderAttention() {
   if (tr) items.push(`<button class="att ${trLate ? 'att-warn' : 'att-next'}" onclick="openTutorRequests()">📨 <b>${tr}</b> ${tr === 1 ? 'طلب' : 'طلبات'} من المعلمات مستنية ردك${trLate ? ` <span class="sub">(${trLate} متأخر أو المعلمة فكّرت)</span>` : ''}</button>`);
   const nrp = (state.nudgeReplies || []).length;
   if (nrp) items.push(`<button class="att att-next" onclick="openNudgeReplies()">💬 <b>${nrp}</b> ${nrp === 1 ? 'رد جديد' : 'ردود جديدة'} من المعلمات على أسئلتك</button>`);
+  const pc = (state.claims || []).length;
+  if (pc) items.push(`<button class="att att-warn" onclick="openClaims()">💳 <b>${pc}</b> ${pc === 1 ? 'دفعة مستنية تأكيد' : 'دفعات مستنية تأكيد'} — ولي الأمر رفع إيصال</button>`);
   const mr = (state.missingReports || []).length;
   if (mr) items.push(`<button class="att att-warn" onclick="openMissingReports()">⏳ <b>${mr}</b> ${mr === 1 ? 'حصة لسه مالهاش تقرير' : 'حصص لسه مالهاش تقرير'} من المعلمة</button>`);
   const _ls = allLoadedSessions();
@@ -287,6 +309,8 @@ function renderAttention() {
   if (pt) items.push(`<button class="att att-warn" onclick="openPendingTrials()">🧪 <b>${pt}</b> ${pt - ptWhy ? 'تجريبية مستنية نتيجة' : ''}${pt - ptWhy && ptWhy ? ' — منهم ' : ''}${ptWhy ? `${ptWhy} كمّل مع معلم تاني ومحتاجين السبب` : ''}</button>`);
   const ns2 = (state.noScheduleTrials || []).length;
   if (ns2) items.push(`<button class="att att-warn" onclick="openNoScheduleTrials()">📅 <b>${ns2}</b> ${ns2 === 1 ? 'طالب قرر يكمل ولسه مالوش' : 'طلاب قرروا يكملوا ولسه مالهمش'} مواعيد</button>`);
+  const dr = (state.drifting || []).length;
+  if (dr) items.push(`<button class="att" onclick="openDrifting()">🌫️ <b>${dr}</b> ${dr === 1 ? 'أسرة حصصها وقفت' : 'أسر حصصها وقفت'} ومفيش مواعيد جاية — اطمن عليهم</button>`);
   const relay = state.relay.filter(r => r.status !== 'done').length;
   if (relay) items.push(`<button class="att" onclick="switchTab('relay')">🔁 <b>${relay}</b> مهمة ترحيل مفتوحة</button>`);
   const owing = state.families.filter(f => famBalance(f).balance < 0).length;
@@ -303,6 +327,63 @@ function renderAttention() {
   if (noPrice) items.push(`<button class="att" onclick="switchTab('families')">🏷️ <b>${noPrice}</b> طالب بدون سعر ساعة</button>`);
   el.innerHTML = items.join('');
   el.classList.toggle('hidden', !items.length);
+}
+function openDrifting() {
+  const list = state.drifting || [];
+  openModal(`🌫️ أسر حصصها وقفت (${list.length})`, `<p class="sub">آخر حصة ليهم من 10 أيام أو أكتر ومفيش ولا حصة جاية متسجلة. رسالة اطمئنان بدري بترجّع ناس كتير قبل ما يمشوا.</p>
+    <div class="list">${list.map(x => { const p = String(x.f.name || '').replace(/^(أسرة|عائلة)\s+/, '').replace(/\s*\(.*\)\s*/g, '').trim();
+      const t = `السلام عليكم ورحمة الله يا ${p} 🌷\nإزيكم وإزي الولاد؟\nلاحظنا إن الحصص وقفت من حوالي ${x.days} يوم، وحابين نطمن إن كل حاجة تمام 🙏\nلو محتاجين نرجّع المواعيد، أو نغيّر الوقت أو المعلمة، أو فيه أي حاجة مش مريحاكم — قولولنا وإحنا نظبطها على طول.\nأكاديمية أستاذ أونلاين 💙`;
+      return `<div class="card item"><div class="item-head"><div><b>${esc(x.f.name)}</b><div class="sub small">آخر حصة من ${x.days} يوم</div></div>
+        <button class="btn btn-ghost sm" onclick="driftSnooze(${jsq(x.f.id)})">اطمنّا ✓</button></div>
+        ${msgActionsHtml(t, { group: x.f.whatsapp_group, phone: x.f.whatsapp, country: x.f.country, editFamily: x.f.id })}</div>`; }).join('') || '<div class="empty">مفيش 👌</div>'}</div>
+    <p class="sub small">"اطمنّا ✓" بيخفي الأسرة من التنبيه أسبوعين (على الجهاز ده).</p>`);
+}
+function driftSnooze(fid) {
+  try { const m = JSON.parse(localStorage.getItem('drift_snooze') || '{}'); m[fid] = new Date().toISOString(); localStorage.setItem('drift_snooze', JSON.stringify(m)); } catch (e) {}
+  state.drifting = (state.drifting || []).filter(x => x.f.id !== fid); renderAttention(); openDrifting();
+}
+async function openParentRollout() {
+  openModal('👪 بوابة أولياء الأمور', '<div class="empty">جاري التحميل…</div>');
+  try {
+    const links = await q(sb.from('parent_links').select('family_id,last_seen,created_at').eq('revoked', false));
+    const by = {}; links.forEach(l => { const x = by[l.family_id]; if (!x || (l.last_seen || '') > (x.last_seen || '')) by[l.family_id] = l; });
+    const rows = state.families.map(f => ({ f, l: by[f.id] })).map(r => ({ ...r, st: !r.l ? 0 : !r.l.last_seen ? 1 : 2 }))
+      .sort((a, b) => a.st - b.st || String(a.f.name).localeCompare(b.f.name, 'ar'));
+    const n = [0, 1, 2].map(k => rows.filter(r => r.st === k).length);
+    const lbl = ['❌ مفيش لينك', '📩 اتبعت ومتفتحش', '✅ فتحوه'];
+    document.getElementById('modal-body').innerHTML = `<p class="sub">ابعت اللينك للأسر اللي لسه معندهاش — من البوابة بيشوفوا الحصص والتقارير والحساب، وبيقدروا يرفعوا إيصال التحويل بنفسهم.</p>
+      <div class="chips mb">${lbl.map((l, i) => `<span class="chip">${l} (${n[i]})</span>`).join('')}</div>
+      <div class="list">${rows.map(r => `<div class="card item"><div class="item-head"><div><b>${esc(r.f.name)}</b>
+        <div class="sub small">${lbl[r.st]}${r.l?.last_seen ? ' · آخر فتح ' + ago(r.l.last_seen) : r.l ? ' · اتعمل ' + ago(r.l.created_at) : ''}</div></div>
+        <button class="btn ${r.st ? 'btn-ghost' : 'btn-brand'} sm" onclick="openParentLink(${jsq(r.f.id)})">${r.st ? 'اللينك' : 'اعمل لينك وابعته'}</button></div></div>`).join('')}</div>`;
+  } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(e.message || String(e))}</div>`; }
+}
+async function openClaims() {
+  const list = state.claims || [];
+  openModal(`💳 دفعات مستنية تأكيد (${list.length})`, `<p class="sub">أولياء الأمور رفعوا إيصالات من البوابة. افتح الإيصال، اتأكد إن الفلوس وصلت، وبعدين "تأكيد" يفتح فورم الدفعة متعبّي.</p>
+    <div class="list">${list.map(c => { const f = byId(state.families, c.family_id);
+      return `<div class="card item"><div class="item-head"><div><b>${esc(f?.name || 'أسرة')}</b>
+        <div class="small">${c.amount ? fmt(c.amount, 2) + ' ' + esc(c.currency || f?.currency || '') : 'المبلغ مش مكتوب'} · ${ago(c.created_at)}</div>
+        ${c.note ? `<div class="sub small">📝 ${esc(c.note)}</div>` : ''}</div>
+        <button class="btn btn-ghost sm" onclick="openClaimFile(${jsq(c.file_path)})">🧾 الإيصال</button></div>
+      <div class="actions"><button class="btn btn-ok sm" onclick="confirmClaim(${jsq(c.id)})">✓ تأكيد وتسجيل</button>
+        <button class="btn btn-ghost sm" onclick="rejectClaim(${jsq(c.id)})">مش واصل</button></div></div>`; }).join('') || '<div class="empty">مفيش 👌</div>'}</div>`);
+}
+async function openClaimFile(path) {
+  const w = window.open('', '_blank');
+  try { const { data, error } = await sb.storage.from('receipts').createSignedUrl(path, 600); if (error) throw error;
+    if (w) w.location = data.signedUrl; else location.href = data.signedUrl; }
+  catch (e) { if (w) w.close(); showToast('تعذر فتح الإيصال: ' + (e.message || e), true); }
+}
+function confirmClaim(id) {
+  const c = (state.claims || []).find(x => x.id === id); if (!c) return;
+  openPaymentForm(c.family_id, { amount: c.amount, note: 'إيصال من البوابة' + (c.note ? ' — ' + c.note : ''), claimId: c.id });
+}
+async function rejectClaim(id) {
+  if (!confirm('تعليم الإيصال إنه "مش واصل"؟ ولي الأمر هيشوف إنه محتاج يتواصل مع الإشراف.')) return;
+  try { await q(sb.from('payment_claims').update({ status: 'rejected', decided_at: new Date().toISOString(), decided_by: currentSupervisor?.id || null }).eq('id', id));
+    state.claims = (state.claims || []).filter(x => x.id !== id); renderAttention(); openClaims(); }
+  catch (e) { showToast(e.message || String(e), true); }
 }
 function openUnrecorded() {
   const un = state.unrecorded || [];
@@ -503,7 +584,7 @@ function openFamilySchedules() {
 }
 
 // مطالبة بالسداد
-async function openPaymentReminder(familyId) {
+async function openPaymentReminder(familyId, fromRound) {
   const f = byId(state.families, familyId);
   const b = famBalance(f);
   let last = null;
@@ -516,6 +597,12 @@ ${f.currency !== 'EGP' ? '💱 في حالة السداد بالجنيه الم�
 شكراً لتعاونكم 🙏
 ${SIGN_F}`;
   openModal(`مطالبة — ${f.name}`, `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}`);
+  // أول ما تتبعت (نسخ/جروب/رقم) بتتسجل "آخر مطالبة"
+  document.querySelectorAll('#modal-body .modal-foot .btn').forEach(el => el.addEventListener('click', () => {
+    f.last_reminder_at = new Date().toISOString();
+    q(sb.from('families').update({ last_reminder_at: f.last_reminder_at }).eq('id', f.id)).catch(() => {});
+    if (fromRound) setTimeout(openDuesRound, 600);
+  }, { once: true }));
 }
 
 // رسوم InstaPay (من 1 أبريل 2025): 0.1% بحد أدنى 50 قرش وأقصى 20 جنيه
@@ -891,6 +978,8 @@ function openMenu() {
     <div class="sub small mb">${esc(currentSupervisor?.name || '')} · ${isAdmin ? 'أدمن' : 'مشرف'}</div>
     <div class="list">
       <button class="wk-row" onclick="openAlertsPanel()"><span>🔔</span><span><b>إشعارات الحصص</b></span><span></span></button>
+      <button class="wk-row" onclick="openTutorRollout()"><span>🧑‍🏫</span><span><b>بوابة المعلمين</b> <span class="sub small">مين دخل وسجّل مواعيده وكتب تقارير</span></span><span></span></button>
+      <button class="wk-row" onclick="openParentRollout()"><span>👪</span><span><b>بوابة أولياء الأمور</b> <span class="sub small">مين معاه لينك ومين فتحه</span></span><span></span></button>
       ${isAdmin ? `<button class="wk-row" onclick="closeModal(); switchTab('admin')"><span>🛡️</span><span><b>إدارة المشرفين</b> <span class="sub small">موافقة وصلاحيات</span></span><span></span></button>
       <button class="wk-row" onclick="closeModal(); switchTab('fin'); setTimeout(openFxForm, 400)"><span>💱</span><span><b>أسعار الصرف</b></span><span></span></button>
       <button class="wk-row" onclick="openBackups()"><span>💾</span><span><b>النسخ الاحتياطية</b> <span class="sub small">كل جمعة تلقائي + تنزيل</span></span><span></span></button>` : ''}

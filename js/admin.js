@@ -921,7 +921,9 @@ async function openCloseDay() {
   const today = state.daySessions.filter(s => s.status !== 'cancelled_by_academy');
   const now = Date.now();
   // 1) حصص ميعادها خلص ولسه مالهاش حالة
-  const overdue = occurrences(today.filter(s => (s.status === 'scheduled' || s.status === 'in_progress') && sStart(s) + sMins(s) * 60e3 < now));
+  const overdueRaw = today.filter(s => (s.status === 'scheduled' || s.status === 'in_progress') && sStart(s) + sMins(s) * 60e3 < now);
+  const overdue = occurrences(overdueRaw);
+  window._cdOverdue = overdueRaw.map(s => ({ id: s.id, m: sMins(s) }));
   // 2) طلاب الأسبوع اللي فات اللي مالهمش أي حصة النهارده (ولا حتى ملغية)
   const here = new Set();
   today.forEach(s => { here.add(s.student_id); if (s.family_block) { const st = byId(state.students, s.student_id); state.students.filter(k => k.family_id === st?.family_id).forEach(k => here.add(k.id)); } });
@@ -945,6 +947,7 @@ async function openCloseDay() {
   const html = `
     <p class="sub small">قبل ما تكتب تقرير آخر اليوم، عدّي على الحاجات دي — دي الحصص اللي غالباً بتسقط وسط الزحمة.</p>
     ${sec('⏰', 'حصص ميعادها خلص ومالهاش حالة', 'اتعملت؟ اتلغت؟ اتأجلت؟', overdue.map(s => line(`<b>${esc(occWho(s))}</b> — ${s.subject ? esc(s.subject) + ' — ' : ''}${tn(s.tutor_id)} — ${fmtTime(s.scheduled_at)}`, s.id)))}
+    ${overdue.length > 1 ? `<button class="btn btn-ok sm mt" onclick="closeDayAllDone()">✓ كلهم اتعملوا بمدتهم المتفق عليها (${overdue.length})</button><div class="sub small">لو واحدة فيهم اتلغت أو المدة اختلفت، افتحها لوحدها الأول.</div>` : ''}
     ${sec('🔁', 'كانوا عندهم حصة نفس اليوم الأسبوع اللي فات — ومفيش حاجة متسجلة النهارده', 'لو اتعملت حصة ومش متسجلة سجّلها، ولو مفيش حصة النهارده فعلاً سيبها.', missList.map(s => line(`<b>${esc(s.family_block ? sName(s) : byId(state.students, s.student_id)?.name || '')}</b> — ${s.subject ? esc(s.subject) + ' مع ' : ''}${tn(s.tutor_id)} — كانت ${fmtTime(s.scheduled_at)} ${esc(CD_DAY(s.scheduled_at))}${String(s.status).startsWith('cancelled') ? ' (واتلغت)' : ''}`)))}
     ${sec('🆕', 'معلمات اتضافوا قريب ومالهمش ولا حصة', 'اتضافت ونسينا نسجّل حصصها؟', idle.map(t => line(`<b>${esc(tutLabel(t))}</b> — اتضافت ${esc(new Date(t.created_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric' }))}`)))}
     ${isAdmin ? sec('💸', 'معلمات اتحوّلهم أكتر من حصصهم المتسجلة', 'غالباً فيه حصة اتدفعت ومش متسجلة (للإدارة بس).', overpaid.map(x => line(`<b>${esc(tutLabel(x.t))}</b> — مدفوع زيادة ${fmt(-x.b.due, 2)} ج`))) : ''}
@@ -955,6 +958,91 @@ async function openCloseDay() {
       <button class="btn btn-ghost sm" onclick="openWeeklyTutorStatements()">🧾 كشوف المعلمات للأسبوع</button>
     </div>`;
   openModal(`🔒 قفل اليوم — ${fmtDate(dayIso)}`, html);
+}
+
+async function closeDayAllDone() {
+  const list = window._cdOverdue || []; if (!list.length) return;
+  if (!confirm(`تسجيل ${occurrences(state.daySessions.filter(s => list.some(x => x.id === s.id))).length} حصة "تمت" بمدتها المتفق عليها؟`)) return;
+  try {
+    const byM = {}; list.forEach(x => (byM[x.m] ||= []).push(x.id));
+    for (const [m, ids] of Object.entries(byM)) await q(sb.from('sessions').update({ status: 'done', actual_minutes: Number(m), cancel_reason: null, cancel_note: null, cancelled_at: null, cancel_scope: null, cancelled_by_user: null }).in('id', ids).in('status', ['scheduled', 'in_progress']));
+    showToast('تم ✓'); await refreshAll(); openCloseDay();
+  } catch (e) { showToast(dbError(e), true); }
+}
+
+/* ----- 🧑‍🏫 متابعة دخول المعلمين البوابة: اتبعتله دعوة ← دخل ← سجّل مواعيده ← أول تقرير ----- */
+async function openTutorRollout() {
+  openModal('🧑‍🏫 بوابة المعلمين', '<div class="empty">جاري التحميل…</div>');
+  try {
+    const [inv, av, reps] = await Promise.all([q(sb.from('tutor_invites').select('tutor_id,created_at,used_at').order('created_at', { ascending: false })).catch(() => []),
+      q(sb.from('tutor_availability').select('tutor_id')), q(sb.from('session_reports').select('tutor_id,created_at').order('created_at'))]);
+    const avS = new Set(av.map(a => a.tutor_id)), repBy = {}; reps.forEach(r => { repBy[r.tutor_id] ||= r.created_at; });
+    const act = new Set(state.plans.filter(p => p.tutor_id).map(p => p.tutor_id));
+    const rows = state.tutors.filter(t => act.has(t.id) || t.user_id).map(t => {
+      const i = inv.find(x => x.tutor_id === t.id);
+      const st = [!!i || !!t.user_id, !!t.user_id, avS.has(t.id), !!repBy[t.id]];
+      return { t, i, st, n: st.filter(Boolean).length };
+    }).sort((a, b) => a.n - b.n || String(a.t.name).localeCompare(b.t.name, 'ar'));
+    const cnt = k => rows.filter(r => r.st[k]).length;
+    const steps = ['📩 دعوة', '🔓 دخل البوابة', '🗓️ سجّل مواعيده', '📝 أول تقرير'];
+    document.getElementById('modal-body').innerHTML = `<p class="sub">المعلمين اللي ليهم طلاب حاليين — مين وصل لفين في البوابة. ابدأ باللي فوق.</p>
+      <div class="chips mb">${steps.map((l, k) => `<span class="chip">${l} ${cnt(k)}/${rows.length}</span>`).join('')}</div>
+      <div class="list">${rows.map(r => `<div class="card item"><div class="item-head"><div><b>${esc(r.t.name)}</b>
+        <div class="small">${steps.map((l, k) => `<span class="${r.st[k] ? 'pos' : 'sub'}">${r.st[k] ? '✓' : '○'} ${l.replace(/^\S+\s/, '').replace('مواعيده', isMaleTutor(r.t) ? 'مواعيده' : 'مواعيدها')}</span>`).join(' · ')}</div>
+        <div class="sub small">${r.t.user_id ? (r.t.portal_joined_at ? 'دخل ' + ago(r.t.portal_joined_at) : 'على البوابة') : r.i ? 'الدعوة اتعملت ' + ago(r.i.created_at) : 'لسه مفيش دعوة'}</div></div>
+        ${!r.t.user_id ? `<button class="btn ${r.i ? 'btn-ghost' : 'btn-brand'} sm" onclick="openTutorInvite(${jsq(r.t.id)})">${r.i ? 'الدعوة' : 'ابعت دعوة'}</button>`
+          : !r.st[2] || !r.st[3] ? `<button class="btn btn-ghost sm" onclick="openTutorNudge({ tutor_id: ${jsq(r.t.id)} })">🔔 فكّره</button>` : ''}</div></div>`).join('') || '<div class="empty">مفيش</div>'}</div>`;
+  } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(dbError(e))}</div>`; }
+}
+
+/* ----- 📆 قفل الشهر — قايمة مراجعة قبل الفواتير وتحويل المعلمين ----- */
+async function openMonthClose(ymStr) {
+  const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Cairo' }));
+  const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const def = now.getDate() <= 10 ? new Date(now.getFullYear(), now.getMonth() - 1, 1) : now;
+  ymStr = ymStr || ym(def);
+  const [y, m] = ymStr.split('-').map(Number);
+  const from = new Date(`${ymStr}-01T00:00:00+02:00`).toISOString(), to = new Date(`${ym(new Date(y, m, 1))}-01T00:00:00+02:00`).toISOString();
+  const lbl = new Date(y, m - 1, 15).toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' });
+  openModal(`📆 قفل شهر ${lbl}`, '<div class="empty">جاري المراجعة…</div>');
+  let ss;
+  let acks = [];
+  try { [ss, acks] = await Promise.all([fetchAll(() => sb.from('sessions').select('*').gte('scheduled_at', from).lt('scheduled_at', to).order('scheduled_at').order('id')),
+    q(sb.from('tutor_month_acks').select('*').eq('month', ymStr + '-01')).catch(() => [])]); }
+  catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(dbError(e))}</div>`; return; }
+  const nowMs = Date.now();
+  const open = occurrences(ss.filter(s => (s.status === 'scheduled' || s.status === 'in_progress') && sStart(s) + sMins(s) * 60e3 < nowMs));
+  const done = ss.filter(s => s.status === 'done');
+  const noPrice = done.filter(s => s.kind !== 'trial' && (s.student_price == null || Number(s.student_price) === 0) && !s.group_key);
+  const noRate = done.filter(s => s.tutor_rate_egp == null && s.tutor_cost_egp == null);
+  const est = done.filter(s => /تقديري|افتراضي/.test(s.notes || '') && !/اتظبطت|اتصححت/.test(s.notes || ''));
+  const trials = (state.pendingTrials || []).filter(s => s.scheduled_at >= from && s.scheduled_at < to);
+  const owing = state.families.filter(f => famBalance(f).balance < -0.009);
+  const owed = isAdmin ? state.tutors.filter(t => tutBalance(t).due > 5) : [];
+  const pr = pendingRates().length + pendingPrices().length, claims = (state.claims || []).length;
+  const who = s => { const v = sessionView(s); return `${esc(s.group_key ? occWho(s) : v.st?.name || '')} — ${fmtShortDate(s.scheduled_at)} ${esc(s.subject || '')} · ${esc(v.tu?.name || '')}`; };
+  const step = (ok, title, sub, btn, list = []) => `<div class="card item ${ok ? '' : 'mc-todo'}"><div class="item-head"><div><b>${ok ? '✅' : '⬜'} ${title}</b>${sub ? `<div class="sub small">${sub}</div>` : ''}</div>${btn || ''}</div>
+    ${list.length ? `<details class="mt"><summary class="small">عرض (${list.length})</summary><div class="small">${list.slice(0, 40).map(x => `<div style="padding:2px 0">${x}</div>`).join('')}</div></details>` : ''}</div>`;
+  const nDone = done.filter(s => !s.group_key).length + new Set(done.filter(s => s.group_key).map(s => s.group_key + s.scheduled_at)).size;
+  const steps = [
+    step(!open.length, 'كل الحصص اللي عدّت ليها حالة', open.length ? `${open.length} حصة لسه "مجدولة" ومعادها عدّى — اتعملت ولا اتلغت؟` : `${nDone} حصة متسجلة "تمت" في الشهر.`,
+      open.length ? `<button class="btn btn-brand sm" onclick="state.unrecorded=window._mcOpen; openUnrecorded()">راجعها</button>` : '', open.map(who)),
+    step(!est.length, 'مواعيد تقديرية', est.length ? `${est.length} حصة وقتها تقديري (~) — لو المعلم بعت الساعة الصح عدّلها.` : 'كل المواعيد مؤكدة.', '', est.map(who)),
+    step(!trials.length, 'نتايج الحصص التجريبية', trials.length ? `${trials.length} تجريبية مستنية نتيجة أو سبب.` : '', trials.length ? `<button class="btn btn-ghost sm" onclick="openPendingTrials()">افتح</button>` : ''),
+    step(!pr && !noRate.length, 'أجور المعلمين وأسعار الطلاب مؤكدة', [pr ? `${pr} سعر مؤقت` : '', noRate.length ? `${noRate.length} حصة من غير أجر للمعلم` : ''].filter(Boolean).join(' · '),
+      pr ? `<button class="btn btn-ghost sm" onclick="openPendingRates()">أكّد</button>` : '', noRate.map(who)),
+    step(!noPrice.length, 'كل الحصص ليها سعر للأسرة', noPrice.length ? `${noPrice.length} حصة "تمت" من غير سعر — مش هتتحسب على الأسرة.` : '', '', noPrice.map(who)),
+    step(!claims, 'إيصالات أولياء الأمور', claims ? `${claims} إيصال مستني تأكيد` : '', claims ? `<button class="btn btn-ghost sm" onclick="openClaims()">افتح</button>` : ''),
+    step(!owing.length, 'مطالبات الأسر', owing.length ? `${owing.length} أسرة عليها مستحقات — ابعت الفواتير.` : '', owing.length ? `<button class="btn btn-brand sm" onclick="openDuesRound()">📲 جولة المطالبات</button>` : ''),
+    isAdmin ? step(!owed.length, 'تحويل المعلمين', owed.length ? `${owed.length} معلم ليه فلوس.` : '', owed.length ? `<button class="btn btn-ghost sm" onclick="openTutorStatements('since')">🧾 الكشوف</button>` : '', owed.map(t => { const a = acks.find(x => x.tutor_id === t.id); return `${esc(tutLabel(t))} — ${fmt(Math.ceil(tutBalance(t).due / 5) * 5)} ج${a ? (a.status === 'ok' ? ' · ✅ أكّد الكشف' : ' · ⚠️ معترض') : ''}`; })) : '',
+    acks.length ? step(!acks.some(a => a.status === 'dispute'), 'تأكيد المعلمين للكشف من البوابة', acks.map(a => `${esc(byId(state.tutors, a.tutor_id)?.name || '')} ${a.status === 'ok' ? '✅' : '⚠️'}`).join(' · '),
+      acks.some(a => a.status === 'dispute') ? `<button class="btn btn-ghost sm" onclick="openTutorRequests()">الاعتراضات</button>` : '', acks.filter(a => a.note).map(a => `${esc(byId(state.tutors, a.tutor_id)?.name || '')}: ${esc(a.note)}`)) : '',
+    step(false, 'نسخة Excel للشهر', 'آخر خطوة: نزّل ملف الشهر واحفظه.', `<button class="btn btn-ghost sm" onclick="exportMonth('${ymStr}')">⬇️ نزّل</button>`),
+  ];
+  window._mcOpen = ss.filter(s => open.some(o => o.id === s.id) || (s.group_key && open.some(o => o.group_key === s.group_key && o.scheduled_at === s.scheduled_at)));
+  const left = steps.filter(x => x && x.includes('mc-todo')).length;
+  document.getElementById('modal-body').innerHTML = `<div class="row-gap mb"><input type="month" class="input" value="${ymStr}" style="max-width:170px" onchange="openMonthClose(this.value)">
+    <span class="sub small">${left ? `فاضل ${left} ${left === 1 ? 'خطوة' : 'خطوات'}` : 'الشهر جاهز للقفل 🎉'}</span></div><div class="list">${steps.join('')}</div>`;
 }
 
 /* ----- 🧾 كشف لكل معلمة: حصصها متقسمة على كل طالب ومترقّمة (زي ما المعلمات بيعدّوا: "الحصة رقم 3")

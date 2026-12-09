@@ -67,6 +67,7 @@ async function parentRefresh() {
     }
     P.data = data;
     try { const oc = await sb.rpc('parent_occasions', { p_token: P.token }); P.occ = oc.data || []; } catch (e) { P.occ = []; }
+    if (data.finance) { try { const c = await sb.rpc('parent_claims', { p_token: P.token }); P.claims = c.data || []; } catch (e) { P.claims = []; } }
     P.tz = (typeof COUNTRIES !== 'undefined' && COUNTRIES[data.family.country]?.tz) || 'Asia/Dubai';
     if (typeof CURRICULA === 'undefined') window.CURRICULA = {};
     document.getElementById('parent-family').textContent = data.family.name;
@@ -257,6 +258,11 @@ function pMoneyTab() {
       <div class="sub small">${esc(CYC[fam.billing_cycle] || CYC.monthly)} يشمل كل الحصص المنفذة حتى اليوم.</div>
       ${pkg ? `<div class="p-bar mt"><span style="width:${pkg.pct}%"></span></div><div class="small mt">استُخدم <b>${fmt(pkg.used, 2)}</b> من <b>${fmt(pkg.size)}</b> حصة · المتبقي <b>${fmt(pkg.left, 2)}</b>${pkg.left <= 2 ? ' — <span class="warn-txt">الباقة قاربت على الانتهاء</span>' : ''}</div>` : ''}
     </div>
+    <div class="card item p-receipt"><div class="item-head"><div><div class="item-title">🧾 حوّلتم مبلغ؟</div>
+      <div class="sub small">ارفعوا صورة إيصال التحويل هنا، والإشراف هيأكّده ويضيفه لحسابكم.</div></div>
+      <button class="btn btn-brand sm" onclick="parentReceiptForm()">رفع إيصال</button></div>
+      ${(P.claims || []).length ? `<div class="mt">${P.claims.slice(0, 4).map(c => `<div class="small p-claim">${c.status === 'pending' ? '⏳ قيد المراجعة' : c.status === 'confirmed' ? '✅ تم التأكيد' : '⚠️ لم يُعتمد — تواصلوا مع الإشراف'} · ${esc(pDate(c.created_at, { day: 'numeric', month: 'short' }))}${c.amount ? ' · ' + pMoney(c.amount, c.currency || cur) : ''}</div>`).join('')}</div>` : ''}
+    </div>
     <div class="section-title"><h2>📊 كشف الحساب الشهري</h2></div>
     <div class="list">${rows.length ? rows.map(r => `<div class="card item">
       <div class="item-head"><div><div class="item-title">${esc(pMonthLbl(r.k))}</div>
@@ -268,6 +274,30 @@ function pMoneyTab() {
         <div class="item-title">${t.type === 'discount' ? '🎁 خصم' : t.type === 'refund' ? '↩️ استرداد' : '✓ دفعة'} — ${pMoney(t.amount, t.currency || cur)}</div>
         <div class="sub small">${esc(pDate(t.at, { day: 'numeric', month: 'long', year: 'numeric' }))}${t.method && t.type !== 'discount' ? ' · ' + esc(t.method) : ''}</div></div></div></div>`).join('') : '<div class="card empty">لا توجد مدفوعات مسجلة</div>'}</div>
     <p class="sub small mt">إذا لاحظتم أي اختلاف في الحساب، أرسلوا <a href="#" onclick="parentRequestForm({cat:'billing'}); return false">استفساراً</a> وسنراجعه معكم.</p>`;
+}
+function parentReceiptForm() {
+  const cur = P.data.family.currency, bal = pBalance();
+  openModal('🧾 رفع إيصال تحويل', `<div class="form">
+    <div class="field"><label>صورة الإيصال *</label><input id="pr-file" type="file" accept="image/*,application/pdf" class="input"></div>
+    <div class="field"><label>المبلغ المحوَّل (${esc(P_CUR[cur] || cur)})</label><input id="pr-amt" type="number" inputmode="decimal" class="input" value="${bal < -0.009 ? Math.round(-bal * 100) / 100 : ''}"></div>
+    <div class="field"><label>ملاحظة (اختياري)</label><input id="pr-note" class="input" placeholder="مثال: حساب شهر نوفمبر"></div>
+    <div id="pr-err" class="warn-txt small"></div>
+    <button id="pr-go" class="btn btn-brand block mt" onclick="parentSendReceipt()">إرسال</button></div>`);
+}
+async function parentSendReceipt() {
+  const f = document.getElementById('pr-file').files[0], err = document.getElementById('pr-err'), btn = document.getElementById('pr-go');
+  if (!f) { err.textContent = 'اختاروا صورة الإيصال'; return; }
+  if (f.size > 10 * 1048576) { err.textContent = 'الصورة أكبر من 10 ميجا'; return; }
+  const fd = new FormData();
+  fd.append('token', P.token); fd.append('file', f); fd.append('currency', P.data.family.currency);
+  fd.append('amount', document.getElementById('pr-amt').value || ''); fd.append('note', document.getElementById('pr-note').value || '');
+  btn.disabled = true; btn.textContent = 'جاري الرفع…'; err.textContent = '';
+  try {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/parent-receipt`, { method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY }, body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || 'تعذر الرفع');
+    closeModal(); showToast('وصل الإيصال ✓ — هنأكّده ونبلغكم'); parentRefresh();
+  } catch (e) { err.textContent = e.message || String(e); btn.disabled = false; btn.textContent = 'إرسال'; }
 }
 function parentMonthDetail(k) {
   const d = P.data, cur = d.family.currency;

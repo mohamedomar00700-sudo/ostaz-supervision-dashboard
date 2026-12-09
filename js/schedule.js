@@ -134,7 +134,7 @@ function sessionCompact(s) {
   const cancelled = s.status.startsWith('cancelled'), b = STATUS[s.status] || {};
   const noRep = s.status === 'done' && tu?.user_id && typeof repFor === 'function' && !repFor(s);
   return `<button class="card item session s-compact ${cancelled ? 's-cancel' : 's-done'}" onclick="(state.expanded ||= new Set()).add(${jsq(s.id)}); renderDaily()">
-    <span class="sc-time num">${esc(timeStr(new Date(s.scheduled_at)))}</span>
+    <span class="sc-time num">${/تقديري|افتراضي/.test(s.notes || '') && !/اتظبطت|اتصححت/.test(s.notes || '') ? '<span class="est">~</span>' : ''}${esc(timeStr(new Date(s.scheduled_at)))}</span>
     <span class="sc-main"><b>${esc(st?.name || '')}</b> <span class="sub small">${esc(s.subject || '')} · ${esc(tu?.name || '')} · ${durLabel(sMins(s))}</span></span>
     ${noRep ? '<span class="sc-flag" title="لسه مالهاش تقرير">📝</span>' : ''}
     <span class="badge ${b.cls || ''}">${b.label || ''}</span></button>`;
@@ -153,7 +153,7 @@ function sessionCard(s) {
   const open = s.status === 'scheduled' || s.status === 'in_progress';
   return `<div class="card item session st-${s.status.startsWith('cancelled') ? 'cancel' : s.status} ${now ? 's-now' : ''} ${confirmNeeded ? 's-confirm' : ''}">
     <div class="left">
-      <div class="time">${esc(timeStr(new Date(s.scheduled_at)))}</div>
+      <div class="time">${/تقديري|افتراضي/.test(s.notes || '') && !/اتظبطت|اتصححت/.test(s.notes || '') ? '<span class="est" title="الميعاد تقديري — مش متأكد">~</span>' : ''}${esc(timeStr(new Date(s.scheduled_at)))}</div>
       <div class="sub small">حتى ${esc(timeStr(new Date(sEnd(s))))}</div>
       ${famTz ? `<div class="sub small" title="بتوقيت ${famTz.tzName}">${famTz.flag} ${esc(fmtTime(s.scheduled_at, famTz.tz))}</div>` : ''}
     </div>
@@ -942,9 +942,9 @@ function relayTarget(r) { // الطلب رايح لمين؟
 }
 function relayMessage(r, to) {
   const st = byId(state.students, r.student_id), tu = byId(state.tutors, r.tutor_id);
-  const link = r.link ? `\n🔗 ${linkHref(r.link)}` : '';
+  const link = r.link ? `\n🔗 ${isStoredFile(r.link) ? (r._signed || '(افتح المهمة عشان يتعمل لينك الملف)') : linkHref(r.link)}` : '';
   if (to === 'parent') return `السلام عليكم ورحمة الله 🌷
-${r.requested_by === 'tutor' ? `رسالة من معلمة ${st ? st.name : 'الطالب'}${r.category === 'material' ? ' (مواد للمذاكرة)' : ''}:` : `بخصوص ${st ? st.name : 'الطالب'}:`}
+${r.requested_by === 'tutor' ? `رسالة من ${tg(tu, 'معلمة', 'معلم')} ${st ? st.name : 'الطالب'}${r.category === 'material' ? ' (مواد للمذاكرة)' : ''}:` : `بخصوص ${st ? st.name : 'الطالب'}:`}
 ${r.description}${link}
 ${SIGN_F}`;
   return `${greetTutor(tu?.name)}
@@ -952,8 +952,19 @@ ${r.requested_by === 'parent' ? `رسالة من ولي أمر ${st ? st.name : 
 ${r.description}${link}
 ${SIGN_T}`;
 }
-function openRelayDeliver(id) {
+// ملفات المعلمين المرفوعة: اللينك اللي بيتبعت للأسرة بيشتغل 7 أيام
+const isStoredFile = l => /^storage:materials\//.test(l || '');
+async function signedFile(link, secs = 7 * 864e2 * 10) {
+  const { data, error } = await sb.storage.from('materials').createSignedUrl(link.replace(/^storage:materials\//, ''), secs);
+  if (error) throw error; return data.signedUrl;
+}
+async function openRelayFile(id) {
   const r = state.relay.find(x => x.id === id); if (!r) return;
+  try { window.open(await signedFile(r.link, 600), '_blank', 'noopener'); } catch (e) { showToast(dbError(e), true); }
+}
+async function openRelayDeliver(id) {
+  const r = state.relay.find(x => x.id === id); if (!r) return;
+  if (isStoredFile(r.link) && !r._signed) { try { r._signed = await signedFile(r.link); } catch (e) { showToast(dbError(e), true); } }
   const st = byId(state.students, r.student_id), fam = st ? byId(state.families, st.family_id) : null, tu = byId(state.tutors, r.tutor_id);
   const to = relayTarget(r);
   const blocks = [];
@@ -992,7 +1003,7 @@ function renderRelay() {
         <span class="badge ${done ? 'b-done' : 'b-pending'}">${done ? 'اتوصّلت' : 'مفتوحة'}</span>
       </div>
       <div class="mt" style="white-space:pre-wrap">${esc(r.description)}</div>
-      ${r.link ? `<div class="mt"><a href="${esc(linkHref(r.link))}" target="_blank" rel="noopener">📎 المرفق ↗</a></div>` : ''}
+      ${r.link ? (isStoredFile(r.link) ? `<div class="mt"><a href="javascript:void(0)" onclick="openRelayFile(${jsq(r.id)})">📎 افتح الملف ↗</a></div>` : `<div class="mt"><a href="${esc(linkHref(r.link))}" target="_blank" rel="noopener">📎 المرفق ↗</a></div>`) : ''}
       <div class="actions">
         ${done ? `<button class="btn btn-ghost sm" onclick="setRelay(${jsq(r.id)},'pending')">إعادة فتح</button>`
                : `<button class="btn btn-wa sm" onclick="openRelayDeliver(${jsq(r.id)})">📲 توصيل</button>
@@ -1047,6 +1058,7 @@ function dayTools() {
     { i: '📋', l: 'جداول المعلمين', sub: 'رسالة مواعيد اليوم لكل معلم', fn: openTutorSchedules },
     { i: '🧾', l: 'كشوف المعلمين للأسبوع', fn: openWeeklyTutorStatements },
     { i: '🔎', l: 'مين فاضي؟', sub: 'المعلمين الفاضيين في ميعاد أو في الأسبوع', fn: () => openFreeFinder() },
+    { i: '📆', l: 'قفل الشهر', sub: 'مراجعة قبل الفواتير وتحويل المعلمين', fn: () => openMonthClose() },
     { i: '📥', l: 'تصدير الشهر (Excel)', fn: openMonthExport },
   ]);
 }

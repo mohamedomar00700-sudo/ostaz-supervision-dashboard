@@ -20,9 +20,10 @@ async function push(subs: any[], payload: object, vapid: any) {
   }));
   return r.filter(Boolean).length;
 }
-async function supSubs() {
-  const { data: sups } = await admin.from('supervisors').select('id').eq('active', true);
-  const ids = (sups || []).map((x: any) => x.id);
+// cat: requests | relay | joined | storage — كل مشرف يقدر يقفل نوع من الإعدادات (notify_prefs[cat] = false)
+async function supSubs(cat?: string) {
+  const { data: sups } = await admin.from('supervisors').select('id,notify_prefs').eq('active', true);
+  const ids = (sups || []).filter((x: any) => !cat || (x.notify_prefs || {})[cat] !== false).map((x: any) => x.id);
   if (!ids.length) return [];
   const { data } = await admin.from('push_subscriptions').select('*').in('user_id', ids);
   return data || [];
@@ -41,7 +42,7 @@ Deno.serve(async (req) => {
       const { data: r } = await admin.from('tutor_requests').select('*, tutors(name), students(name)').eq('id', body.id).maybeSingle();
       if (!r || r.status !== 'pending') return json({ sent: 0 });
       const d = daysAgo(r.created_at);
-      return json({ sent: await push(await supSubs(), {
+      return json({ sent: await push(await supSubs('requests'), {
         title: `🔔 ${r.tutors?.name || 'معلمة'} بتفكّرك بطلب`,
         body: `${KIND[r.kind] || 'طلب'} — ${r.students?.name || (r.kind === 'new_student' ? r.old_value || '' : r.new_value || '')}\nمستني ${d ? 'من ' + d + ' يوم' : 'من النهارده'}. افتح الطلب وردّ عليه.`,
         tag: 'req-n-' + r.id, url: './?req=1', requireInteraction: true }, vapid) });
@@ -57,7 +58,7 @@ Deno.serve(async (req) => {
     if (body.action === 'tutor_nudge_reply') {
       const { data: n } = await admin.from('tutor_nudges').select('*, tutors(name)').eq('id', body.id).maybeSingle();
       if (!n?.reply) return json({ sent: 0 });
-      return json({ sent: await push(await supSubs(), {
+      return json({ sent: await push(await supSubs('requests'), {
         title: `💬 ${n.tutors?.name || 'المعلمة'} ردّت على تذكيرك`,
         body: `${String(n.reply).slice(0, 250)}\n— على: ${String(n.message).slice(0, 80)}`,
         tag: 'nudge-r-' + n.id, url: n.request_id ? './?req=1' : './', requireInteraction: true }, vapid) });
@@ -68,7 +69,7 @@ Deno.serve(async (req) => {
       if (!t?.user_id) return json({ sent: 0 });
       const m = t.gender === 'm';
       const { count } = await admin.from('tutors').select('id', { count: 'exact', head: true }).not('user_id', 'is', null);
-      return json({ sent: await push(await supSubs(), {
+      return json({ sent: await push(await supSubs('joined'), {
         title: `🎉 ${t.name} ${m ? 'دخل' : 'دخلت'} بوابة المعلمين`,
         body: `${m ? 'حسابه اتربط بملفه' : 'حسابها اتربط بملفها'} — بقى عندنا ${count || 0} على البوابة.\nلو ${m ? 'محتاج' : 'محتاجة'} مساعدة في أول يوم ${m ? 'كلّمه' : 'كلّمها'} على الجروب.`,
         tag: 'joined-' + body.id, url: './', requireInteraction: false }, vapid) });
@@ -80,10 +81,18 @@ Deno.serve(async (req) => {
       const dbP = u.db_mb / u.db_limit_mb, fP = u.files_mb / u.files_limit_mb, p = Math.max(dbP, fP);
       if (p < 0.6 && !body.force) return json({ ok: true, ...u });
       const lvl = p >= 0.85 ? '🚨' : p >= 0.75 ? '⚠️' : '📦';
-      return json({ ...u, sent: await push(await supSubs(), {
+      return json({ ...u, sent: await push(await supSubs('storage'), {
         title: `${lvl} مساحة قاعدة البيانات ${Math.round(p * 100)}%`,
         body: `القاعدة: ${u.db_mb} من ${u.db_limit_mb} MB · الملفات: ${u.files_mb} من ${u.files_limit_mb} MB\nأكبر جدول: ${u.top?.[0]?.t} (${u.top?.[0]?.mb} MB) — ابعت لصقّور/Claude يشوف ينضّف إيه قبل ما تتملي.`,
         tag: 'storage', url: './', requireInteraction: p >= 0.75 }, vapid) });
+    }
+
+    if (body.action === 'relay_new') { // المعلم رفع ملف / بعت حاجة للأسرة من البوابة
+      const { data: r } = await admin.from('relay_tasks').select('*, tutors(name), students(name)').eq('id', body.id).maybeSingle();
+      if (!r) return json({ sent: 0 });
+      return json({ sent: await push(await supSubs('relay'), {
+        title: `📎 ${r.tutors?.name || 'المعلم'} بعت ${r.category === 'material' ? 'ملف' : 'رسالة'} لولي أمر ${r.students?.name || ''}`,
+        body: `${String(r.description || '').slice(0, 160)}\nمن مركز الترحيل دوس "📲 توصيل".`, tag: 'relay-' + r.id, url: './', requireInteraction: false }, vapid) });
     }
 
     if (body.action === 'stale_requests') {
@@ -91,7 +100,7 @@ Deno.serve(async (req) => {
       if (!rs?.length) return json({ sent: 0, stale: 0 });
       const byT: Record<string, number> = {};
       rs.forEach((r: any) => { const k = r.tutors?.name || 'معلمة'; byT[k] = (byT[k] || 0) + 1; });
-      return json({ stale: rs.length, sent: await push(await supSubs(), {
+      return json({ stale: rs.length, sent: await push(await supSubs('requests'), {
         title: `⏰ ${rs.length} ${rs.length === 1 ? 'طلب' : 'طلبات'} من المعلمات مستنية أكتر من 3 أيام`,
         body: `${Object.entries(byT).map(([k, v]) => `${k} (${v})`).join('، ')}\nأقدمهم من ${daysAgo(rs[0].created_at)} يوم — ردّ عليهم أو اسأل المعلمة.`,
         tag: 'stale-req', url: './?req=1', requireInteraction: false }, vapid) });

@@ -16,7 +16,7 @@ const T_MASC = [['مش محتاجة', 'مش محتاج'], ['مشغولة فيه'
   ['بوابة المعلمات', 'بوابة المعلمين'], ['احتجتي', 'احتجت'], ['اسألي', 'اسأل'], ['بتعمليها', 'بتعملها'], ['تجرّبي', 'تجرّب'], ['جرّبي', 'جرّب'], ['تحبي', 'تحب'], ['تخرجي', 'تخرج'], ['تراجعي', 'تراجع'],
   ['تسجّلي', 'تسجّل'], ['تكلميهم', 'تكلمهم'], ['تنسخيه', 'تنسخه'], ['تنسخيها', 'تنسخها'], ['جاوبي', 'جاوب'], ['راجعيها', 'راجعها'], ['راجعي', 'راجع'], ['سيبيه', 'سيبه'], ['عرفتي', 'عرفت'],
   ['فعّليه', 'فعّله'], ['وابعتيها', 'وابعتها'], ['ابعتيها', 'ابعتها'], ['وتنفّذيه', 'وتنفّذه'], ['تنفّذي', 'تنفّذ'], ['نفّذي', 'نفّذ'], ['الزقي', 'الزق'], ['تعمليها', 'تعملها'], ['تعملي', 'تعمل'], ['عملتيها', 'عملتها'],
-  ['لاقيتي', 'لاقيت'], ['تلاقي', 'تلاقي'], ['خلّي', 'خلّي'], ['قوليلي', 'قولّي'], ['قولي', 'قول'], ['استني', 'استنى'], ['متقلقيش', 'متقلقش'], ['ارجعي', 'ارجع'], ['اسمعي', 'اسمع'], ['اتكلمي', 'اتكلم']];
+  ['لاقيتي', 'لاقيت'], ['تلاقي', 'تلاقي'], ['خلّي', 'خلّي'], ['قوليلي', 'قولّي'], ['قولي', 'قول'], ['استني', 'استنى'], ['متقلقيش', 'متقلقش'], ['ارجعي', 'ارجع'], ['اسمعي', 'اسمع'], ['اتكلمي', 'اتكلم'], ['بعتي', 'بعت']];
 const T_MASC_RE = new RegExp(`(^|[^\u0600-\u06FF])(${T_MASC.map(x => x[0]).sort((a, b) => b.length - a.length).join('|')})(?=$|[^\u0600-\u06FF])`, 'g');
 const T_MASC_MAP = Object.fromEntries(T_MASC);
 // مين اللي بيستخدم دلوقتي: معلم في البوابة، ولا مشرف (للمساعد صقّور والجولة بس)
@@ -131,6 +131,7 @@ async function tutorRefresh() {
       try { const ns = await q(sb.from('tutor_nudges').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 21 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(20));
         T.nudges = ns.map(n => { const ss = w.concat(m).find(x => x.id === n.session_id), rq = (T.requests || []).find(x => x.id === n.request_id);
           return { ...n, session_at: ss?.scheduled_at, student_name: ss?.student_name || rq?.student_name, req_kind: rq?.kind, req_status: rq?.status, req_at: rq?.proposed_at || rq?.session_at, req_subject: rq && ['add_session', 'new_student'].includes(rq.kind) ? rq.new_value : null }; }); } catch (e) { T.nudges = []; }
+      try { T.monthAcks = await q(sb.from('tutor_month_acks').select('*').eq('tutor_id', T.preview)); } catch (e) { T.monthAcks = []; }
       await tAvailLoad();
       tutorRender();
     } catch (e) { showToast(dbError(e), true); }
@@ -154,6 +155,7 @@ async function tutorRefresh() {
     try { const soonIds = T.week.filter(r => r.status === 'scheduled' && new Date(r.scheduled_at).getTime() > Date.now() - 3 * 3600e3).map(r => r.id);
       T.acks = new Set(soonIds.length ? (await q(sb.from('session_acks').select('session_id').eq('party', 'tutor').in('session_id', soonIds))).map(a => a.session_id) : []); } catch (e) { T.acks = new Set(); }
     try { const nn = await sb.rpc('tutor_nudges_mine'); T.nudges = nn.data || []; } catch (e) { T.nudges = []; }
+    try { T.monthAcks = await q(sb.from('tutor_month_acks').select('*').eq('tutor_id', T.me.id)); } catch (e) { T.monthAcks = []; }
     await tAvailLoad();
     tutorRender();
     tutorReportPrompt();
@@ -215,6 +217,35 @@ async function tutorOccSeen(id) {
   if (T.preview) return showToast('ده معاينة — الكارت هيفضل ظاهر للمعلمة لحد ما هي تدوس شكراً');
   try { await sb.rpc('tutor_occasion_seen', { p_id: id }); } catch (e) {}
 }
+function tWeekHtml() { // نظرة على الأسبوع الجاي: يوم في كل سطر وحصصه جنب بعض
+  const occ = tOcc(T.week).filter(s => !tCancelled(s)), out = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(Date.now() + i * 864e5), k = dateStr(d);
+    const ss = occ.filter(s => dateStr(new Date(s.scheduled_at)) === k).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+    const mins = ss.reduce((a, s) => a + tDur(s), 0);
+    out.push(`<div class="card item t-wk ${i === 0 ? 't-wk-today' : ''}"><div class="item-head"><b>${i === 0 ? 'النهارده' : esc(d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }))}</b>
+      <span class="sub small">${ss.length ? fmtU(mins / 60) + ' حصة' : 'فاضي'}</span></div>
+      ${ss.length ? `<div class="t-wk-row">${ss.map(s => `<span class="t-wk-s ${s.status === 'done' ? 't-wk-done' : ''}"><b class="num">${tTime(s.scheduled_at)}</b> ${esc(s.group_key ? '👥 ' + (s.group_name || 'مجموعة') : s.family_block ? (s.family_label || 'أسرة') : s.student_name)} <span class="sub">${durLabel(tDur(s))}</span></span>`).join('')}</div>` : ''}</div>`);
+  }
+  return `<div class="list">${out.join('')}</div><p class="sub small">لأي تعديل افتحي "بالتفصيل" ودوسي "✏️ طلب تغيير" على الحصة.</p>`;
+}
+function tMonthAckHtml(mr, mins, total, pend) {
+  if (T.month === 0 && new Date().getDate() < 25) return ''; // الشهر الحالي: آخر الشهر بس
+  const key = dateStr(mr.from).slice(0, 7), a = (T.monthAcks || []).find(x => String(x.month).slice(0, 7) === key);
+  if (a) return `<div class="card item ${a.status === 'ok' ? '' : 'rep-nudge'}">${a.status === 'ok' ? `✅ أكدتي إن كشف الشهر ده مظبوط (${fmtU(Number(a.hours) || 0)} حصة · ${fmt(a.amount_egp)} ج)` : `⚠️ بعتي اعتراض على الكشف — الإشراف هيراجعه ويرد عليكي في الطلبات.`}
+    <button class="btn btn-ghost sm" onclick="tMonthAck(${jsq(key)}, ${mins}, ${total}, ${a.status === 'ok' ? "'dispute'" : "'ok'"})">${a.status === 'ok' ? 'فيه حاجة غلط؟' : 'لا، طلع مظبوط'}</button></div>`;
+  if (!mins) return '';
+  return `<div class="card item t-ack"><b>📋 راجعي كشف الشهر</b><div class="sub small">لو عدد الحصص والمستحق مظبوطين أكّدي، ولو فيه حصة ناقصة أو زيادة قولي — كده الحساب بيتقفل من غير لخبطة.${pend ? ' (فيه حصص لسه مستنية تأكيد الإشراف)' : ''}</div>
+    <div class="actions"><button class="btn btn-ok sm" onclick="tMonthAck(${jsq(key)}, ${mins}, ${total}, 'ok')">✅ مظبوط</button><button class="btn btn-ghost sm" onclick="tMonthAck(${jsq(key)}, ${mins}, ${total}, 'dispute')">⚠️ فيه اختلاف</button></div></div>`;
+}
+async function tMonthAck(key, mins, total, status) {
+  if (T.preview) return showToast('ده معاينة — المعلمة هي اللي بتأكد');
+  let note = null;
+  if (status === 'dispute') { note = prompt('إيه اللي مختلف؟ (مثلاً: حصة يوم 12 مع فلان مش موجودة)'); if (!note || !note.trim()) return; }
+  try { const { error } = await sb.rpc('tutor_month_ack', { p_month: key + '-01', p_status: status, p_hours: Math.round(mins / 60 * 100) / 100, p_amount: Math.round(total * 100) / 100, p_note: note });
+    if (error) throw error; showToast(status === 'ok' ? 'شكراً ✓' : 'وصل للإشراف ✓'); await tutorRefresh(); }
+  catch (e) { showToast(dbError(e), true); }
+}
 function tutorRender() {
   const el = document.getElementById('tutor-content'); if (!el) return;
   if (T.tab === 'today') {
@@ -239,7 +270,8 @@ function tutorRender() {
       ${tAvailNudgeHtml()}
       ${tutorRequestsHtml()}
       <div class="actions mb"><button class="btn btn-ghost sm" onclick="tutorPickForAdd()">➕ عملتي حصة مش ظاهرة هنا؟ سجّليها</button></div>
-      ${days.length ? days.map(k => `<div class="section-title"><h2>${k === todayKey ? 'النهارده' : esc(relDayLabel(byDay[k][0].scheduled_at, CAIRO_TZ))}</h2></div>
+      <div class="chips mb"><button class="chip ${!T.weekView ? 'active' : ''}" onclick="T.weekView=false; tutorRender()">📋 بالتفصيل</button><button class="chip ${T.weekView ? 'active' : ''}" onclick="T.weekView=true; tutorRender()">🗓️ الأسبوع كله</button></div>
+      ${T.weekView ? tWeekHtml() : days.length ? days.map(k => `<div class="section-title"><h2>${k === todayKey ? 'النهارده' : esc(relDayLabel(byDay[k][0].scheduled_at, CAIRO_TZ))}</h2></div>
         <div class="list">${byDay[k].map(s => tutorSessionCard(s)).join('')}</div>`).join('')
         : '<div class="card empty">مفيش حصص في الأيام الجاية 👌<br><span class="small">أي حصة الإشراف يحجزها هتظهر هنا على طول، ويوصلك تذكير قبلها.</span></div>'}
       <p class="sub small mt">المواعيد بتوقيت القاهرة. لأي تعديل في المواعيد أو ملاحظة عن الطالب تواصلي مع الإشراف.</p>`;
@@ -254,7 +286,8 @@ function tutorRender() {
         <div class="actions">${r.meeting_link ? `<a class="btn btn-ghost sm" href="${esc(linkHref(r.meeting_link))}" target="_blank" rel="noopener">🎥 اللينك</a>` : '<span class="neg small">مفيش لينك</span>'}
           <button class="btn btn-ghost sm" onclick="tutorEditLink(${jsq(r.student_id)}, ${jsq(r.subject)}, ${jsq(r.meeting_link || '')})">${r.meeting_link ? '✏️ تعديل اللينك' : '🔗 ضيفي لينك'}</button>
           <button class="btn btn-ghost sm" onclick="tutorRequest(null, ${jsq(r.student_id)}, ${jsq(r.subject || '')}, 'add_session')">➕ حصة إضافية</button>
-          <button class="btn btn-ghost sm" onclick="tutorRequest(null, ${jsq(r.student_id)}, ${jsq(r.subject || '')})">📨 طلب بخصوص الطالب</button></div>
+          <button class="btn btn-ghost sm" onclick="tutorRequest(null, ${jsq(r.student_id)}, ${jsq(r.subject || '')})">📨 طلب بخصوص الطالب</button>
+          <button class="btn btn-brand sm" onclick="tMaterial(${jsq(r.student_id)}, ${jsq(r.student_name)})">📎 ابعتي ملف لولي الأمر</button></div>
       </div>`).join('') || '<div class="card empty">لسه مفيش طلاب متسجلين معاكي.</div>'}</div>`;
   } else {
     const mr = tMonthRange(T.month);
@@ -284,6 +317,7 @@ function tutorRender() {
         <div class="card kpi"><div class="l">مستحقك عن الشهر</div><div class="v num">${fmt(total)}</div><div class="s">جنيه${pAmt ? `<br><span class="warn-txt">⏳ + حوالي ${fmt(pAmt)} ج أول ما تتأكد</span>` : ''}</div></div>
         <div class="card kpi"><div class="l">اتحوّل عن الشهر</div><div class="v num ${paidM >= total && total ? 'pos' : ''}">${fmt(paidM)}</div><div class="s">${total - paidM > 0.5 ? `باقي ${fmt(total - paidM)} ج` : paidM - total > 0.5 ? `💚 منهم ${fmt(paidM - total)} ج مقدّم للحصص الجاية` : total ? 'اتحوّل بالكامل ✅' : '—'}</div></div>
       </div>
+      ${tMonthAckHtml(mr, mins, total, pMins)}
       ${tPerfCard()}
       ${list.length ? `<div class="actions" style="margin:10px 0"><button class="btn btn-brand sm" onclick="tutorStatement(false)">📋 كشف حسابي (ملخص)</button><button class="btn btn-ghost sm" onclick="tutorStatement(true)">📋 بالتفصيل</button></div>` : ''}
       <div class="section-title"><h2>حصصك لكل طالب</h2></div>
@@ -301,6 +335,26 @@ function tutorRender() {
   }
 }
 
+// رفع ماتيريال (شيت، واجب، مراجعة): الملف بيروح للإشراف في مركز الترحيل، والإشراف بيبعته للأسرة — من غير أي أرقام
+function tMaterial(studentId, studentName) {
+  if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بترفع الملفات من حسابها');
+  openModal(`📎 ملف لولي أمر ${studentName}`, `<p class="sub small">ارفعي الشيت أو الواجب أو المراجعة (PDF أو صورة أو Word — لحد 15 ميجا). الإشراف هيبعته للأسرة على طول.</p>
+    <div class="field"><label>الملف</label><input type="file" id="tm-file" class="input" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,image/*"></div>
+    <div class="field"><label>رسالة للأسرة (اختياري)</label><textarea id="tm-note" class="input" rows="2" maxlength="400" placeholder="مثلاً: ورقة مراجعة الوحدة التانية — يحلّها قبل حصة الخميس"></textarea></div>
+    <div id="form-error" class="err hidden"></div>
+    <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="_tmSend()">📤 ابعتي</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>`);
+  window._tmSend = () => runSubmit(async () => {
+    const f = document.getElementById('tm-file').files[0]; if (!f) return formError('اختاري الملف');
+    if (f.size > 15 * 1048576) return formError('الملف أكبر من 15 ميجا');
+    const ext = (f.name.match(/\.[a-z0-9]{1,5}$/i) || [''])[0].toLowerCase();
+    const path = `${T.me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}${ext}`;
+    const up = await sb.storage.from('materials').upload(path, f, { contentType: f.type || 'application/octet-stream' });
+    if (up.error) throw up.error;
+    const { error } = await sb.rpc('tutor_material_submit', { p_student: studentId, p_path: path, p_name: f.name, p_note: document.getElementById('tm-note').value.trim() || null });
+    if (error) throw error;
+    closeModal(); showToast('اتبعت للإشراف ✓ هيوصّله للأسرة');
+  });
+}
 function tutorEditLink(studentId, subject, current) {
   if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بتحط اللينك من حسابها، أو عدّله إنت من خطة الطالب');
   const st = T.students.find(r => r.student_id === studentId) || T.week.find(r => r.student_id === studentId);

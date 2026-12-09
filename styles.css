@@ -503,3 +503,9 @@ h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM
 .s-compact .sc-time{font-weight:700;min-width:44px;}
 .s-compact .sc-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .s-compact .sc-flag{font-size:15px;}
+.est{color:var(--warn);font-weight:800;margin-inline-end:1px;}
+.p-receipt{border:1px dashed var(--primary,#2563eb)} .p-claim{padding:3px 0}
+.mc-todo{border-inline-start:3px solid var(--warn,#d97706)}
+.t-wk{padding:10px 12px} .t-wk-today{border-color:var(--brand,#2563eb)} .t-wk-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.t-wk-s{background:var(--soft,rgba(37,99,235,.08));border-radius:8px;padding:3px 8px;font-size:13px} .t-wk-done{opacity:.6}
+.t-ack{border:1px dashed var(--brand,#2563eb)}

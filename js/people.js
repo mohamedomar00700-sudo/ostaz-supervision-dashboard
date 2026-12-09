@@ -15,10 +15,11 @@ function renderFamilies() {
     el.innerHTML = `<div class="card empty">لسه مفيش أسر مسجّلة.<br><button class="btn btn-brand" onclick="openFamilyForm()">+ أضف أول أسرة</button></div>`;
     return;
   }
-  const FF = { all: () => true, owe: f => famBalance(f).balance < 0, low: lowPrepaid, empty: emptyPrepaid, nogroup: f => !f.whatsapp_group,
+  loadFamPayDates();
+  const FF = { all: () => true, owe: f => famBalance(f).balance < 0, late: f => famLateDays(f) >= 15, low: lowPrepaid, empty: emptyPrepaid, nogroup: f => !f.whatsapp_group,
     noprice: f => state.students.some(s => s.family_id === f.id && s.default_price == null) };
   const counts = Object.fromEntries(Object.entries(FF).map(([k, fn]) => [k, state.families.filter(fn).length]));
-  document.getElementById('family-chips').innerHTML = [['all', 'الكل'], ['owe', '💸 عليها فلوس'], ['empty', '🔴 الباقة خلصت'], ['low', '🪫 باقة قربت تخلص'], ['nogroup', 'بدون جروب'], ['noprice', 'طالب بدون سعر']]
+  document.getElementById('family-chips').innerHTML = [['all', 'الكل'], ['owe', '💸 عليها فلوس'], ['late', '⏰ متأخرة 15+ يوم'], ['empty', '🔴 الباقة خلصت'], ['low', '🪫 باقة قربت تخلص'], ['nogroup', 'بدون جروب'], ['noprice', 'طالب بدون سعر']]
     .filter(([k]) => k === 'all' || counts[k] || state.famFilter === k)
     .map(([k, l]) => `<button class="chip ${(state.famFilter || 'all') === k ? 'active' : ''}" onclick="state.famFilter='${k}'; renderFamilies()">${l} (${counts[k]})</button>`).join('');
   const fams = state.families.filter(f => state.students.some(s => s.family_id === f.id)), act = state.act || { stu: new Set() };
@@ -49,6 +50,7 @@ function renderFamilies() {
         </div>
       </div>
       ${f.whatsapp_group ? `<div class="actions" style="margin-top:8px"><a class="btn btn-wa sm" href="${esc(f.whatsapp_group)}" target="_blank" rel="noopener">💬 جروب الأسرة</a></div>` : ''}
+      ${b.balance < -0.01 ? famDueLine(f) : ''}
       <div class="meta"><span>واتساب: ${f.whatsapp ? `<b dir="ltr">${esc(f.whatsapp)}</b>` : `<a href="javascript:void(0)" onclick="openFamilyForm(${fid})">أضف الرقم</a>`}</span><span>حصص تمت: <b>${b.count}</b></span></div>
       ${f.notes ? `<div class="sub small mt">📝 ${esc(f.notes)}</div>` : ''}
       <div class="stu-list">
@@ -68,6 +70,32 @@ function renderFamilies() {
       </div>
     </div>`;
   }).join('') || `<div class="card empty">لا توجد نتائج.</div>`;
+}
+// آخر دفعة لكل أسرة (عشان "متأخرة من كام يوم") — بتتحمّل مرة كل دقيقة بالكتير
+function loadFamPayDates() {
+  if (state._fpLoading || (state.famLastPay && Date.now() - state._fpAt < 60e3)) return;
+  state._fpLoading = true;
+  q(sb.from('family_transactions').select('family_id,created_at').eq('type', 'payment').order('created_at', { ascending: false }))
+    .then(rows => { const m = {}; rows.forEach(r => { if (!m[r.family_id]) m[r.family_id] = r.created_at; }); state.famLastPay = m; state._fpAt = Date.now(); if (document.getElementById('families-list')) renderFamilies(); })
+    .catch(() => {}).finally(() => { state._fpLoading = false; });
+}
+// الأسرة عليها فلوس من كام يوم: من آخر دفعة (أو من أول حصة لو مدفعتش خالص)
+function famLateDays(f) {
+  if (!(famBalance(f).balance < -0.01) || f.billing_cycle === 'prepaid' && !emptyPrepaid(f)) return 0;
+  const last = state.famLastPay?.[f.id] || f.created_at; if (!last) return 0;
+  return Math.floor((Date.now() - new Date(last).getTime()) / 864e5);
+}
+function famDueLine(f) {
+  const d = famLateDays(f), lp = state.famLastPay?.[f.id];
+  return `<div class="sub small mt">${lp ? `آخر دفعة ${ago(lp)}` : 'لسه مادفعتش ولا مرة'}${d >= 15 ? ` · <span class="neg">⏰ متأخرة ${d} يوم</span>` : ''} · ${f.last_reminder_at ? `آخر مطالبة ${ago(f.last_reminder_at)}` : '<span class="warn-txt">مااتبعتلهاش مطالبة</span>'}</div>`;
+}
+// مطالبات الشهر: كل الأسر اللي عليها فلوس في شاشة واحدة، وكل واحدة بتتعلّم لما المطالبة تتبعت
+function openDuesRound() {
+  const list = state.families.filter(f => famBalance(f).balance < -0.01).sort((a, b) => famLateDays(b) - famLateDays(a));
+  openModal(`📲 مطالبات (${list.length} أسرة)`, `<p class="sub small">الأسر اللي عليها فلوس، الأقدم الأول. دوس "مطالبة" تتفتح الرسالة جاهزة، وأول ما تبعتها بتتعلّم ✓ هنا.</p>
+    <div class="list">${list.map(f => { const b = famBalance(f), d = famLateDays(f), sent = f.last_reminder_at && Date.now() - new Date(f.last_reminder_at) < 3 * 864e5;
+      return `<div class="card item"><div class="item-head"><span><b>${esc(f.name)}</b><br><span class="sub small">${state.famLastPay?.[f.id] ? 'آخر دفعة ' + ago(state.famLastPay[f.id]) : 'مادفعتش لسه'}${d >= 15 ? ` · <span class="neg">${d} يوم</span>` : ''}${f.last_reminder_at ? ' · مطالبة ' + ago(f.last_reminder_at) : ''}</span></span>
+        <span style="text-align:left"><b class="num neg">${money(b.balance, f.currency)}</b><br>${sent ? '<span class="pos small">✓ اتبعتت</span>' : `<button class="btn btn-wa sm" onclick="openPaymentReminder(${jsq(f.id)}, true)">📲 مطالبة</button>`}</span></div></div>`; }).join('') || '<div class="card empty">مفيش أسر عليها فلوس 👌</div>'}</div>`);
 }
 function openFamilyForm(id, pre) {
   const f = id ? byId(state.families, id) : (pre || null);
@@ -204,17 +232,17 @@ function txFxDiff(t) { // فرق العملة = الواصل فعلاً − ال
   const sign = t.type === 'refund' ? -1 : 1;
   return sign * (Number(t.received_egp) - Number(t.amount) * Number(t.market_rate));
 }
-function openPaymentForm(familyId) {
+function openPaymentForm(familyId, pre = {}) {
   if (!state.families.length) { showToast('أضف أسرة الأول', true); switchTab('families'); return; }
   const fields = [
     { name: 'family_id', label: 'الأسرة', type: 'select', searchable: true, required: true, placeholder: 'اختر الأسرة…', value: familyId,
       options: state.families.map(f => ({ v: f.id, l: `${f.name} (${f.currency})` })) },
     [{ name: 'type', label: 'النوع', type: 'select', value: 'payment', options: [{ v: 'payment', l: 'دفعة مستلمة' }, { v: 'discount', l: '🎁 خصم للأسرة' }, { v: 'refund', l: 'استرداد للأسرة' }] },
      { name: 'method', label: 'طريقة الاستلام', type: 'select', value: 'ويسترن يونيون', options: PAY_METHODS.map(m => ({ v: m, l: m })) }],
-    { name: 'amount', label: 'المبلغ اللي اتحسب للأسرة', type: 'number', required: true, hint: 'بعملة الأسرة' },
+    { name: 'amount', label: 'المبلغ اللي اتحسب للأسرة', type: 'number', required: true, hint: 'بعملة الأسرة', value: pre.amount ?? undefined },
     { name: 'received_egp', label: 'المبلغ اللي وصلك فعلاً بالجنيه', type: 'number', hint: ' ' },
     { name: 'date', label: 'تاريخ الاستلام', type: 'date', value: todayStr() },
-    { name: 'note', label: 'ملاحظة', placeholder: 'مثال: شهر أكتوبر — رقم الحوالة MTCN …' },
+    { name: 'note', label: 'ملاحظة', placeholder: 'مثال: شهر أكتوبر — رقم الحوالة MTCN …', value: pre.note || undefined },
   ];
   openModal('تسجيل دفعة', formHtml(fields, 'تسجيل', `<label class="radio mb hidden" id="wrap_newpkg"><input type="checkbox" id="f_newpkg"> دي باقة جديدة — ابدأ عدّ الحصص من أول حصة بعد النهارده
     <span class="field-row" style="display:flex;gap:8px;align-items:center;margin-top:6px">عدد الحصص: <input id="f_newpkg_n" class="input" type="number" min="1" style="width:90px"></span></label>`));
@@ -260,8 +288,10 @@ function openPaymentForm(familyId) {
     const got = disc ? null : f.currency === 'EGP' ? amount : fnum('received_egp');
     if (!disc && fv('method') === 'استلام بالجنيه المصري' && !(got > 0)) return formError('اكتب المبلغ اللي استلمته بالجنيه');
     const d = fv('date') ? new Date(`${fv('date')}T12:00:00`) : new Date();
-    await q(sb.from('family_transactions').insert({ family_id: f.id, amount, currency: f.currency, type: fv('type'), method: disc ? 'خصم' : fv('method'),
-      received_egp: got || null, note: fv('note') || null, created_at: d.toISOString() }));
+    const txr = await q(sb.from('family_transactions').insert({ family_id: f.id, amount, currency: f.currency, type: fv('type'), method: disc ? 'خصم' : fv('method'),
+      received_egp: got || null, note: fv('note') || null, created_at: d.toISOString() }).select('id').single());
+    if (pre.claimId) { await q(sb.from('payment_claims').update({ status: 'confirmed', transaction_id: txr.id, decided_at: new Date().toISOString(), decided_by: currentSupervisor?.id || null }).eq('id', pre.claimId));
+      state.claims = (state.claims || []).filter(x => x.id !== pre.claimId); }
     if (f.billing_cycle === 'prepaid' && document.getElementById('f_newpkg')?.checked)
       await q(sb.from('families').update({ cycle_start: fv('date') || todayStr(), package_size: Number(document.getElementById('f_newpkg_n').value) || f.package_size || null }).eq('id', f.id));
     closeModal(); showToast('تم تسجيل الدفعة ✓'); await refreshAll();
@@ -454,9 +484,26 @@ function loadTutorAvail() {
   if (state._avLoading || (state.tutorAvail && Date.now() - state._avAt < 60e3)) return;
   state._avLoading = true;
   Promise.all([q(sb.from('tutor_availability').select('tutor_id,weekday,start_time,end_time').order('weekday').order('start_time')),
-    q(sb.from('tutor_invites').select('*').order('created_at', { ascending: false })).catch(() => [])])
-    .then(([rows, inv]) => { state.tutorAvail = rows; state.tutorInvites = inv; state._avAt = Date.now(); if (document.getElementById('tutors-list')) renderTutors(); })
+    q(sb.from('tutor_invites').select('*').order('created_at', { ascending: false })).catch(() => []),
+    fetchAll(() => sb.from('sessions').select('id,tutor_id,status,actual_minutes,duration_minutes,scheduled_at,group_key').gte('scheduled_at', new Date(Date.now() - 30 * 864e5).toISOString()).lte('scheduled_at', new Date().toISOString()).order('scheduled_at').order('id')).catch(() => []),
+    q(sb.from('session_reports').select('session_id,group_key,tutor_id').gte('created_at', new Date(Date.now() - 32 * 864e5).toISOString())).catch(() => [])])
+    .then(([rows, inv, ss, reps]) => { state.tutorAvail = rows; state.tutorInvites = inv; state.tutorKpi = tutorKpiCalc(ss, reps); state._avAt = Date.now(); if (document.getElementById('tutors-list')) renderTutors(); })
     .catch(() => { state.tutorAvail = state.tutorAvail || []; }).finally(() => { state._avLoading = false; });
+}
+// مؤشرات آخر 30 يوم لكل معلم: ساعات اتعملت، إلغاءات من المعلم، ونسبة التقارير (من بعد ما دخل البوابة)
+function tutorKpiCalc(ss, reps) {
+  const out = {}, repS = new Set(reps.map(r => r.session_id)), repG = new Set(reps.filter(r => r.group_key).map(r => r.group_key)), seenG = new Set();
+  ss.forEach(x => { const k = out[x.tutor_id] ||= { mins: 0, tc: 0, n: 0, rep: 0 };
+    if (x.group_key) { const gk = x.group_key + x.scheduled_at; if (seenG.has(gk)) return; seenG.add(gk); }
+    if (x.status === 'done') { k.mins += Number(x.actual_minutes || x.duration_minutes || 60);
+      const t = byId(state.tutors, x.tutor_id); if (t?.user_id && (!t.portal_joined_at || x.scheduled_at >= t.portal_joined_at)) { k.n++; if (repS.has(x.id) || (x.group_key && repG.has(x.group_key))) k.rep++; } }
+    else if (x.status === 'cancelled_by_tutor') k.tc++; });
+  return out;
+}
+function tutorKpiLine(t) {
+  const k = (state.tutorKpi || {})[t.id]; if (!k || (!k.mins && !k.tc)) return '';
+  const rp = k.n >= 3 ? Math.round(k.rep / k.n * 100) : null;
+  return `<span>آخر 30 يوم: <b>${fmtU(k.mins / 60)}</b> ساعة${k.tc ? ` · <span class="${k.tc >= 3 ? 'neg' : 'warn-txt'}">${k.tc} إلغاء ${isMaleTutor(t) ? 'منه' : 'منها'}</span>` : ''}${rp != null ? ` · تقارير <b class="${rp >= 80 ? 'pos' : rp >= 50 ? 'warn-txt' : 'neg'}">${rp}%</b>` : ''}</span>`;
 }
 const avH = t => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); if (h === 0 || h === 24) return '12 بالليل'; const hh = h % 12 || 12; return `${hh}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'ص' : 'م'}`; };
 function tutorAvailLine(t) {
@@ -519,6 +566,7 @@ function renderTutors() {
           : `<span>الأجر: <b>${tutorRateLabel(t)}</b></span>`; })()}
         ${(() => { const pp = pendingRates().filter(p => p.tutor_id === t.id); return pp.length ? `<span class="warn-txt" style="cursor:pointer" onclick="openPendingRates()">💰 سعر مؤقت مع: <b>${esc(pp.map(p => byId(state.students, p.student_id)?.name || '').join('، '))}</b></span>` : ''; })()}
         <span>حصص تمت: <b>${b.count}</b></span>
+        ${tutorKpiLine(t)}
         <span>البوابة: ${t.user_id ? `<b class="pos">✅ مفعّلة</b>${t.portal_last_seen ? ` <span class="sub small">(آخر دخول ${ago(t.portal_last_seen)})</span>` : ''}` : (state.tutorInvites || []).some(x => x.tutor_id === t.id && !x.used_at && new Date(x.expires_at) > new Date()) || t.email ? `<b class="warn-txt">${g('اتبعتله دعوة — مستني يدخل', 'اتبعتلها دعوة — مستنية تدخل')}</b>` : '<span class="sub">مش مفعّلة</span>'}</span>
         ${t.vodafone_cash ? `<span>${/^[^:]+:/.test(t.vodafone_cash) ? 'تحويل' : 'فودافون كاش'}: <b dir="ltr">${esc(t.vodafone_cash)}</b></span>` : ''}
         ${t.bank_account ? `<span>${/^[^:]+:/.test(t.bank_account) ? 'تحويل' : 'بنك'}: <b>${esc(t.bank_account)}</b></span>` : ''}
