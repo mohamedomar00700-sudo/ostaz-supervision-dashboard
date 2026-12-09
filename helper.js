@@ -68,7 +68,9 @@
   .sq-badge{position:absolute;top:-2px;right:-2px;min-width:22px;height:22px;border-radius:11px;background:#ef4444;color:#fff;font-size:12px;font-weight:700;
     display:flex;align-items:center;justify-content:center;padding:0 6px;border:2px solid var(--card,#fff);transform:scale(0);transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
   .sq-fab.sq-attn .sq-badge{transform:scale(1)}
-  @media (max-width:700px){.sq-fab{bottom:calc(84px + env(safe-area-inset-bottom,0px));width:58px;height:58px;left:12px}}
+  @media (max-width:700px){.sq-fab{bottom:calc(84px + env(safe-area-inset-bottom,0px));width:52px;height:52px;left:10px}}
+  .sq-fab{transition:transform .25s, opacity .25s}
+  .sq-fab.sq-mini{transform:scale(.55) translateX(-26px);opacity:.45}
   .sq-svg .sq-all{animation:sqFloat 3.2s ease-in-out infinite;transform-origin:60px 100px}
   .sq-svg .sq-shadow{animation:sqShadow 3.2s ease-in-out infinite;transform-origin:60px 112px}
   .sq-svg .sq-lid{transform:scaleY(0);transform-origin:60px 40px;animation:sqBlink 4.6s infinite}
@@ -956,4 +958,13 @@
   SQ.openPanel = openPanel; SQ.tour = startTour; SQ.confetti = confetti;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
+})();
+
+// صقّور بيصغر ويبعد على جنب وإنت بتعمل scroll، عشان مايغطيش زراير الكروت — ويرجع لما توقف
+(function () {
+  let t = null;
+  window.addEventListener('scroll', () => {
+    const f = document.querySelector('.sq-fab'); if (!f) return;
+    f.classList.add('sq-mini'); clearTimeout(t); t = setTimeout(() => f.classList.remove('sq-mini'), 1200);
+  }, { passive: true });
 })();

@@ -491,3 +491,15 @@ h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM
 .more-btn{color:var(--sub);}
 .act-ic{font-size:18px;width:28px;text-align:center;}
 .act-danger b{color:var(--danger);}
+/* كروت الحصص: شريط لون حسب الحالة + سطر مختصر للي خلص */
+.session{border-inline-start:4px solid var(--border);}
+.session.st-scheduled{border-inline-start-color:var(--brand);}
+.session.st-in_progress,.session.s-now{border-inline-start-color:var(--warn);}
+.session.st-done{border-inline-start-color:var(--ok);}
+.session.st-cancel{border-inline-start-color:var(--muted);}
+.s-compact{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;text-align:right;cursor:pointer;font-family:inherit;color:var(--text);}
+.s-compact.s-done{border-inline-start:4px solid var(--ok);}
+.s-compact.s-cancel{border-inline-start:4px solid var(--muted);opacity:.75;}
+.s-compact .sc-time{font-weight:700;min-width:44px;}
+.s-compact .sc-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.s-compact .sc-flag{font-size:15px;}

@@ -128,7 +128,19 @@ function renderDaily() {
   el.innerHTML = occurrences(list).map(o => o.group_key ? groupCard(all.filter(x => x.group_key === o.group_key)) : sessionCard(o)).join('');
 }
 
+// الحصص اللي خلصت أو اتلغت بتظهر سطر مختصر في "الكل" (اللي جاي هو الأهم) — دوسة تفتحها كاملة
+function sessionCompact(s) {
+  const { st, tu } = sessionView(s);
+  const cancelled = s.status.startsWith('cancelled'), b = STATUS[s.status] || {};
+  const noRep = s.status === 'done' && tu?.user_id && typeof repFor === 'function' && !repFor(s);
+  return `<button class="card item session s-compact ${cancelled ? 's-cancel' : 's-done'}" onclick="(state.expanded ||= new Set()).add(${jsq(s.id)}); renderDaily()">
+    <span class="sc-time num">${esc(timeStr(new Date(s.scheduled_at)))}</span>
+    <span class="sc-main"><b>${esc(st?.name || '')}</b> <span class="sub small">${esc(s.subject || '')} · ${esc(tu?.name || '')} · ${durLabel(sMins(s))}</span></span>
+    ${noRep ? '<span class="sc-flag" title="لسه مالهاش تقرير">📝</span>' : ''}
+    <span class="badge ${b.cls || ''}">${b.label || ''}</span></button>`;
+}
 function sessionCard(s) {
+  if ((s.status === 'done' || s.status.startsWith('cancelled')) && (state.dayFilter || 'all') === 'all' && !(state.expanded && state.expanded.has(s.id)) && !needsConfirm(s)) return sessionCompact(s);
   const { st, fam, tu } = sessionView(s);
   const now = isNow(s), confirmNeeded = needsConfirm(s);
   const badge = confirmNeeded ? { label: 'محتاجة تسجيل', cls: 'b-pending' }
@@ -139,7 +151,7 @@ function sessionCard(s) {
   const famTz = fam && COUNTRIES[fam.country] && fam.country !== 'مصر' ? COUNTRIES[fam.country] : null;
   const id = jsq(s.id);
   const open = s.status === 'scheduled' || s.status === 'in_progress';
-  return `<div class="card item session ${now ? 's-now' : ''} ${confirmNeeded ? 's-confirm' : ''}">
+  return `<div class="card item session st-${s.status.startsWith('cancelled') ? 'cancel' : s.status} ${now ? 's-now' : ''} ${confirmNeeded ? 's-confirm' : ''}">
     <div class="left">
       <div class="time">${esc(timeStr(new Date(s.scheduled_at)))}</div>
       <div class="sub small">حتى ${esc(timeStr(new Date(sEnd(s))))}</div>
@@ -1026,4 +1038,15 @@ function openRelayForm(prefill, id) {
     closeModal(); showToast('تم الحفظ ✓'); await refreshAll();
     if (saved) openRelayDeliver(saved.id);
   });
+}
+
+// أدوات الجدول الأقل استخداماً — في قايمة واحدة بدل 7 زراير فوق الحصص
+function dayTools() {
+  actionSheet('🧰 أدوات الجدول', [
+    { i: '👪', l: 'جداول الأسر', sub: 'رسالة مواعيد اليوم لكل أسرة', fn: openFamilyDaySchedules },
+    { i: '📋', l: 'جداول المعلمين', sub: 'رسالة مواعيد اليوم لكل معلم', fn: openTutorSchedules },
+    { i: '🧾', l: 'كشوف المعلمين للأسبوع', fn: openWeeklyTutorStatements },
+    { i: '🔎', l: 'مين فاضي؟', sub: 'المعلمين الفاضيين في ميعاد أو في الأسبوع', fn: () => openFreeFinder() },
+    { i: '📥', l: 'تصدير الشهر (Excel)', fn: openMonthExport },
+  ]);
 }
