@@ -147,7 +147,7 @@ function pPkg() {
 function pReportHtml(r) {
   if (!r) return '';
   if (r.attended === false) return '<div class="small mt neg">لم يحضر الطالب هذه الحصة.</div>';
-  return `${r.topics ? `<div class="small mt">📚 <b>تم شرح:</b> ${esc(r.topics)}</div>` : ''}${r.homework ? `<div class="small">✏️ <b>الواجب:</b> ${esc(r.homework)}</div>` : ''}${r.level ? `<div class="small">⭐ <b>المشاركة:</b> ${esc(P_LEVEL[r.level] || r.level)}</div>` : ''}${r.hw_done && P_HW[r.hw_done] ? `<div class="small">${P_HW[r.hw_done]}</div>` : ''}`;
+  return `${r.topics ? `<div class="small mt">📚 <b>تم شرح:</b> ${esc(r.topics)}</div>` : ''}${r.homework ? `<div class="small">✏️ <b>الواجب:</b> ${esc(r.homework)}</div>` : ''}${r.level ? `<div class="small">⭐ <b>مستوى الطالب:</b> ${esc(P_LEVEL[r.level] || r.level)}</div>` : ''}${r.focus ? `<div class="small">🎯 <b>يحتاج التركيز على:</b> ${esc(r.focus)}</div>` : ''}${r.hw_done && P_HW[r.hw_done] ? `<div class="small">${P_HW[r.hw_done]}</div>` : ''}`;
 }
 function pPastCard(s) {
   const cancelled = s.status !== 'done';
@@ -410,7 +410,7 @@ function parentExit() {
    🏆 الإنجازات: مستوى ونقاط، سلسلة حضور، نجوم الواجب، شارات، وشهادة شهرية
    كل طالب بينافس نفسه بس — مفيش ترتيب بين الطلبة، ومحدش بيشوف غير ولاده.
    ============================================================ */
-const P_LEVEL = { excellent: 'ممتاز 🌟', good: 'جيد 👍', needs: 'يحتاج متابعة' };
+const P_LEVEL = { excellent: 'ممتاز 🌟', good: 'جيد 👍', average: 'متوسط', needs: 'يحتاج متابعة' };
 const P_HW = { done: '✅ أنجز الواجب السابق', partial: '🟡 أنجز جزءاً من الواجب', not: '❌ لم يُنجز الواجب السابق' };
 const G_LEVELS = [[0, 'مبتدئ', '🌱'], [100, 'مجتهد', '📘'], [300, 'متميز', '⭐'], [600, 'نجم', '🌟'], [1000, 'بطل', '🏆'], [1600, 'أسطورة', '👑'], [2500, 'عبقري', '💎']];
 const G_BADGES = [

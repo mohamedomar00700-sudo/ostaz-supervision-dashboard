@@ -660,7 +660,7 @@ function tutorPaymentRequest() {
 
 /* ----- تقرير الحصة (المعلمة بتكتبه بعد الحصة ← الإشراف ← ولي الأمر) ----- */
 const T_HW = { done: '✅ عمله كله', partial: '🟡 جزء منه', not: '❌ ماعملهوش', none: '— مكانش فيه واجب' };
-const T_LEVEL = { excellent: 'ممتاز 🌟', good: 'كويس 👍', needs: 'محتاج متابعة ⚠️' };
+const T_LEVEL = { excellent: 'ممتاز 🌟', good: 'كويس 👍', average: 'متوسط', needs: 'محتاج متابعة ⚠️' };
 const tStarted = s => Date.now() >= new Date(s.scheduled_at).getTime() - 5 * 60e3;
 const tRepFor = s => (T.reports || []).find(r => r.session_id === s.id || (s.group_key && r.group_key === s.group_key) || (s.rows || []).some(x => x.id === r.session_id));
 function tRepLine(s) {
@@ -683,7 +683,8 @@ function tutorReport(sessionId) {
   const planned = s.duration_minutes || 60;
   const kids = s.family_block ? (s.kids || []) : [];
   const R = window._tr = { attended: old ? old.attended : true, absent: new Set(old?.absent_ids || []), present: new Set(s.present_ids || (old ? (old.attended ? kids.map(k => k.id) : []) : kids.map(k => k.id))), mins: old?.minutes || tMins(s) || planned, durChanged: !!(old?.minutes && old.minutes !== planned),
-    topics: old?.topics || '', homework: old?.homework || '', level: old?.level || '', note: old?.tutor_note || '', hw: old?.hw_done || '' };
+    topics: old?.topics || '', homework: old?.homework || '', level: old?.level || '', note: old?.tutor_note || '', hw: old?.hw_done || '', focus: old?.focus || '', prevHw: null };
+  if (!s.group_key) sb.rpc('tutor_prev_homework', { p_session: s.id }).then(({ data }) => { if (data && String(data).trim()) { R.prevHw = String(data).trim(); if (document.getElementById('tr-topics')) window._trRender(); } }).catch(() => null);
   const render = () => {
     const opts = [...new Set([planned, planned + 15, planned + 30, planned + 60, Math.max(15, planned - 15)])].sort((a, b) => a - b);
     document.getElementById('modal-body').innerHTML = `
@@ -699,9 +700,10 @@ function tutorReport(sessionId) {
         ${hmHtml('tr_hm', R.mins)}` : ''}
         <div class="field"><label>اتشرح إيه في الحصة؟</label><textarea id="tr-topics" class="input" rows="3" placeholder="مثال: الدرس التاني في الوحدة الأولى — حل تمارين صفحة 20" oninput="_tr.topics=this.value">${esc(R.topics)}</textarea></div>
         <div class="field"><label>الواجب (اختياري)</label><textarea id="tr-hw" class="input" rows="2" placeholder="مثال: تمارين 1 لـ 5 صفحة 22" oninput="_tr.homework=this.value">${esc(R.homework)}</textarea></div>
-        <div class="field"><label>الطالب عمل واجب الحصة اللي فاتت؟</label><div class="seg-wrap">${Object.entries(T_HW).map(([k, l]) => `<button type="button" class="chip ${R.hw === k ? 'active' : ''}" onclick="_tr.hw=_tr.hw==='${k}'?'':'${k}'; _trRender()">${l}</button>`).join('')}</div>
+        <div class="field"><label>الطالب عمل واجب الحصة اللي فاتت؟${R.prevHw ? ' *' : ''}</label>${R.prevHw ? `<div class="hint" style="margin:-2px 0 6px">الواجب كان: ${esc(R.prevHw.slice(0, 120))}</div>` : ''}<div class="seg-wrap">${Object.entries(T_HW).map(([k, l]) => `<button type="button" class="chip ${R.hw === k ? 'active' : ''}" onclick="_tr.hw=_tr.hw==='${k}'?'':'${k}'; _trRender()">${l}</button>`).join('')}</div>
           <div class="hint">بيظهر لولي الأمر وبيدي الطالب ⭐ في صفحة إنجازاته</div></div>
-        <div class="field"><label>مشاركة الطالب (اختياري)</label><div class="seg-wrap">${Object.entries(T_LEVEL).map(([k, l]) => `<button type="button" class="chip ${R.level === k ? 'active' : ''}" onclick="_tr.level=_tr.level==='${k}'?'':'${k}'; _trRender()">${l}</button>`).join('')}</div></div>` : ''}
+        <div class="field"><label>مستوى الطالب النهارده *</label><div class="seg-wrap">${Object.entries(T_LEVEL).map(([k, l]) => `<button type="button" class="chip ${R.level === k ? 'active' : ''}" onclick="_tr.level=_tr.level==='${k}'?'':'${k}'; _trRender()">${l}</button>`).join('')}</div></div>` : ''}
+        <div class="field"><label>🎯 محتاج يركز على إيه؟ (اختياري — بيوصل لولي الأمر)</label><input id="tr-focus" class="input" value="${esc(R.focus)}" placeholder="مثال: جدول الضرب 7 و8 — قراءة الكلمات الطويلة" oninput="_tr.focus=this.value"></div>
       <div class="field"><label>🔒 ملاحظة للإشراف بس (مش هتوصل لولي الأمر)</label><textarea id="tr-note" class="input" rows="2" oninput="_tr.note=this.value">${esc(R.note)}</textarea></div>
       <div id="form-error" class="err hidden"></div>
       <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="_trSend()">${old ? 'حفظ التعديل' : 'إرسال التقرير للإشراف'}</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>
@@ -714,6 +716,8 @@ function tutorReport(sessionId) {
     if (!R.durChanged) R.mins = planned;
     if (attended && !(R.mins >= 5 && R.mins <= 720)) return formError('اكتبي مدة الحصة صح');
     if (attended && !R.topics.trim()) return formError('اكتبي اتشرح إيه في الحصة — ده اللي بيوصل لولي الأمر');
+    if (attended && !R.level) return formError('اختاري مستوى الطالب النهارده — دوسة واحدة');
+    if (attended && R.prevHw && !R.hw) return formError('الحصة اللي فاتت كان فيها واجب — قوليلنا الطالب عمله ولا لأ');
     const { error } = await sb.rpc('tutor_report_submit', { p_session: s.id, p_attended: attended, p_absent: [...R.absent], p_minutes: attended ? R.mins : null,
       p_topics: attended ? R.topics : null, p_homework: attended ? R.homework : null, p_level: attended ? R.level || null : null, p_note: R.note || null });
     if (error && /already sent/.test(error.message)) return formError('التقرير اتبعت لولي الأمر خلاص ومينفعش يتعدل — لو فيه تصحيح كلّمي الإشراف');
@@ -722,12 +726,13 @@ function tutorReport(sessionId) {
     if (error) throw error;
     if (s.family_block) await sb.rpc('tutor_report_present', { p_session: s.id, p_present: [...R.present] }).catch(() => null);
     if (attended && (R.hw || old?.hw_done)) await sb.rpc('tutor_report_hw', { p_session: s.id, p_hw: R.hw || null }).catch(() => null);
+    if (attended && (R.focus.trim() || old?.focus)) await sb.rpc('tutor_report_focus', { p_session: s.id, p_focus: R.focus.trim() }).catch(() => null);
     const who = s.group_key ? `👥 ${s.group_name || 'مجموعة'}` : s.family_block ? `👨‍👩‍👧 ${kids.filter(k => R.present.has(k.id)).map(k => k.name).join(' و') || s.family_label}` : s.student_name;
     const q = attended && !s.group_key && !s.family_block ? await sessionSeq(s.id) : null;
     const absentNames = members.filter(m => R.absent.has(m.id)).map(m => m.name);
     window._trText = `📝 تقرير حصة ${who}${s.subject ? ' — ' + s.subject : ''} (${T.me.name})
 📅 ${relDayLabel(s.scheduled_at, CAIRO_TZ)} الساعة ${tTime(s.scheduled_at)}
-${attended ? `⏱ ${durLabel(R.mins)}${R.mins !== planned ? ` ⚠️ (المعاد ${durLabel(planned)})` : ''}${q && q.seq ? `\n${seqLine(q)}` : ''}${absentNames.length ? `\n🚫 غاب: ${absentNames.join('، ')}` : ''}\n📚 ${R.topics.trim()}${R.homework.trim() ? `\n✍️ الواجب: ${R.homework.trim()}` : ''}${R.hw && R.hw !== 'none' ? `\n📘 واجب اللي فات: ${T_HW[R.hw]}` : ''}` : '🚫 الطالب ماحضرش'}`;
+${attended ? `⏱ ${durLabel(R.mins)}${R.mins !== planned ? ` ⚠️ (المعاد ${durLabel(planned)})` : ''}${q && q.seq ? `\n${seqLine(q)}` : ''}${absentNames.length ? `\n🚫 غاب: ${absentNames.join('، ')}` : ''}\n📚 ${R.topics.trim()}${R.homework.trim() ? `\n✍️ الواجب: ${R.homework.trim()}` : ''}${R.hw && R.hw !== 'none' ? `\n📘 واجب اللي فات: ${T_HW[R.hw]}` : ''}${R.level ? `\n⭐ المستوى: ${T_LEVEL[R.level]}` : ''}${R.focus.trim() ? `\n🎯 محتاج يركز على: ${R.focus.trim()}` : ''}` : '🚫 الطالب ماحضرش'}`;
     openModal(old ? '✅ اتعدل التقرير' : '✅ التقرير وصل للإشراف', `<p>شكراً 🌷 الإشراف هيراجعه ويبعته لولي الأمر.</p>
       <div class="msg-preview mt">${esc(window._trText)}</div>
       <div class="modal-foot" style="flex-wrap:wrap">${T.me.group ? `<button class="btn btn-wa" onclick="copyAndOpen(window._trText, ${jsq(T.me.group)}); closeModal()">💬 انسخيه وابعتيه على جروب الإشراف</button>` : ''}

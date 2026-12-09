@@ -95,6 +95,15 @@ Deno.serve(async (req) => {
         body: `${String(r.description || '').slice(0, 160)}\nمن مركز الترحيل دوس "📲 توصيل".`, tag: 'relay-' + r.id, url: './', requireInteraction: false }, vapid) });
     }
 
+    if (body.action === 'level_alert') { // تقريرين ورا بعض "محتاج متابعة" لنفس الطالب
+      const { data: r } = await admin.from('session_reports').select('focus, sessions(subject, students(name), tutors(name))').eq('id', body.id).maybeSingle();
+      const se: any = (r as any)?.sessions; if (!se) return json({ sent: 0 });
+      return json({ sent: await push(await supSubs('followup'), {
+        title: `⚠️ ${se.students?.name || 'طالب'} محتاج متابعة — حصتين ورا بعض`,
+        body: `${se.subject || ''} مع ${se.tutors?.name || 'المعلم'}${r?.focus ? ' — ' + String(r.focus).slice(0, 120) : ''}\nكلّم المعلم وطمّن ولي الأمر بخطة.`,
+        tag: 'lvl-' + body.id, url: './', requireInteraction: false }, vapid) });
+    }
+
     if (body.action === 'stale_requests') {
       const { data: rs } = await admin.from('tutor_requests').select('id,created_at,tutors(name)').eq('status', 'pending').lt('created_at', new Date(Date.now() - 3 * 864e5).toISOString()).order('created_at');
       if (!rs?.length) return json({ sent: 0, stale: 0 });

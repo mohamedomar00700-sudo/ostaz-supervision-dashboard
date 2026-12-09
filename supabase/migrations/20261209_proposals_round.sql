@@ -9,3 +9,5 @@
 -- supervisor_notify_prefs: supervisors.notify_prefs jsonb ({requests,relay,claims,joined,storage}: false = مقفول) + supervisor_set_notify_prefs(p jsonb)
 -- tutor_link_inherit: trigger trg_plan_inherit_link — خطة جديدة لمعلم كل طلابه على لينك واحد بتاخد نفس اللينك (وحصصها الجاية)
 --   + tutor_set_link_all(p_link) — المعلم يحط لينكه لكل طلابه اللي مالهمش لينك + ملء لينك د. رانيا لكل طلابها
+-- report_level_focus: level += 'average' · session_reports.focus · tutor_report_focus · tutor_prev_homework · students_need_followup
+--   + trigger trg_level_followup ("محتاج متابعة" مرتين ورا بعض → request-nudges level_alert) · parent_portal بيرجّع focus

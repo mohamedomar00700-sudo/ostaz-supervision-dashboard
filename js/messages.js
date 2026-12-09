@@ -195,7 +195,7 @@ async function openAlertsPanel() {
   openModal('إشعارات الحصص', body);
 }
 const NOTIFY_CATS = [['requests', '📨 طلبات المعلمين وردودهم', 'وملخص الطلبات المتأخرة'], ['relay', '📎 ملفات ورسايل من المعلمين للأسر', ''], ['claims', '💳 إيصالات دفع من أولياء الأمور', ''],
-  ['joined', '🎉 معلم دخل البوابة', ''], ['storage', '📦 تحذير مساحة قاعدة البيانات', '']];
+  ['joined', '🎉 معلم دخل البوابة', ''], ['followup', '⚠️ طالب محتاج متابعة حصتين ورا بعض', ''], ['storage', '📦 تحذير مساحة قاعدة البيانات', '']];
 async function setNotifyPref(k, on) {
   const p = { ...(currentSupervisor?.notify_prefs || {}) }; if (on) delete p[k]; else p[k] = false;
   try { const { error } = await sb.rpc('supervisor_set_notify_prefs', { p }); if (error) throw error; currentSupervisor.notify_prefs = p; showToast(on ? 'هيوصلك ✓' : 'مش هيوصلك تاني'); }
@@ -240,6 +240,7 @@ async function loadAttention() {
     .gte('scheduled_at', now.toISOString()).lt('scheduled_at', todayEnd.toISOString()).order('scheduled_at').limit(1));
   state.nextSession = nxt[0] || null;
   try { state.tutorReqs = await q(sb.from('tutor_requests').select('*').eq('status', 'pending').order('created_at')); } catch (e) { state.tutorReqs = []; }
+  try { const fu = await sb.rpc('students_need_followup'); state.followup = fu.data || []; } catch (e) { state.followup = []; }
   try { state.claims = await q(sb.from('payment_claims').select('*').eq('status', 'pending').order('created_at')); } catch (e) { state.claims = []; }
   try { state.nudgeReplies = await q(sb.from('tutor_nudges').select('*').not('reply', 'is', null).is('reply_seen_at', null).order('replied_at', { ascending: false })); } catch (e) { state.nudgeReplies = []; }
   try { state.reports = await q(sb.from('session_reports').select('*').gte('created_at', new Date(now.getTime() - 40 * 864e5).toISOString()).order('created_at', { ascending: false })); } catch (e) { state.reports = []; }
@@ -294,6 +295,8 @@ function renderAttention() {
   if (tr) items.push(`<button class="att ${trLate ? 'att-warn' : 'att-next'}" onclick="openTutorRequests()">📨 <b>${tr}</b> ${tr === 1 ? 'طلب' : 'طلبات'} من المعلمات مستنية ردك${trLate ? ` <span class="sub">(${trLate} متأخر أو المعلمة فكّرت)</span>` : ''}</button>`);
   const nrp = (state.nudgeReplies || []).length;
   if (nrp) items.push(`<button class="att att-next" onclick="openNudgeReplies()">💬 <b>${nrp}</b> ${nrp === 1 ? 'رد جديد' : 'ردود جديدة'} من المعلمات على أسئلتك</button>`);
+  const fu = (state.followup || []).length;
+  if (fu) items.push(`<button class="att att-warn" onclick="openFollowup()">⚠️ <b>${fu}</b> ${fu === 1 ? 'طالب' : 'طلاب'} "محتاج متابعة" حصتين ورا بعض</button>`);
   const pc = (state.claims || []).length;
   if (pc) items.push(`<button class="att att-warn" onclick="openClaims()">💳 <b>${pc}</b> ${pc === 1 ? 'دفعة مستنية تأكيد' : 'دفعات مستنية تأكيد'} — ولي الأمر رفع إيصال</button>`);
   const mr = (state.missingReports || []).length;
@@ -357,6 +360,14 @@ async function openParentRollout() {
         <div class="sub small">${lbl[r.st]}${r.l?.last_seen ? ' · آخر فتح ' + ago(r.l.last_seen) : r.l ? ' · اتعمل ' + ago(r.l.created_at) : ''}</div></div>
         <button class="btn ${r.st ? 'btn-ghost' : 'btn-brand'} sm" onclick="openParentLink(${jsq(r.f.id)})">${r.st ? 'اللينك' : 'اعمل لينك وابعته'}</button></div></div>`).join('')}</div>`;
   } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(e.message || String(e))}</div>`; }
+}
+function openFollowup() {
+  const list = state.followup || [];
+  openModal('⚠️ طلاب محتاجين متابعة', `<p class="sub">المعلم قيّم الطالب "محتاج متابعة" في آخر حصتين. كلّم المعلم تعرف المشكلة فين، وطمّن ولي الأمر بخطة (حصة زيادة، مراجعة، تغيير طريقة) قبل ما يزهق.</p>
+    <div class="list">${list.map(x => { const st = byId(state.students, x.student_id), t = byId(state.tutors, x.tutor_id), f = byId(state.families, st?.family_id);
+      return `<div class="card item"><div class="item-head"><div><b>${esc(st?.name || '')}</b> <span class="sub small">· ${esc(x.subject || '')} · ${esc(f?.name || '')}</span>
+        <div class="sub small">${esc(t?.name || '')} · آخر حصة ${ago(x.last_at)}</div>${x.focus ? `<div class="small">🎯 ${esc(x.focus)}</div>` : ''}</div>
+        ${t ? `<button class="btn btn-ghost sm" onclick="openTutorNudge({ tutor_id: ${jsq(t.id)} })">💬 كلّم المعلم</button>` : ''}</div></div>`; }).join('') || '<div class="empty">مفيش 👌</div>'}</div>`);
 }
 async function openClaims() {
   const list = state.claims || [];
