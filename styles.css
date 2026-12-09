@@ -509,3 +509,5 @@ h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM
 .t-wk{padding:10px 12px} .t-wk-today{border-color:var(--brand,#2563eb)} .t-wk-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .t-wk-s{background:var(--soft,rgba(37,99,235,.08));border-radius:8px;padding:3px 8px;font-size:13px} .t-wk-done{opacity:.6}
 .t-ack{border:1px dashed var(--brand,#2563eb)}
+.t-add-row{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px} .t-add-row .btn{width:100%}
+.t-new-stu{border:1.5px dashed var(--brand,#2563eb);background:var(--soft,rgba(37,99,235,.05))}

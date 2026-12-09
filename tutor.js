@@ -269,7 +269,7 @@ function tutorRender() {
         ${needRep.filter(s => !occ.some(o => o.id === s.id)).map(s => `<div class="item-head mt" style="gap:8px"><span>${esc(s.group_key ? '👥 ' + (s.group_name || 'مجموعة') : s.student_name)} <span class="sub small">${esc(relDayLabel(s.scheduled_at, CAIRO_TZ))} ${tTime(s.scheduled_at)}</span></span>${tRepBtn(s)}</div>`).join('')}</div>` : ''}
       ${tAvailNudgeHtml()}
       ${tutorRequestsHtml()}
-      <div class="actions mb"><button class="btn btn-ghost sm" onclick="tutorPickForAdd()">➕ عملتي حصة مش ظاهرة هنا؟ سجّليها</button></div>
+      <div class="t-add-row mb"><button class="btn btn-ghost" onclick="tutorPickForAdd()">➕ حصة مش متسجلة</button><button class="btn btn-brand" onclick="tutorNewStudent()">🆕 طالب جديد</button></div>
       <div class="chips mb"><button class="chip ${!T.weekView ? 'active' : ''}" onclick="T.weekView=false; tutorRender()">📋 بالتفصيل</button><button class="chip ${T.weekView ? 'active' : ''}" onclick="T.weekView=true; tutorRender()">🗓️ الأسبوع كله</button></div>
       ${T.weekView ? tWeekHtml() : days.length ? days.map(k => `<div class="section-title"><h2>${k === todayKey ? 'النهارده' : esc(relDayLabel(byDay[k][0].scheduled_at, CAIRO_TZ))}</h2></div>
         <div class="list">${byDay[k].map(s => tutorSessionCard(s)).join('')}</div>`).join('')
@@ -279,7 +279,10 @@ function tutorRender() {
     el.innerHTML = tAvailHtml(); tGridBind();
   } else if (T.tab === 'students') {
     const rows = T.students;
-    el.innerHTML = `<p class="sub small">حطي لينك الحصة الثابت (زوم / جوجل ميت) لكل طالب مرة واحدة، وهيظهر في كل حصصه الجاية وفي رسايل التذكير.</p>
+    el.innerHTML = `<div class="card item t-new-stu"><div class="item-head"><div><b>🆕 بدأتي مع طالب مش في القايمة؟</b>
+        <div class="sub small">سجّلي أول حصة معاه (الاسم والمادة واللي اتعمل)، والإشراف يربطه بملفه وهيظهر هنا.</div></div>
+        <button class="btn btn-brand sm" onclick="tutorNewStudent()">سجّليه</button></div></div>
+      <p class="sub small">حطي لينك الحصة الثابت (زوم / جوجل ميت) لكل طالب مرة واحدة، وهيظهر في كل حصصه الجاية وفي رسايل التذكير.</p>
       <div class="list">${rows.map(r => `<div class="card item"><div class="item-head"><div><div class="item-title">${esc(r.student_name)}</div>
           <div class="sub small">${esc(r.grade || '')} · ${esc(r.subject || '')}${r.en ? ' <span class="badge b-en">EN</span>' : ''}${r.weekly ? ` · ${r.weekly} حصص/أسبوع` : ''}</div></div>
           <span class="sub small">${r.rate != null ? fmt(r.rate) + ' ج/ساعة' : ''}</span></div>
@@ -488,8 +491,8 @@ function tutorPickForAdd() {
   if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بتبعت الطلبات من حسابها');
   const rows = T.students || [];
   openModal('➕ حصة مش متسجلة', `<p class="sub small">اختاري الطالب، وبعدها اليوم والساعة والمدة (لو الحصة اتعملت خلاص اختاري معادها اللي فات). الطلب بيروح للإشراف يوافق عليه، وبعدها تقدري تكتبي التقرير.</p>
-    <div class="list">${rows.map(r => `<button class="card item" style="text-align:right;width:100%;cursor:pointer" onclick="tutorRequest(null, ${jsq(r.student_id)}, ${jsq(r.subject || '')}, 'add_session')"><b>${esc(r.student_name)}</b> <span class="sub small">· ${esc(r.subject || '')}</span></button>`).join('')}
-      <button class="card item" style="text-align:right;width:100%;cursor:pointer;border-style:dashed" onclick="tutorNewStudent()"><b>🆕 طالب جديد مش في القايمة</b><div class="sub small">اكتبي اسمه والمادة واللي اتعمل في الحصة، والإشراف يكمّل الباقي</div></button></div>`);
+    <div class="list"><button class="card item t-new-stu" style="text-align:right;width:100%;cursor:pointer" onclick="tutorNewStudent()"><b>🆕 طالب جديد مش في القايمة</b><div class="sub small">اكتبي اسمه والمادة واللي اتعمل في الحصة، والإشراف يكمّل الباقي</div></button>
+      ${rows.map(r => `<button class="card item" style="text-align:right;width:100%;cursor:pointer" onclick="tutorRequest(null, ${jsq(r.student_id)}, ${jsq(r.subject || '')}, 'add_session')"><b>${esc(r.student_name)}</b> <span class="sub small">· ${esc(r.subject || '')}</span></button>`).join('')}</div>`);
 }
 // حصة مع طالب جديد لسه مش مربوط بالمعلمة: بتسجل الاسم + المادة + التقرير، والإشراف بيربطه بالطالب الصح وقت الموافقة
 function tutorNewStudent() {
