@@ -368,6 +368,10 @@ function tutorEditLink(studentId, subject, current) {
     if (v && !/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(v)) return formError('اللينك مش مظبوط');
     const { data, error } = await sb.rpc('tutor_set_link', { p_student: studentId, p_subject: subject, p_link: v });
     if (error) throw error;
+    const others = v ? (T.students || []).filter(r => r.student_id !== studentId && !r.meeting_link) : [];
+    if (others.length && confirm(`ده لينكك الثابت لكل الطلاب؟\nفيه ${others.length} ${others.length === 1 ? 'طالب' : 'طلاب'} معاكي مالهمش لينك (${others.map(r => r.student_name).join('، ')}) — نحطّه ليهم كمان؟`)) {
+      const r2 = await sb.rpc('tutor_set_link_all', { p_link: v }); if (r2.error) throw r2.error;
+    }
     closeModal(); showToast(v ? `تم الحفظ ✓${data ? ` واتحط في ${data} حصة جاية` : ''}` : 'اتشال اللينك'); tutorRefresh();
   });
 }

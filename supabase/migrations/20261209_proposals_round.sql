@@ -7,3 +7,5 @@
 -- parent_claims_list: parent_claims(p_token) → آخر 10 إيصالات للأسرة (60 يوم)
 -- tutor_month_acks: (tutor_id, month) status ok/dispute + tutor_month_ack(p_month,p_status,p_hours,p_amount,p_note) — الاعتراض بيعمل tutor_requests kind='other'
 -- supervisor_notify_prefs: supervisors.notify_prefs jsonb ({requests,relay,claims,joined,storage}: false = مقفول) + supervisor_set_notify_prefs(p jsonb)
+-- tutor_link_inherit: trigger trg_plan_inherit_link — خطة جديدة لمعلم كل طلابه على لينك واحد بتاخد نفس اللينك (وحصصها الجاية)
+--   + tutor_set_link_all(p_link) — المعلم يحط لينكه لكل طلابه اللي مالهمش لينك + ملء لينك د. رانيا لكل طلابها
