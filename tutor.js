@@ -50,7 +50,7 @@ async function enterTutor(me) {
   document.getElementById('view-tutor').classList.remove('hidden');
   document.getElementById('tutor-name').textContent = me.name;
   await registerSW();
-  if (T_URL_TAB === 'avail' && !T._urlTabDone) { T._urlTabDone = true; T.tab = 'avail'; document.querySelectorAll('#tutor-tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'avail')); }
+  if (['avail', 'students', 'money', 'today'].includes(T_URL_TAB) && !T._urlTabDone) { T._urlTabDone = true; T.tab = T_URL_TAB; document.querySelectorAll('#tutor-tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.tab === T_URL_TAB)); }
   await tutorRefresh();
   tutorAlertIcon();
   if (!window._ttick) window._ttick = setInterval(() => { if (!document.hidden && T.tab === 'today') tutorRender(); }, 60000);
@@ -256,7 +256,7 @@ function tutorRender() {
     const todayList = (byDay[todayKey] || []).filter(s => !tCancelled(s));
     const next = occ.find(s => !tCancelled(s) && s.status === 'scheduled' && new Date(s.scheduled_at).getTime() > Date.now());
     const needRep = tOcc(T.week).filter(s => !tCancelled(s) && tStarted(s) && !tRepFor(s) && new Date(s.scheduled_at).getTime() > Date.now() - 7 * 864e5);
-    el.innerHTML = `${(T.occ || []).map(o => o.kind === 'feature_avail' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
+    el.innerHTML = `${(T.occ || []).map(o => o.kind === 'feature_avail' || o.kind === 'feature_newstu' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
       ${tNudgesHtml()}
       <div class="stats">
         <div class="card stat"><div class="v num">${fmtU(todayList.reduce((a, s) => a + tDur(s), 0) / 60)}</div><div class="l">حصص النهارده${todayList.length ? ` <span class="small">(${todayList.length} ${todayList.length === 1 ? 'لقاء' : 'لقاءات'})</span>` : ''}</div></div>
@@ -861,8 +861,9 @@ function tFeatAvailCard(o) { // كارت "جديد ✨" بزرار يودّي ع
     <div class="occ-title">${esc(o.title)}</div>
     <div class="occ-msg">${esc(o.message)}</div>
     <div class="actions" style="justify-content:center;margin-top:12px">
-      <button class="btn btn-brand sm" onclick="tutorOccSeen(${jsq(o.id)}); tutorTab('avail')">🗓️ سجّلي مواعيدك دلوقتي</button>
-      <button class="btn btn-ghost sm" onclick="tutorOccSeen(${jsq(o.id)})">بعدين</button></div>
+      ${o.kind === 'feature_newstu' ? `<button class="btn btn-brand sm" onclick="tutorOccSeen(${jsq(o.id)}); tutorTab('students')">🎒 وريني فين</button>`
+        : `<button class="btn btn-brand sm" onclick="tutorOccSeen(${jsq(o.id)}); tutorTab('avail')">🗓️ سجّلي مواعيدك دلوقتي</button>`}
+      <button class="btn btn-ghost sm" onclick="tutorOccSeen(${jsq(o.id)})">${o.kind === 'feature_newstu' ? 'تمام 👍' : 'بعدين'}</button></div>
   </div>`;
 }
 function tAvailNudgeHtml() {
