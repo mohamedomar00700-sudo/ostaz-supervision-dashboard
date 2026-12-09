@@ -554,7 +554,7 @@
       data = null; error = null;
       const sup = (typeof currentSupervisor !== 'undefined' && currentSupervisor) || {};
       const who = sup.name ? `(ملاحظة للمساعد مش جزء من الرسالة: اللي بيكلمك ${sup.gender === 'm' ? 'مشرف راجل اسمه' : 'مشرفة اسمها'} ${String(sup.name).split(' ')[0]} — كلّمه${sup.gender === 'm' ? '' : 'ا'} بصيغة ${sup.gender === 'm' ? 'المذكر' : 'المؤنث'} في reply والأسئلة، وكلمة "المشرفة" في القواعد معناها ${sup.gender === 'm' ? 'هو' : 'هي'}.)\n` : '';
-      const rules = '(قاعدة المواد للمساعد: من أولى لتامن المادة اسمها "علوم" — أو "ساينس" لو منهج لغات — مش أحياء ولا فيزياء ولا كيمياء. لو اتكتب أحياء/فيزياء/كيمياء لطالب صف تامن أو أقل، اسأل بخيارات قبل التسجيل، وحدّد المادة من الصف والتقارير ومواد الطالب المسجلة.)\n';
+      const rules = '(قاعدة المواد للمساعد: من أولى لتامن المادة اسمها "علوم" — أو "ساينس" لو منهج لغات — مش أحياء ولا فيزياء ولا كيمياء — ما عدا المنهج الأمريكي/الدولي اللي ممكن يقسّمها. لو اتكتب أحياء/فيزياء/كيمياء لطالب صف تامن أو أقل في منهج عربي/إماراتي، اسأل بخيارات قبل التسجيل، وحدّد المادة من الصف والتقارير ومواد الطالب المسجلة.)\n';
       try { ({ data, error } = await sb.functions.invoke('saqqour-ai', { body: { text: who + rules + text, history: AI.hist } })); } catch (err) { error = err; }
       if (!(error && (/Failed to send|fetch|network/i.test(String(error.message || error)) || [502, 503, 504, 546].includes(Number(error.context?.status))))) break;
     }
