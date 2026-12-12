@@ -971,6 +971,14 @@ async function closeDayAllDone() {
 }
 
 /* ----- 🧑‍🏫 متابعة دخول المعلمين البوابة: اتبعتله دعوة ← دخل ← سجّل مواعيده ← أول تقرير ----- */
+// حالة جهاز المعلم آخر مرة فتح البوابة: متثبتة؟ الإشعارات؟
+function devLine(t) {
+  if (!t.portal_device_at) return '<span class="sub">📵 لسه مافتحش البوابة من بعد التحديث — مش معروف حالة الإشعارات</span>';
+  const dv = { ios: 'آيفون', android: 'أندرويد', desktop: 'كمبيوتر/تابلت' }[t.portal_device] || '';
+  const inst = t.portal_installed ? '<span class="pos">📲 متثبتة</span>' : t.portal_device === 'desktop' ? '<span class="sub">🌐 من المتصفح</span>' : '<span class="warn-txt">🌐 من المتصفح (مش متثبتة)</span>';
+  const pu = { granted: '<span class="pos">🔔 الإشعارات شغالة</span>', denied: '<span class="neg">🔕 الإشعارات مرفوضة</span>', unsupported: '<span class="neg">🔕 الإشعارات مش مدعومة هنا</span>' }[t.portal_push] || '<span class="warn-txt">🔕 الإشعارات مقفولة</span>';
+  return `${dv} · ${inst} · ${pu}`;
+}
 async function openTutorRollout() {
   openModal('🧑‍🏫 بوابة المعلمين', '<div class="empty">جاري التحميل…</div>');
   try {
@@ -980,18 +988,19 @@ async function openTutorRollout() {
     const act = new Set(state.plans.filter(p => p.tutor_id).map(p => p.tutor_id));
     const rows = state.tutors.filter(t => act.has(t.id) || t.user_id).map(t => {
       const i = inv.find(x => x.tutor_id === t.id);
-      const st = [!!i || !!t.user_id, !!t.user_id, avS.has(t.id), !!repBy[t.id]];
+      const st = [!!i || !!t.user_id, !!t.user_id, t.portal_push === 'granted', avS.has(t.id), !!repBy[t.id]];
       return { t, i, st, n: st.filter(Boolean).length };
     }).sort((a, b) => a.n - b.n || String(a.t.name).localeCompare(b.t.name, 'ar'));
     const cnt = k => rows.filter(r => r.st[k]).length;
-    const steps = ['📩 دعوة', '🔓 دخل البوابة', '🗓️ سجّل مواعيده', '📝 أول تقرير'];
+    const steps = ['📩 دعوة', '🔓 دخل البوابة', '🔔 الإشعارات', '🗓️ سجّل مواعيده', '📝 أول تقرير'];
     document.getElementById('modal-body').innerHTML = `<p class="sub">المعلمين اللي ليهم طلاب حاليين — مين وصل لفين في البوابة. ابدأ باللي فوق.</p>
       <div class="chips mb">${steps.map((l, k) => `<span class="chip">${l} ${cnt(k)}/${rows.length}</span>`).join('')}</div>
       <div class="list">${rows.map(r => `<div class="card item"><div class="item-head"><div><b>${esc(r.t.name)}</b>
         <div class="small">${steps.map((l, k) => `<span class="${r.st[k] ? 'pos' : 'sub'}">${r.st[k] ? '✓' : '○'} ${l.replace(/^\S+\s/, '').replace('مواعيده', isMaleTutor(r.t) ? 'مواعيده' : 'مواعيدها')}</span>`).join(' · ')}</div>
-        <div class="sub small">${r.t.user_id ? (r.t.portal_joined_at ? 'دخل ' + ago(r.t.portal_joined_at) : 'على البوابة') : r.i ? 'الدعوة اتعملت ' + ago(r.i.created_at) : 'لسه مفيش دعوة'}</div></div>
+        <div class="sub small">${r.t.user_id ? (r.t.portal_joined_at ? 'دخل ' + ago(r.t.portal_joined_at) : 'على البوابة') : r.i ? 'الدعوة اتعملت ' + ago(r.i.created_at) : 'لسه مفيش دعوة'}${r.t.portal_last_seen ? ' · آخر فتح ' + ago(r.t.portal_last_seen) : ''}</div>
+        ${r.t.user_id ? `<div class="small">${devLine(r.t)}</div>` : ''}</div>
         ${!r.t.user_id ? `<button class="btn ${r.i ? 'btn-ghost' : 'btn-brand'} sm" onclick="openTutorInvite(${jsq(r.t.id)})">${r.i ? 'الدعوة' : 'ابعت دعوة'}</button>`
-          : !r.st[2] || !r.st[3] ? `<button class="btn btn-ghost sm" onclick="openTutorNudge({ tutor_id: ${jsq(r.t.id)} })">🔔 فكّره</button>` : ''}</div></div>`).join('') || '<div class="empty">مفيش</div>'}</div>`;
+          : !r.st[2] || !r.st[3] || !r.st[4] ? `<button class="btn btn-ghost sm" onclick="openTutorNudge({ tutor_id: ${jsq(r.t.id)} })">🔔 فكّره</button>` : ''}</div></div>`).join('') || '<div class="empty">مفيش</div>'}</div>`;
   } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(dbError(e))}</div>`; }
 }
 

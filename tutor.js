@@ -16,7 +16,7 @@ const T_MASC = [['مش محتاجة', 'مش محتاج'], ['مشغولة فيه'
   ['بوابة المعلمات', 'بوابة المعلمين'], ['احتجتي', 'احتجت'], ['اسألي', 'اسأل'], ['بتعمليها', 'بتعملها'], ['تجرّبي', 'تجرّب'], ['جرّبي', 'جرّب'], ['تحبي', 'تحب'], ['تخرجي', 'تخرج'], ['تراجعي', 'تراجع'],
   ['تسجّلي', 'تسجّل'], ['تكلميهم', 'تكلمهم'], ['تنسخيه', 'تنسخه'], ['تنسخيها', 'تنسخها'], ['جاوبي', 'جاوب'], ['راجعيها', 'راجعها'], ['راجعي', 'راجع'], ['سيبيه', 'سيبه'], ['عرفتي', 'عرفت'],
   ['فعّليه', 'فعّله'], ['وابعتيها', 'وابعتها'], ['ابعتيها', 'ابعتها'], ['وتنفّذيه', 'وتنفّذه'], ['تنفّذي', 'تنفّذ'], ['نفّذي', 'نفّذ'], ['الزقي', 'الزق'], ['تعمليها', 'تعملها'], ['تعملي', 'تعمل'], ['عملتيها', 'عملتها'],
-  ['لاقيتي', 'لاقيت'], ['تلاقي', 'تلاقي'], ['خلّي', 'خلّي'], ['قوليلي', 'قولّي'], ['قولي', 'قول'], ['استني', 'استنى'], ['متقلقيش', 'متقلقش'], ['ارجعي', 'ارجع'], ['اسمعي', 'اسمع'], ['اتكلمي', 'اتكلم'], ['بعتي', 'بعت']];
+  ['لاقيتي', 'لاقيت'], ['تلاقي', 'تلاقي'], ['خلّي', 'خلّي'], ['قوليلي', 'قولّي'], ['قولي', 'قول'], ['استني', 'استنى'], ['متقلقيش', 'متقلقش'], ['ارجعي', 'ارجع'], ['اسمعي', 'اسمع'], ['اتكلمي', 'اتكلم'], ['بعتي', 'بعت'], ['ثبّتي', 'ثبّت'], ['انزلي', 'انزل'], ['وريني', 'وريني']];
 const T_MASC_RE = new RegExp(`(^|[^\u0600-\u06FF])(${T_MASC.map(x => x[0]).sort((a, b) => b.length - a.length).join('|')})(?=$|[^\u0600-\u06FF])`, 'g');
 const T_MASC_MAP = Object.fromEntries(T_MASC);
 // مين اللي بيستخدم دلوقتي: معلم في البوابة، ولا مشرف (للمساعد صقّور والجولة بس)
@@ -263,7 +263,7 @@ function tutorRender() {
         <div class="card stat"><div class="v num">${fmtU(todayList.filter(s => s.status === 'done').reduce((a, s) => a + tDur(s), 0) / 60)}</div><div class="l">اتسجلت تمت</div></div>
         <div class="card stat"><div class="v" style="font-size:17px">${next ? tTime(next.scheduled_at) : '—'}</div><div class="l">${next ? 'الحصة الجاية: ' + esc(next.group_key ? next.group_name || 'مجموعة' : next.student_name) : 'مفيش حصص جاية'}</div></div>
       </div>
-      ${T.pushOff ? `<div class="card item" style="border-color:var(--danger)"><b>🔕 الإشعارات مقفولة على الموبايل ده</b><div class="sub small">فعّليها عشان يوصلك تذكير قبل كل حصة وتذكير بتقرير الحصة.</div><button class="btn btn-brand sm mt" onclick="tutorAlertsPanel()">🔔 فعّلي الإشعارات</button></div>` : ''}
+      ${tSetupCard()}
       ${needRep.length ? `<div class="card item rep-nudge"><b>📝 ${needRep.length === 1 ? 'فيه حصة محتاجة تقرير' : `فيه ${needRep.length} حصص محتاجة تقرير`}</b>
         <div class="sub small">اكتبي تقرير قصير بعد كل حصة (المدة واللي اتشرح والواجب) — الإشراف بيبعته لولي الأمر، وكده حسابك بيتأكد أول بأول.</div>
         ${needRep.filter(s => !occ.some(o => o.id === s.id)).map(s => `<div class="item-head mt" style="gap:8px"><span>${esc(s.group_key ? '👥 ' + (s.group_name || 'مجموعة') : s.student_name)} <span class="sub small">${esc(relDayLabel(s.scheduled_at, CAIRO_TZ))} ${tTime(s.scheduled_at)}</span></span>${tRepBtn(s)}</div>`).join('')}</div>` : ''}
@@ -395,7 +395,7 @@ async function tutorAlertsPanel() {
     <div class="modal-foot"><button class="btn btn-brand" id="push-enable" onclick="tutorEnablePush()">🔔 تفعيل الإشعارات</button></div>`;
   openModal('تذكير الحصص', body);
 }
-async function tutorEnablePush() { await enablePush(); await tutorAlertIcon(); tutorAlertsPanel(); }
+async function tutorEnablePush() { await enablePush(); await tutorAlertIcon(); T._pinged = false; tutorBadge(); tutorAlertsPanel(); }
 async function tutorTestPush() {
   try { const { data, error } = await sb.functions.invoke('session-alerts', { body: { action: 'test' } }); if (error) throw error;
     showToast(data.sent ? 'اتبعت إشعار تجريبي ✓' : 'مفيش جهاز مفعّل', !data.sent); } catch (e) { showToast('فشل: ' + (e.message || e), true); }
@@ -776,7 +776,43 @@ async function tutorBadge() {
   document.title = (n ? `(${n}) ` : '') + 'بوابة المعلمات — أستاذ أونلاين';
   let off = false;
   try { off = typeof Notification === 'undefined' || Notification.permission !== 'granted' || !(await currentPushSub()); } catch (e) { off = true; }
-  if (off !== !!T.pushOff) { T.pushOff = off; if (T.tab === 'today') tutorRender(); }
+  const inst = isStandalone();
+  if (off !== !!T.pushOff || inst !== T.installed) { T.pushOff = off; T.installed = inst; if (T.tab === 'today') tutorRender(); }
+  // بنبلّغ الإشراف: متثبتة؟ الإشعارات شغالة؟ (مرة كل فتحة)
+  if (!T._pinged) { T._pinged = true;
+    const push = typeof Notification === 'undefined' || !pushSupported() ? 'unsupported' : off && Notification.permission === 'granted' ? 'default' : Notification.permission;
+    const dev = isIOS ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : 'desktop';
+    sb.rpc('tutor_device_ping', { p_installed: inst, p_push: push, p_device: dev }).then(() => null, () => null);
+    // لو التجهيز ناقص: نفتح شاشة الخطوات مرة في اليوم (الإذن نفسه لازم بدوسة من المعلمة — المتصفح مش بيسمح يتفتح لوحده)
+    const need = (isIOS && !inst) || (pushSupported() && off && Notification.permission !== 'denied');
+    let last = null; try { last = localStorage.getItem('t_setup_nag'); } catch (e) {}
+    if (need && last !== new Date().toDateString()) { try { localStorage.setItem('t_setup_nag', new Date().toDateString()); } catch (e) {} setTimeout(() => { if (document.getElementById('modal')?.classList.contains('hidden')) tutorSetupPanel(); }, 1500); }
+  }
+}
+// تثبيت البوابة كتطبيق: أندرويد بيدّينا زرار تثبيت مباشر، الآيفون لازم خطوات Safari
+let tInstallEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); tInstallEvt = e; if (typeof T !== 'undefined' && T.tab === 'today' && document.getElementById('tutor-body')) tutorRender(); });
+window.addEventListener('appinstalled', () => { tInstallEvt = null; if (typeof T !== 'undefined') { T.installed = true; T._pinged = false; tutorBadge(); } });
+async function tutorInstall() {
+  if (!tInstallEvt) return tutorSetupPanel();
+  tInstallEvt.prompt(); const r = await tInstallEvt.userChoice.catch(() => null); tInstallEvt = null;
+  if (r?.outcome === 'accepted') showToast('اتثبّتت ✓ — افتحي البوابة من الأيقونة الجديدة'); tutorRender();
+}
+function tSetupCard() {
+  if (T.preview) return '';
+  const iosNeed = isIOS && !isStandalone(), andInst = !isIOS && !isStandalone() && /Android/i.test(navigator.userAgent);
+  if (iosNeed) return `<div class="card item t-setup"><b>📲 خطوة مهمة: ثبّتي البوابة على الشاشة الرئيسية</b><div class="sub small">على الآيفون، التذكيرات قبل الحصة مش بتوصل غير لو البوابة متثبتة كتطبيق.</div><button class="btn btn-brand sm mt" onclick="tutorSetupPanel()">وريني إزاي (3 خطوات)</button></div>`;
+  if (T.pushOff) return `<div class="card item t-setup"><b>🔕 الإشعارات مقفولة على الموبايل ده</b><div class="sub small">فعّليها عشان يوصلك تذكير قبل كل حصة بـ 15 دقيقة وتذكير بتقرير الحصة.</div><div class="actions mt"><button class="btn btn-brand sm" onclick="tutorAlertsPanel()">🔔 فعّلي الإشعارات</button>${andInst ? `<button class="btn btn-ghost sm" onclick="tutorInstall()">📲 ثبّتي التطبيق</button>` : ''}</div></div>`;
+  if (andInst && tInstallEvt) return `<div class="card item t-setup"><b>📲 ثبّتي البوابة كتطبيق</b><div class="sub small">هتفتح من أيقونة على الموبايل من غير المتصفح.</div><button class="btn btn-brand sm mt" onclick="tutorInstall()">ثبّتي دلوقتي</button></div>`;
+  return '';
+}
+function tutorSetupPanel() {
+  if (T.preview) return;
+  if (isIOS && !isStandalone()) return openModal('📲 تثبيت البوابة على الآيفون', `<p>عشان يوصلك <b>تذكير قبل كل حصة</b> حتى والموبايل مقفول:</p>
+    <ol class="steps"><li>افتحي البوابة في <b>Safari</b> (مش من جوه الواتساب — دوسي على اللينك ← "فتح في Safari").</li>
+      <li>دوسي زرار المشاركة <b>⬆︎</b> اللي تحت.</li><li>انزلي واختاري <b>"إضافة إلى الشاشة الرئيسية"</b> ← "إضافة".</li>
+      <li>افتحي البوابة من <b>الأيقونة الجديدة</b> وسجّلي دخول، وهيظهرلك زرار تفعيل الإشعارات.</li></ol>`);
+  return tutorAlertsPanel();
 }
 
 /* ----- 📊 أدائي (المعلمة بتشوف أرقامها هي بس) ----- */

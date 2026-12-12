@@ -11,3 +11,4 @@
 --   + tutor_set_link_all(p_link) — المعلم يحط لينكه لكل طلابه اللي مالهمش لينك + ملء لينك د. رانيا لكل طلابها
 -- report_level_focus: level += 'average' · session_reports.focus · tutor_report_focus · tutor_prev_homework · students_need_followup
 --   + trigger trg_level_followup ("محتاج متابعة" مرتين ورا بعض → request-nudges level_alert) · parent_portal بيرجّع focus
+-- tutor_device_ping: tutors.portal_installed / portal_push / portal_device / portal_device_at + tutor_device_ping(p_installed,p_push,p_device) — البوابة بتبلّغ كل فتحة
