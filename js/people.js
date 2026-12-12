@@ -415,7 +415,7 @@ ${cycle === 'prepaid' ? 'كشف رصيد الباقة' : 'فاتورة حصص'} 
 ${lines || '— لا توجد حصص منفذة في الفترة —'}
 
 عدد الحصص: ${fmtU(unitsOf(bill))} (الساعة = حصة) · إجمالي الوقت: ${mins ? durLabel(mins) : '0'}${freeMins ? `\n＋ ${durLabel(freeMins)} ${free.every(x => x.kind === 'trial') ? 'تجريبية مجانية' : 'مش محسوبة عليكم'} 🎁` : ''}
-إجمالي الحصص: *${fmt(total, 2)} ${cur}*${Math.abs(prevShown) >= 0.01 ? `\n${prevShown < 0 ? 'متبقي من الحساب السابق' : 'رصيد سابق لصالحكم'}: ${fmt(Math.abs(prevShown), 2)} ${cur}` : ''}${cashShown >= 0.01 ? `\nالمدفوع: ${fmt(cashShown, 2)} ${cur}` : ''}${discOf(tx) ? `\nخصم: ${fmt(discOf(tx), 2)} ${cur} 🎁` : ''}
+إجمالي الحصص: *${fmt(total, 2)} ${cur}*${Math.abs(prevShown) >= 0.01 ? `\n${prevShown < 0 ? 'متبقي من الحساب السابق' : prevShown < 1 ? 'خصم كسور سابق' : 'رصيد سابق لصالحكم'}: ${fmt(Math.abs(prevShown), 2)} ${cur}` : ''}${cashShown >= 0.01 ? `\nالمدفوع: ${fmt(cashShown, 2)} ${cur}` : ''}${discOf(tx) ? `\nخصم: ${fmt(discOf(tx), 2)} ${cur} 🎁` : ''}
 ${bal < 0 ? `المطلوب سداده: *${fmt(-bal, 2)} ${cur}*${egpLine}` : `الرصيد لصالحكم: *${fmt(bal, 2)} ${cur}*`}${bal < 0 && cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
 
 ${closing}
@@ -448,6 +448,7 @@ async function openFamilyDues(familyId, detailed = false) {
       studIds.length ? fetchAll(() => sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done').order('scheduled_at').order('id')) : [],
       q(sb.from('family_transactions').select('*').eq('family_id', familyId))]);
     let credit = tx.reduce((a, t) => a + (t.type === 'refund' ? -1 : 1) * Number(t.amount), 0);
+    const discTot = tx.filter(t => t.type === 'discount').reduce((a, t) => a + Number(t.amount), 0); // خصومات (زي خصم الكسر) — مش "رصيد لصالحهم"
     const c = COUNTRIES[f.country] || COUNTRIES['مصر'];
     const mKey = d => d.toLocaleDateString('en-CA', { timeZone: c.tz || CAIRO_TZ }).slice(0, 7);
     const months = {}; // شهر → { all: حصصه، amt: إجمالي، due: المتبقي منه }
@@ -462,7 +463,7 @@ async function openFamilyDues(familyId, detailed = false) {
       const lines = detailed
         ? m.all.map(x => { const v = sessionView(x); return `• ${new Date(x.scheduled_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', timeZone: c.tz })} — ${v.st?.name || ''}${x.subject ? ': ' + x.subject : ''}${x.group_key ? ' 👥' : ''} — ${durLabel(sMins(x))} = ${fmt(charges(x).fam, 2)} ${cur}`; }).join('\n')
         : perStudentSummary(m.all).map(y => `• *${y.st?.name || ''}*: ${nSess(y.n)} (${Object.entries(y.subj).map(([s2, n]) => `${s2} ${n}`).join('، ')}) — ${durLabel(y.mins)} = ${fmt(y.amt, 2)} ${cur}`).join('\n');
-      return `📅 *حساب ${mName(k)}*\n${lines}\nإجمالي الشهر: ${fmt(part ? m.amt : m.due, 2)} ${cur}${!part && m.amt - m.due >= 0.01 ? ` (بعد ${fmt(m.amt - m.due, 2)} رصيد سابق لصالحكم)` : ''}${part ? `\nاتدفع منه: ${fmt(m.amt - m.due, 2)} ${cur} — المتبقي: *${fmt(m.due, 2)} ${cur}*` : ''}`; };
+      return `📅 *حساب ${mName(k)}*\n${lines}\nإجمالي الشهر: ${fmt(part ? m.amt : m.due, 2)} ${cur}${!part && m.amt - m.due >= 0.01 ? ` (بعد ${m.amt - m.due <= discTot + 0.001 ? `خصم ${m.amt - m.due < 1 ? 'الكسر ' : ''}${fmt(m.amt - m.due, 2)}` : `${fmt(m.amt - m.due, 2)} من دفعة سابقة`})` : ''}${part ? `\nاتدفع منه: ${fmt(m.amt - m.due, 2)} ${cur} — المتبقي: *${fmt(m.due, 2)} ${cur}*` : ''}`; };
     const egp = cur !== 'EGP' && !!f.invoice_egp, rate = egp ? (Number(_invRate[familyId]) || Math.round(fxRate(cur) * 100) / 100) : 0;
     const text = open.length ? `السلام عليكم ورحمة الله 🌷
 كشف حساب ${f.name}${open.length > 1 ? ` (${open.map(mName).join(' + ')})` : ` — ${mName(open[0])}`}
