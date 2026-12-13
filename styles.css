@@ -517,3 +517,5 @@ h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM
 .p-pay details.p-pm summary{cursor:pointer;padding:4px 0}
 .p-pm-row{display:grid;grid-template-columns:minmax(80px,auto) 1fr auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line,#eee)}
 .p-pm-row b{word-break:break-all;text-align:left}
+
+.inv-warn{border:1.5px solid var(--bad,#c33);background:color-mix(in srgb,var(--bad,#c33) 8%,transparent)}

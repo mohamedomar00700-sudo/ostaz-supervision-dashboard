@@ -783,7 +783,7 @@ function finCollectHtml() {
       <div class="item-head"><div class="item-title">${esc(x.f.name)}</div>
         <span class="badge ${x.rem > 0.01 ? (x.c > 0.01 ? 'b-pending' : 'b-cancel') : 'b-done'}">${x.rem > 0.01 ? (x.c > 0.01 ? 'دفعت جزء' : 'لسه مادفعتش') : 'اتحصّل ✓'}</span></div>
       <div class="meta"><span>عليها: <b class="num"><bdi>${fmt(x.b, 2)} ${x.cur}</bdi></b></span><span>اتحصّل: <b class="num pos"><bdi>${fmt(x.c, 2)} ${x.cur}</bdi></b></span>${x.rem > 0.01 ? `<span>لسه: <b class="num neg"><bdi>${fmt(x.rem, 2)} ${x.cur}</bdi></b></span>` : ''}${x.adv > 0.01 ? `<span class="sub">رصيد مقدّم: <bdi>${fmt(x.adv, 2)} ${x.cur}</bdi></span>` : ''}</div>
-      ${x.rem > 0.01 ? `<div class="actions"><button class="btn btn-wa sm" onclick="openFamilyInvoice(${jsq(x.f.id)}, 'fin')">📄 فاتورة</button><button class="btn btn-brand sm" onclick="openPaymentForm(${jsq(x.f.id)})">+ دفعة</button></div>` : ''}</div>`).join('') || '<div class="card empty">مفيش حصص في الفترة دي</div>'}</div>`;
+      ${x.rem > 0.01 ? `<div class="actions"><button class="btn btn-wa sm" onclick="openFamilyInvoice(${jsq(x.f.id)})">📄 فاتورة</button><button class="btn btn-brand sm" onclick="openPaymentForm(${jsq(x.f.id)})">+ دفعة</button></div>` : ''}</div>`).join('') || '<div class="card empty">مفيش حصص في الفترة دي</div>'}</div>`;
 }
 async function openHistoryDetail(id) {
   const h = (state.fin.history || []).find(x => x.id === id); if (!h) return;

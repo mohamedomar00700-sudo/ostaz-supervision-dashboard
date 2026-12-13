@@ -433,6 +433,8 @@ ${SIGN_F}`;
     const F = jsq(familyId), W = jsq(which);
     const chip = (w, label) => `<button class="chip ${which === w ? 'active' : ''}" onclick="openFamilyInvoice(${F}, ${jsq(w)}, ${detailed})">${label}</button>`;
     const nowBal = famBalance(f).balance;
+    // فاتورة فترة واحدة والأسرة عليها أكتر من كده (شهرين مثلاً) → تحذير، والإرسال محتاج تأكيد
+    const partial = cycle !== 'prepaid' && nowBal < -0.009 && bal - nowBal >= 0.01;
     openModal(`${cycle === 'prepaid' ? 'كشف رصيد' : 'فاتورة'} — ${f.name}`, `
       <div class="chips"><span class="sub small" style="align-self:center">${CYCLES[cycle]}:</span>
         ${cycle !== 'prepaid' ? chip('open', '📌 كل المستحق') : ''}${chip(0, periodFor(cycle, 0).label)}${chip(-1, periodFor(cycle, -1).label)}
@@ -443,7 +445,13 @@ ${SIGN_F}`;
         ${showEgp ? `<span class="sub small" style="align-self:center">سعر ${cur}:</span><input class="input" type="number" step="0.01" style="width:90px" value="${rate}"
           onchange="_invRate[${F}]=Number(this.value)||0; openFamilyInvoice(${F}, ${W}, ${detailed})">
           <span class="sub small" style="align-self:center">(سعر السوق النهارده ${fmt(fxRate(cur), 2)})</span>` : ''}</div>` : ''}
-      <div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}
+      ${partial ? `<div class="card item inv-warn"><b>⚠️ الفاتورة دي ناقصة — ${esc(p.label)} بس</b>
+        <div class="small">الأسرة عليها النهارده <b>${fmt(-nowBal, 2)} ${cur}</b>، والفاتورة دي فيها ${bal < 0 ? `<b>${fmt(-bal, 2)} ${cur}</b>` : 'صفر'} بس.</div>
+        <button class="btn btn-brand sm mt" onclick="openFamilyInvoice(${F}, 'open', ${detailed})">📌 اعرض كل المستحق (${fmt(-nowBal, 2)} ${cur})</button></div>` : ''}
+      <div class="msg-preview">${esc(text)}</div>
+      ${partial ? `<div id="inv-acts" class="hidden">${msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}</div>
+        <button class="btn btn-ghost sm mt" id="inv-unlock" onclick="if (confirm('الأسرة عليها ${fmt(-nowBal, 2)} ${cur} إجمالي، والفاتورة دي فيها ${esc(p.label)} بس.\\n\\nمتأكد إنك عايز تبعت فاتورة الفترة دي لوحدها؟')) { document.getElementById('inv-acts').classList.remove('hidden'); this.remove(); }">ابعت فاتورة ${esc(p.label)} لوحدها برضو…</button>`
+        : msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}
       ${Math.abs(nowBal - bal) >= 0.01 ? `<p class="sub small mt">ℹ️ الفاتورة محسوبة لحد آخر ${p.label}. رصيد الأسرة النهارده: ${nowBal < 0 ? 'عليها' : 'لها'} ${fmt(Math.abs(nowBal), 2)} ${cur} (فيه حصص أو دفعات بعد الفترة).</p>` : ''}`);
   } catch (e) { showToast(dbError(e), true); }
 }

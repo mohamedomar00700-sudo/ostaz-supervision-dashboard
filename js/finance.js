@@ -209,7 +209,7 @@ function renderFinance() {
           <div class="item-head"><div><div class="item-title">${esc(x.f.name)}</div><div class="sub small">${esc(x.f.country || '')} · ${CYCLES[x.f.billing_cycle] || ''}${emptyPrepaid(x.f) ? ' · <span class="neg">🔴 الباقة خلصت</span>' : lowPrepaid(x.f) ? ' · <span class="neg">🪫 الباقة قربت تخلص</span>' : ''}</div></div>
             <span class="badge ${x.b.balance < -0.01 ? 'b-cancel' : x.b.balance > 0.01 ? 'b-done' : 'b-sched'} num">${x.b.balance < -0.01 ? 'عليها ' : x.b.balance > 0.01 ? 'ليها ' : 'خالصة '}${Math.abs(x.b.balance) > 0.01 ? `<bdi>${fmt(Math.abs(x.b.balance), 2)} ${cur}</bdi>` : '✓'}</span></div>
           <div class="meta"><span>حصص الفترة: <b class="num"><bdi>${fmt(x.p.charge, 2)} ${cur}</bdi></b>${x.p.mins ? ` (${durLabel(x.p.mins)})` : ''}</span><span>دفعت في الفترة: <b class="num">${x.paid ? `<bdi>${fmt(x.paid, 2)} ${cur}</bdi>` : '—'}</b></span></div>
-          <div class="actions"><button class="btn btn-wa sm" onclick="openFamilyInvoice(${jsq(x.f.id)}, 'fin')">📄 فاتورة</button>
+          <div class="actions"><button class="btn btn-wa sm" onclick="openFamilyInvoice(${jsq(x.f.id)})">📄 فاتورة</button>
             <button class="btn btn-brand sm" onclick="openPaymentForm(${jsq(x.f.id)})">+ دفعة</button>
             <button class="btn btn-ghost sm" onclick="openFamilyStatement(${jsq(x.f.id)})">📒 كشف حساب</button></div></div>`; }).join('') || '<div class="card empty">مفيش أسر بالفلتر ده</div>'}</div>`;
   }
