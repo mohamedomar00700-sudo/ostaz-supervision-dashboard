@@ -299,13 +299,23 @@ function openPaymentForm(familyId, pre = {}) {
 }
 function openEditReceived(txId) {
   const t = (state.fin?.tx || []).find(x => x.id === txId); if (!t) return;
-  openModal('تعديل المبلغ اللي وصل بالجنيه', formHtml([
+  // سعر الدولار يوم الدفع = سعر الدرهم يومها × 3.6725 (الدرهم مربوط بالدولار)
+  const usdDay = t.usd_rate ? Number(t.usd_rate) : t.currency === 'AED' && t.market_rate ? Math.round(Number(t.market_rate) * 3.6725 * 10000) / 10000
+    : t.currency === 'SAR' && t.market_rate ? Math.round(Number(t.market_rate) * 3.75 * 10000) / 10000 : '';
+  openModal('تعديل المبلغ اللي وصل', formHtml([
+    { name: 'received_usd', label: 'لو وصلت دولار: كام دولار؟ (سيبها فاضية لو وصلت جنيه)', type: 'number', value: t.received_usd ?? '' },
+    { name: 'usd_rate', label: 'سعر الدولار يوم الاستلام', type: 'number', value: usdDay, hint: 'الجنيه بيتثبت بسعر يوم الاستلام ومش بيتغير بعد كده — صرفت الدولار بعدين ولا لأ ده مايأثرش على الإيراد' },
     { name: 'received_egp', label: `${money(t.amount, t.currency)} وصلوا كام جنيه؟`, type: 'number', required: true, value: t.received_egp ?? '',
       hint: `بسعر السوق يوم الدفع ≈ ${fmt(Number(t.amount) * Number(t.market_rate || fxRate(t.currency)), 2)} ج` },
     { name: 'method', label: 'طريقة الاستلام', type: 'select', value: t.method || 'ويسترن يونيون', options: PAY_METHODS.map(m => ({ v: m, l: m })) },
   ], 'حفظ'));
+  const $ = n => document.getElementById('f_' + n);
+  const usdCalc = () => { const u = Number($('received_usd').value), r = Number($('usd_rate').value); if (u > 0 && r > 0) $('received_egp').value = (u * r).toFixed(2); };
+  ['received_usd', 'usd_rate'].forEach(n => $(n).addEventListener('input', usdCalc));
   window._formSubmit = () => runSubmit(async () => {
-    await q(sb.from('family_transactions').update({ received_egp: fnum('received_egp'), method: fv('method') }).eq('id', t.id));
+    const usd = fnum('received_usd') || null;
+    await q(sb.from('family_transactions').update({ received_egp: fnum('received_egp'), method: fv('method'),
+      received_usd: usd, usd_rate: usd ? fnum('usd_rate') || null : null }).eq('id', t.id));
     closeModal(); showToast('تم الحفظ ✓'); await loadFinance(true);
   });
 }

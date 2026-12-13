@@ -12,3 +12,7 @@
 -- report_level_focus: level += 'average' · session_reports.focus · tutor_report_focus · tutor_prev_homework · students_need_followup
 --   + trigger trg_level_followup ("محتاج متابعة" مرتين ورا بعض → request-nudges level_alert) · parent_portal بيرجّع focus
 -- tutor_device_ping: tutors.portal_installed / portal_push / portal_device / portal_device_at + tutor_device_ping(p_installed,p_push,p_device) — البوابة بتبلّغ كل فتحة
+
+-- family_tx_received_usd (13/12): حوالات بتتستلم دولار وتتشال في حساب الدولار
+alter table family_transactions add column if not exists received_usd numeric(12,2), add column if not exists usd_rate numeric(10,4);
+-- received_egp = received_usd × usd_rate يوم الاستلام (ثابت). usd_rate = سعر الدرهم يومها × 3.6725
