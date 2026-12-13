@@ -83,3 +83,7 @@ from tutor_requests tr join tutors t on t.id = tr.tutor_id
 join sessions s on s.tutor_id = tr.tutor_id and s.notes like 'بطلب %' || tr.reason || '%'
   and s.created_at between tr.decided_at - interval '1 minute' and tr.decided_at + interval '1 minute'
 where tr.kind = 'add_session' and tr.status = 'approved';
+
+-- report_auto_cancel: المعلم يقول في التقرير "ماتعملتش" → الحصة تتلغي لوحدها (ملغاة من المعلم، مش متحاسبة).
+-- لو صحّح التقرير لـ"اتعملت" → ترجع مجدولة (لو كانت اتلغت تلقائي بس). كله بيتسجل في session_events.
+-- (الدالة trg_report_auto_cancel متطبقة على القاعدة؛ التريجر اسمه trg_report_z_auto_cancel عشان يشتغل بعد تسجيل التقرير في السجل)
