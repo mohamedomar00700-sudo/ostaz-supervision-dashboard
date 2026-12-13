@@ -239,6 +239,7 @@ function openDone(id) {
   const current = s.actual_minutes || planned;
   const opts = [...new Set([planned, planned + 15, planned + 20, planned + 30, planned + 45, planned + 60, planned + 90, Math.max(15, planned - 15), Math.max(15, planned - 30)])].sort((a, b) => a - b);
   openModal(s.status === 'done' ? 'تعديل مدة الحصة' : 'تسجيل الحصة: تمت ✓', `
+    ${(() => { const r = typeof repFor === 'function' && repFor(s); return r && !r.attended ? `<div class="card item" style="border-color:var(--bad,#c33)"><b class="neg">⚠️ المعلم قال في التقرير إن الحصة ماتعملتش / الطالب ماحضرش</b>${r.tutor_note ? ` — «${esc(r.tutor_note)}»` : ''}<div class="sub small">اتأكد قبل ما تسجلها "تمت" — التسجيل هيتحفظ في سجل الحصة.</div></div>` : ''; })()}
     <p class="sub">المدة المخططة: <b>${durLabel(planned)}</b>. لو الحصة اتمدت أو اتقصرت اختار المدة الفعلية، والحساب هيتعدل للأسرة وللمعلم تلقائياً.</p>
     <div class="chips" id="dur-chips">${opts.map(m => `<button type="button" class="chip ${m === current ? 'active' : ''}" data-m="${m}" onclick="_pickDur(${m})">${durLabel(m)}${m === planned ? ' (المخطط)' : m > planned ? ` (+${m - planned}د)` : ''}</button>`).join('')}</div>
     <input id="f_actual" type="hidden" value="${current}">${hmHtml('f_hm', current)}

@@ -306,7 +306,8 @@ function renderAttention() {
   const rb = document.getElementById('btn-reports'); if (rb) { rb.textContent = nr ? `📝 التقارير (${nr} جديد)` : '📝 التقارير'; rb.classList.toggle('btn-brand', !!nr); rb.classList.toggle('btn-ghost', !nr); }
   if (nr) items.push(`<button class="att att-next" onclick="openReports()">📝 <b>${nr}</b> ${nr === 1 ? 'تقرير حصة جديد' : 'تقارير حصص جديدة'} — ابعتها للأسر</button>`);
   const un = state.unrecorded || [];
-  if (un.length) items.push(`<button class="att att-warn" onclick="openUnrecorded()">⏳ <b>${occurrences(un).length}</b> حصة عدّت ولسه ماتسجلتش</button>`);
+  const unNo = occurrences(un).filter(x => { const r = repFor(x); return r && !r.attended; }).length;
+  if (un.length) items.push(`<button class="att att-warn" onclick="openUnrecorded()">⏳ <b>${occurrences(un).length}</b> حصة عدّت ولسه ماتسجلتش${unNo ? ` <span class="sub">(منهم ${unNo} المعلم قال ماتعملتش)</span>` : ''}</button>`);
   const pt = (state.pendingTrials || []).length;
   const ptWhy = (state.pendingTrials || []).filter(x => x.trial_outcome === 'switched').length;
   if (pt) items.push(`<button class="att att-warn" onclick="openPendingTrials()">🧪 <b>${pt}</b> ${pt - ptWhy ? 'تجريبية مستنية نتيجة' : ''}${pt - ptWhy && ptWhy ? ' — منهم ' : ''}${ptWhy ? `${ptWhy} كمّل مع معلم تاني ومحتاجين السبب` : ''}</button>`);
@@ -396,6 +397,15 @@ async function rejectClaim(id) {
     state.claims = (state.claims || []).filter(x => x.id !== id); renderAttention(); openClaims(); }
   catch (e) { showToast(e.message || String(e), true); }
 }
+async function cancelPerReport(id) { // المعلم قال ماتعملتش → ملغاة ومش متحاسبة، والسبب بيفضل في سجل الحصة
+  const s = findSession(id), r = s && repFor(s); if (!s) return;
+  if (!confirm('هتتسجل "ملغاة من المعلم" ومش هتتحسب على الأسرة ولا للمعلم. لو طلع بعدين إنها اتعملت، "إرجاع لمجدولة" من ⋯ المزيد والسجل هيوضح اللي حصل. تمام؟')) return;
+  try {
+    await q(sb.from('sessions').update({ status: 'cancelled_by_tutor', cancel_reason: 'المعلم قال في التقرير إنها ماتعملتش',
+      cancel_note: r?.tutor_note ? `تقرير المعلم: «${r.tutor_note}»` : null, cancelled_at: new Date().toISOString(), cancelled_by_user: currentUser.id, cancel_scope: 'once' }).eq('id', id));
+    showToast('اتسجلت ملغاة ✓ — السبب محفوظ في سجل الحصة'); closeModal(); await refreshAll();
+  } catch (e) { showToast(e.message || String(e), true); }
+}
 function openUnrecorded() {
   const un = state.unrecorded || [];
   openModal(`حصص محتاجة تسجيل (${occurrences(un).length})`, `
@@ -403,8 +413,11 @@ function openUnrecorded() {
     <div class="list">${occurrences(un).map(s => { const v = sessionView(s); return `<div class="card item">
       <div class="item-head"><div><b>${esc(s.group_key ? occWho(s) : v.st?.name || '')}</b> <span class="sub small">${s.group_key ? '' : esc(v.fam?.name || '')}</span>
         <div class="small">${fmtShortDate(s.scheduled_at)} · ${timeStr(new Date(s.scheduled_at))} · ${durLabel(sMins(s))} · ${esc(s.subject || '')} · ${esc(v.tu?.name || '')}</div></div></div>
-      <div class="actions"><button class="btn btn-ok sm" onclick="openDone(${jsq(s.id)})">✓ تمت…</button>
-        <button class="btn btn-ghost sm" onclick="${s.group_key ? `openGroupCancel(${jsq(s.group_key)})` : `openCancel(${jsq(s.id)})`}">اتلغت…</button></div></div>`; }).join('') || '<div class="empty">مفيش 👌</div>'}</div>`);
+      ${(() => { const r = repFor(s); return r && !r.attended ? `<div class="small neg mt">📝 المعلم قال في التقرير: الحصة ماتعملتش / الطالب ماحضرش${r.tutor_note ? ` — «${esc(r.tutor_note)}»` : ''}</div>` : ''; })()}
+      <div class="actions">${(() => { const r = repFor(s); return r && !r.attended && !s.group_key ? `<button class="btn btn-brand sm" onclick="cancelPerReport(${jsq(s.id)})">❌ ماتعملتش (زي التقرير)</button>` : ''; })()}
+        <button class="btn btn-ok sm" onclick="openDone(${jsq(s.id)})">✓ تمت…</button>
+        <button class="btn btn-ghost sm" onclick="${s.group_key ? `openGroupCancel(${jsq(s.group_key)})` : `openCancel(${jsq(s.id)})`}">اتلغت…</button>
+        <button class="btn btn-ghost sm" onclick="openSessionLog(${jsq(s.id)})">🕘 السجل</button></div></div>`; }).join('') || '<div class="empty">مفيش 👌</div>'}</div>`);
 }
 
 /* ============================================================

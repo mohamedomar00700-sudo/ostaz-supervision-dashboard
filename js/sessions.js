@@ -1193,6 +1193,34 @@ ${SIGN_F}`, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, ed
 /* ============================================================
    قائمة إجراءات الحصة (⋯)
    ============================================================ */
+/* سجل الحصة: كل تغيير اتعمل عليها + تقارير المعلم — مش بيتمسح حتى لو الحصة اتلغت أو اتمسحت */
+const SE_STATUS = { scheduled: 'مجدولة', in_progress: 'جارية', done: 'تمت', cancelled_by_student: 'ملغاة من الطالب', cancelled_by_tutor: 'ملغاة من المعلم', cancelled_by_academy: 'ملغاة من الأكاديمية' };
+function seLine(e) {
+  const d = e.detail || {}, st = x => SE_STATUS[x] || x || '', tn = id => byId(state.tutors, id)?.name || '—';
+  const dt = x => x ? `${fmtShortDate(x)} ${timeStr(new Date(x))}` : '';
+  switch (e.event) {
+    case 'request': return `📨 طلبت الحصة من البوابة${d.reason ? `: «${esc(d.reason)}»` : ''}${d.approved_by ? ` — وافق ${esc(d.approved_by)}${d.approved_at ? ' ' + ago(d.approved_at) : ''}` : ''}`;
+    case 'created': return `➕ اتسجلت — ${dt(d.at)} · ${durLabel(d.min)} · ${esc(tn(d.tutor))}${d.note ? `<div class="sub small">📝 ${esc(d.note)}</div>` : ''}`;
+    case 'report': return d.attended === false ? `📝 <b class="neg">التقرير: الحصة ماتعملتش / الطالب ماحضرش</b>${d.note ? ` — «${esc(d.note)}»` : ''}`
+      : `📝 التقرير: اتعملت${d.minutes ? ' ' + durLabel(d.minutes) : ''}${d.note ? ` — «${esc(d.note)}»` : ''}${d.edit ? ' <span class="sub">(تعديل)</span>' : ''}`;
+    case 'status': return `🔄 ${e.old_status ? st(e.old_status) + ' ← ' : ''}<b>${st(e.new_status)}</b>${d.actual ? ' · ' + durLabel(d.actual) : ''}${d.reason ? ` — ${esc(d.reason)}` : ''}${d.note ? `<div class="sub small">📝 ${esc(d.note)}</div>` : ''}${d.prev_reason || d.prev_note ? `<div class="sub small">كان: ${esc([d.prev_reason, d.prev_note].filter(Boolean).join(' — '))}</div>` : ''}`;
+    case 'moved': return `🔁 الميعاد اتغير: ${dt(d.from)} ← <b>${dt(d.to)}</b>`;
+    case 'duration': return `⏱ المدة: ${d.to != null ? `${durLabel(d.from)} ← <b>${durLabel(d.to)}</b>` : ''}${d.actual_to != null || d.actual_from != null ? ` الفعلية: ${d.actual_from ? durLabel(d.actual_from) : '—'} ← <b>${d.actual_to ? durLabel(d.actual_to) : '—'}</b>` : ''}`;
+    case 'tutor': return `👩‍🏫 المعلم اتغير: ${esc(tn(d.from))} ← <b>${esc(tn(d.to))}</b>`;
+    case 'deleted': return `🗑 <b class="neg">الحصة اتمسحت</b>`;
+    default: return esc(e.event);
+  }
+}
+async function openSessionLog(id) {
+  const s = findSession(id), v = s ? sessionView(s) : {};
+  openModal(`🕘 سجل الحصة${v.st ? ' — ' + esc(v.st.name) : ''}`, '<div class="empty">بيحمّل…</div>');
+  try {
+    const ev = await q(sb.from('session_events').select('*').eq('session_id', id).order('at'));
+    document.getElementById('modal-body').innerHTML = `<p class="sub">كل اللي حصل للحصة دي بالترتيب — مش بيتمسح، فلو حصلت لخبطة بعدين نرجعله.</p>
+      <div class="list">${ev.map(e => `<div class="card item"><div class="small">${seLine(e)}</div>
+        <div class="sub small">${esc(e.by_name || '—')} · ${fmtShortDate(e.at)} ${timeStr(new Date(e.at))}${e.detail?.backfill ? ' · (من البيانات القديمة)' : ''}</div></div>`).join('') || '<div class="empty">مفيش سجل للحصة دي</div>'}</div>`;
+  } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(e.message || String(e))}</div>`; }
+}
 function openSessionActions(id) {
   const s = findSession(id); if (!s) return;
   if (s.group_key) return openGroupActions(s.group_key);
@@ -1209,6 +1237,7 @@ function openSessionActions(id) {
     ${a('✏️', 'تعديل الحصة', `openSessionForm(${I})`)}
     ${a('🔁', 'مهمة ترحيل', `openRelayForm({student_id:${jsq(s.student_id)}, session_id:${I}, tutor_id:${jsq(s.tutor_id)}})`)}
     ${a('🔔', 'فكّر المعلمة بحاجة (يظهرلها في التطبيق)', `openTutorNudge({tutor_id:${jsq(s.tutor_id)}, session_id:${I}})`)}
+    ${a('🕘', 'سجل الحصة (مين عمل إيه وإمتى)', `openSessionLog(${I})`)}
     ${a('🎒', 'ملف الطالب', `openStudentProfile(${jsq(s.student_id)})`)}
     ${a('📋', 'جدول الطالب', `openSchedule('student', ${jsq(s.student_id)})`)}
     ${a('📋', 'جدول المعلم', `openSchedule('tutor', ${jsq(s.tutor_id)})`)}
