@@ -1003,6 +1003,53 @@ function applyTheme(t) {
 }
 try { applyTheme(localStorage.getItem('ostaz_theme')); } catch (e) {}
 function setTheme(t) { try { localStorage.setItem('ostaz_theme', t); } catch (e) {} applyTheme(t); openMenu(); }
+/* ----- طرق الدفع اللي بتظهر لولي الأمر في البوابة (حساب بنكي / إنستاباي / محفظة) — الأدمن بس ----- */
+async function openPaymentMethods() {
+  openModal('💳 طرق الدفع', '<div class="empty">جاري التحميل…</div>');
+  try {
+    const list = state.payMethods = await q(sb.from('payment_methods').select('*').order('sort').order('created_at'));
+    document.getElementById('modal-body').innerHTML = `<p class="sub">دي البيانات اللي ولي الأمر بيشوفها في البوابة (تبويب الحساب) مع زرار نسخ جنب كل سطر — يدخلها في تطبيق الصرافة (الأنصاري، لولو…) ويحوّل على حسابك مباشرة من غير ويسترن يونيون، وبعدين يرفع الإيصال من نفس الصفحة.</p>
+      <div class="list">${list.map(m => `<div class="card item"><div class="item-head"><div><b>${esc(m.icon || '💳')} ${esc(m.title)}</b>${m.active ? '' : ' <span class="badge b-pending">مخفية</span>'}
+        <div class="sub small">${m.countries?.length ? m.countries.map(c => (COUNTRIES[c]?.flag || '') + ' ' + c).join('، ') : 'كل الدول'}</div>
+        ${(m.fields || []).map(f => `<div class="small">${esc(f.label)}: <b dir="ltr">${esc(f.value)}</b></div>`).join('')}${m.note ? `<div class="sub small">📝 ${esc(m.note)}</div>` : ''}</div>
+        <button class="btn btn-ghost sm" onclick="openPaymentMethodForm(${jsq(m.id)})">تعديل</button></div></div>`).join('') || '<div class="empty">لسه مفيش طرق دفع — ضيف أول واحدة</div>'}</div>
+      <button class="btn btn-brand block mt" onclick="openPaymentMethodForm()">➕ طريقة دفع جديدة</button>`;
+  } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(dbError ? dbError(e) : e.message)}</div>`; }
+}
+const PM_TEMPLATES = {
+  bank: { icon: '🏦', title: 'تحويل على حساب بنكي في مصر', lines: 'اسم صاحب الحساب: \nالبنك: \nرقم الحساب: \nIBAN: \nSWIFT: ', note: 'من تطبيق الصرافة (الأنصاري / لولو / الفردان…) اختاروا "تحويل لحساب بنكي في مصر" — مش استلام نقدي.' },
+  instapay: { icon: '⚡', title: 'إنستاباي (تحويل فوري)', lines: 'الاسم: \nعنوان إنستاباي: \nرقم الموبايل: ', note: 'متاح من صرافات زي لولو والفردان والرستماني — بيوصل فوراً بالجنيه.' },
+  wallet: { icon: '📱', title: 'محفظة موبايل', lines: 'الاسم: \nنوع المحفظة: فودافون كاش\nالرقم: ', note: '' },
+};
+function openPaymentMethodForm(id, tpl) {
+  const m = id ? (state.payMethods || []).find(x => x.id === id) : null, T = !m && tpl ? PM_TEMPLATES[tpl] : null;
+  const lines = m ? (m.fields || []).map(f => `${f.label}: ${f.value}`).join('\n') : T ? T.lines : '';
+  const ctr = m?.countries || [];
+  openModal(m ? 'تعديل طريقة الدفع' : 'طريقة دفع جديدة', `${m ? '' : `<div class="chips mb">${Object.entries(PM_TEMPLATES).map(([k, v]) => `<button class="chip ${tpl === k ? 'active' : ''}" onclick="openPaymentMethodForm(null, '${k}')">${v.icon} ${esc(v.title.split(' (')[0])}</button>`).join('')}</div>`}
+    ${formHtml([
+      { name: 'title', label: 'العنوان', required: true, value: m?.title || T?.title || '' },
+      { name: 'icon', label: 'أيقونة', value: m?.icon || T?.icon || '💳' },
+      { name: 'lines', label: 'البيانات — كل سطر: العنوان: القيمة (ولي الأمر هيلاقي زرار نسخ جنب كل قيمة)', type: 'textarea', required: true, value: lines },
+      { name: 'note', label: 'ملاحظة لولي الأمر (اختياري)', type: 'textarea', value: m?.note ?? T?.note ?? '' },
+      { name: 'sort', label: 'الترتيب', type: 'number', value: m?.sort ?? 0 },
+    ], 'حفظ', `<div class="field"><label>تظهر لأسر</label><div class="chips">${Object.entries(COUNTRIES).map(([c, v]) => `<label class="chip"><input type="checkbox" class="pm-ctr" value="${esc(c)}" ${!ctr.length || ctr.includes(c) ? 'checked' : ''}> ${v.flag} ${esc(c)}</label>`).join('')}</div></div>
+      <label class="small"><input type="checkbox" id="pm-active" ${m && !m.active ? '' : 'checked'}> ظاهرة لأولياء الأمور</label>
+      ${m ? `<button type="button" class="btn btn-ghost sm mt" style="color:var(--bad,#c33)" onclick="deletePaymentMethod(${jsq(m.id)})">🗑 حذف</button>` : ''}`)}`);
+  window._formSubmit = () => runSubmit(async () => {
+    const fields = fv('lines').split('\n').map(l => { const i = l.indexOf(':'); return i < 0 ? { label: '', value: l.trim() } : { label: l.slice(0, i).trim(), value: l.slice(i + 1).trim() }; }).filter(f => f.value);
+    if (!fields.length) throw new Error('اكتب البيانات (سطر واحد على الأقل فيه قيمة)');
+    const all = [...document.querySelectorAll('.pm-ctr')], on = all.filter(x => x.checked).map(x => x.value);
+    if (!on.length) throw new Error('اختار دولة واحدة على الأقل');
+    const row = { title: fv('title'), icon: fv('icon') || '💳', fields, note: fv('note') || null, sort: Number(fv('sort')) || 0,
+      countries: on.length === all.length ? null : on, active: document.getElementById('pm-active').checked };
+    await q(m ? sb.from('payment_methods').update(row).eq('id', m.id) : sb.from('payment_methods').insert(row));
+    showToast('اتحفظت ✓'); openPaymentMethods();
+  });
+}
+async function deletePaymentMethod(id) {
+  if (!confirm('تحذف طريقة الدفع دي؟ (لو عايز تخفيها بس، شيل علامة "ظاهرة")')) return;
+  try { await q(sb.from('payment_methods').delete().eq('id', id)); showToast('اتحذفت'); openPaymentMethods(); } catch (e) { showToast(e.message || String(e), true); }
+}
 function openMenu() {
   let t = 'auto'; try { t = localStorage.getItem('ostaz_theme') || 'auto'; } catch (e) {}
   openModal('الإعدادات', `
@@ -1013,6 +1060,7 @@ function openMenu() {
       <button class="wk-row" onclick="openParentRollout()"><span>👪</span><span><b>بوابة أولياء الأمور</b> <span class="sub small">مين معاه لينك ومين فتحه</span></span><span></span></button>
       ${isAdmin ? `<button class="wk-row" onclick="closeModal(); switchTab('admin')"><span>🛡️</span><span><b>إدارة المشرفين</b> <span class="sub small">موافقة وصلاحيات</span></span><span></span></button>
       <button class="wk-row" onclick="closeModal(); switchTab('fin'); setTimeout(openFxForm, 400)"><span>💱</span><span><b>أسعار الصرف</b></span><span></span></button>
+      <button class="wk-row" onclick="openPaymentMethods()"><span>💳</span><span><b>طرق الدفع</b> <span class="sub small">اللي بتظهر لأولياء الأمور في البوابة</span></span><span></span></button>
       <button class="wk-row" onclick="openBackups()"><span>💾</span><span><b>النسخ الاحتياطية</b> <span class="sub small">كل جمعة تلقائي + تنزيل</span></span><span></span></button>` : ''}
     </div>
     <div class="field mt"><label>المظهر</label><div class="seg-wrap">

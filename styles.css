@@ -512,3 +512,8 @@ h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM
 .t-add-row{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px} .t-add-row .btn{width:100%}
 .t-new-stu{border:1.5px dashed var(--brand,#2563eb);background:var(--soft,rgba(37,99,235,.05))}
 .t-setup{border:1.5px solid var(--danger,#dc2626);background:rgba(220,38,38,.04)}
+
+.p-pay details.p-pm{border-top:1px solid var(--line,#e5e5e5);padding-top:8px}
+.p-pay details.p-pm summary{cursor:pointer;padding:4px 0}
+.p-pm-row{display:grid;grid-template-columns:minmax(80px,auto) 1fr auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line,#eee)}
+.p-pm-row b{word-break:break-all;text-align:left}

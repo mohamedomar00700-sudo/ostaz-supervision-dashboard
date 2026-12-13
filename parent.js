@@ -68,6 +68,7 @@ async function parentRefresh() {
     P.data = data;
     try { const oc = await sb.rpc('parent_occasions', { p_token: P.token }); P.occ = oc.data || []; } catch (e) { P.occ = []; }
     if (data.finance) { try { const c = await sb.rpc('parent_claims', { p_token: P.token }); P.claims = c.data || []; } catch (e) { P.claims = []; } }
+    if (data.finance) { try { const pm = await sb.rpc('parent_payment_methods', { p_token: P.token }); P.payMethods = pm.data || []; } catch (e) { P.payMethods = []; } }
     P.tz = (typeof COUNTRIES !== 'undefined' && COUNTRIES[data.family.country]?.tz) || 'Asia/Dubai';
     if (typeof CURRICULA === 'undefined') window.CURRICULA = {};
     document.getElementById('parent-family').textContent = data.family.name;
@@ -258,6 +259,7 @@ function pMoneyTab() {
       <div class="sub small">${esc(CYC[fam.billing_cycle] || CYC.monthly)} يشمل كل الحصص المنفذة حتى اليوم.</div>
       ${pkg ? `<div class="p-bar mt"><span style="width:${pkg.pct}%"></span></div><div class="small mt">استُخدم <b>${fmt(pkg.used, 2)}</b> من <b>${fmt(pkg.size)}</b> حصة · المتبقي <b>${fmt(pkg.left, 2)}</b>${pkg.left <= 2 ? ' — <span class="warn-txt">الباقة قاربت على الانتهاء</span>' : ''}</div>` : ''}
     </div>
+    ${pPayMethodsHtml()}
     <div class="card item p-receipt"><div class="item-head"><div><div class="item-title">🧾 حوّلتم مبلغ؟</div>
       <div class="sub small">ارفعوا صورة إيصال التحويل هنا، والإشراف هيأكّده ويضيفه لحسابكم.</div></div>
       <button class="btn btn-brand sm" onclick="parentReceiptForm()">رفع إيصال</button></div>
@@ -274,6 +276,19 @@ function pMoneyTab() {
         <div class="item-title">${t.type === 'discount' ? '🎁 خصم' : t.type === 'refund' ? '↩️ استرداد' : '✓ دفعة'} — ${pMoney(t.amount, t.currency || cur)}</div>
         <div class="sub small">${esc(pDate(t.at, { day: 'numeric', month: 'long', year: 'numeric' }))}${t.method && t.type !== 'discount' ? ' · ' + esc(t.method) : ''}</div></div></div></div>`).join('') : '<div class="card empty">لا توجد مدفوعات مسجلة</div>'}</div>
     <p class="sub small mt">إذا لاحظتم أي اختلاف في الحساب، أرسلوا <a href="#" onclick="parentRequestForm({cat:'billing'}); return false">استفساراً</a> وسنراجعه معكم.</p>`;
+}
+/* طرق الدفع: بيانات الحساب مع زرار نسخ لكل قيمة — بدل "لينك الدفع" */
+function pPayMethodsHtml() {
+  const list = P.payMethods || []; if (!list.length) return '';
+  window._pmv = list.flatMap(m => (m.fields || []).map(f => f.value));
+  let i = 0;
+  return `<div class="card item p-pay"><div class="item-title">💳 طرق الدفع</div>
+    <div class="sub small">انسخوا البيانات وحوّلوا من تطبيق البنك أو الصرافة اللي بتتعاملوا معاها، وبعد التحويل ارفعوا الإيصال من تحت.</div>
+    ${list.map(m => `<details class="p-pm mt" ${list.length === 1 ? 'open' : ''}><summary><b>${esc(m.icon || '💳')} ${esc(m.title)}</b></summary>
+      ${(m.fields || []).map(f => { const k = i++; return `<div class="p-pm-row"><span class="sub small">${esc(f.label)}</span><b dir="ltr">${esc(f.value)}</b>
+        <button class="btn btn-ghost sm" onclick="copyText(window._pmv[${k}], 'اتنسخ ✓')">نسخ</button></div>`; }).join('')}
+      ${m.note ? `<div class="sub small mt">ℹ️ ${esc(m.note)}</div>` : ''}</details>`).join('')}
+  </div>`;
 }
 function parentReceiptForm() {
   const cur = P.data.family.currency, bal = pBalance();
