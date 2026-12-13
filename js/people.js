@@ -409,9 +409,9 @@ async function openFamilyInvoice(familyId, which = null, detailed = false) {
     // المقابل بالجنيه: بسعر السوق النهارده (قابل للتعديل)، والمبلغ بيتقرّب لأعلى جنيه
     const showEgp = cur !== 'EGP' && !!f.invoice_egp;
     const rate = showEgp ? (Number(_invRate[familyId]) || Math.round(fxRate(cur) * 100) / 100) : 0;
-    const egpOf = v => Math.ceil(v * rate);
+    const egpOf = v => Math.round(v * rate * 100) / 100; // بالظبط بالقروش — مفيش تقريب
     const egpLine = showEgp && bal < 0 && rate > 0
-      ? `\nبالجنيه المصري: *${fmt(egpOf(-bal), 0)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : '';
+      ? `\nبالجنيه المصري: *${fmt(egpOf(-bal), 2)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : '';
     const lines = detailed
       ? ss.map(s => { const v = sessionView(s);
           return `• ${new Date(s.scheduled_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', timeZone: c.tz })} — ${v.st?.name || ''}${s.subject ? ': ' + s.subject : ''}${s.kind === 'regular' || s.kind === 'group' ? '' : ` (${kindWord(s)})`}${s.group_key ? ' 👥' : ''} — ${durLabel(sMins(s))} = ${!(charges(s).fam > 0) ? (s.kind === 'trial' ? 'مجانية 🎁' : 'مش محسوبة عليكم ✓') : `${fmt(charges(s).fam, 2)} ${cur}`}`; }).join('\n')
@@ -480,7 +480,7 @@ async function openFamilyDues(familyId, detailed = false) {
 
 ${open.map(block).join('\n\n')}
 ${open.length > 1 ? `\n${open.map(k => `${mName(k)}: ${fmt(months[k].due, 2)} ${cur}`).join('\n')}\n` : ''}
-الإجمالي المطلوب سداده: *${fmt(totalDue, 2)} ${cur}*${egp && rate > 0 ? `\nبالجنيه المصري: *${fmt(Math.ceil(totalDue * rate), 0)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : ''}${cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
+الإجمالي المطلوب سداده: *${fmt(totalDue, 2)} ${cur}*${egp && rate > 0 ? `\nبالجنيه المصري: *${fmt(Math.round(totalDue * rate * 100) / 100, 2)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : ''}${cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
 
 برجاء التكرم بسداد المستحق، ولأي استفسار إحنا موجودين 🙏
 ${SIGN_F}` : '';
