@@ -618,3 +618,11 @@ body.kid #parent-content{font-family:Cairo,'IBM Plex Sans Arabic',sans-serif}
 .s-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1.5px dashed #edf1f6}.s-row b{margin-inline-start:auto}
 body.kid .pj{border-top:none;margin-top:0;padding-top:0}
 body.kid .t-cel-card{border-radius:28px}body.kid .t-cel-big .sq-svg{margin:-10px 0}
+/* بوابة الطالب دايماً بألوان فاتحة (حتى لو الجهاز Dark Mode) — الكروت البيضا والخطوط لازم تبقى واضحة */
+body.kid{color-scheme:light;color:#1a1d21;
+  --bg:#f4f6f8; --card:#ffffff; --text:#1a1d21; --sub:#6b7280; --border:#e5e7eb; --brand:#1d4ed8; --brand-d:#1e40af; --brand-soft:#dbeafe;
+  --ok:#15803d; --ok-soft:#dcfce7; --warn:#b45309; --warn-soft:#fef3c7; --danger:#dc2626; --danger-soft:#fee2e2; --muted-soft:#f3f4f6; --muted:#6b7280; --soft:#f4f6f8; --line:#e5e7eb}
+body.kid .btn-ghost{color:#1a1d21;border-color:#d7dde6;background:#fff}
+body.kid .topbar .b-title,body.kid .topbar .sub{color:#1a1d21}
+body.kid .g-card{background:linear-gradient(135deg,#fff8e8,#eef4ff)!important;border-color:#ffe2a3!important}
+body.kid .modal-box,body.kid .modal .card{color:#1a1d21}

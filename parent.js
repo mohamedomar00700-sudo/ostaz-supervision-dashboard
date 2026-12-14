@@ -627,7 +627,7 @@ function sHome() {
     ${wg.n ? `<div class="s-card s-goal"><b>🎯 هدف الأسبوع</b><div class="s-goal-dots">${Array.from({ length: wg.n }, (_, i) => `<span class="${i < wg.done ? 'on' : ''}">${i < wg.done ? '✓' : ''}</span>`).join('')}</div>
       <div class="sub small">${wg.done >= wg.n ? 'خلّصت كل حصص الأسبوع 🎉' : `${wg.done} من ${wg.n} حصص الأسبوع ده`}</div></div>` : ''}
     ${nextB ? `<div class="s-card s-nextb"><span class="s-nb-ic">${nextB.b.icon}</span><div style="flex:1"><b>الوسام الجاي: ${esc(nextB.b.name)}</b><div class="sub small">${esc(nextB.b.desc)}</div>
-      <div class="s-bar thin"><span style="width:${Math.round(Math.min(1, nextB.p[0] / nextB.p[1]) * 100)}%"></span></div><div class="sub small">${fmt(Math.min(nextB.p[0], nextB.p[1]), 1)} / ${nextB.p[1]}</div></div></div>` : ''}
+      <div class="s-bar thin"><span style="width:${Math.round(Math.min(1, nextB.p[0] / nextB.p[1]) * 100)}%"></span></div><div class="sub small">${fmt(Math.floor(Math.min(nextB.p[0], nextB.p[1])))} من ${nextB.p[1]}</div></div></div>` : ''}
     ${hw ? `<div class="s-card s-hw"><b>✏️ آخر واجب</b> <span class="sub small">· ${esc(hw.subject || '')} · ${esc(pDate(hw.scheduled_at, { weekday: 'long', day: 'numeric', month: 'numeric' }))}</span><div class="mt">${esc(hw.report.homework)}</div><div class="sub small mt">حلّه قبل الحصة الجاية وخد ⭐ زيادة</div></div>` : ''}
     ${earned.length ? `<div class="s-card"><b>🏅 أوسمتك</b><div class="s-badges">${earned.map(b => `<div class="s-bd" title="${esc(b.desc)}"><span>${b.icon}</span><small>${esc(b.name)}</small></div>`).join('')}</div>
       <button class="s-btn s-btn-sm" onclick="parentCertificate(${jsq(k.id)}); sChime('tap')">📜 شهادة الشهر</button></div>` : ''}
