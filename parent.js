@@ -11,6 +11,9 @@ const PARENT_TOKEN = (() => {
   } catch (e) { return PARENT_URL_TOKEN; }
 })();
 const P = { token: null, data: null, tz: 'Asia/Dubai' };
+// 🎒 لينك الطالب (?s=…) — على تابلت/لابتوب الابن: حصصه + دخول الحصة + رحلته وأوسمته (من غير فلوس ولا طلبات)
+const STUDENT_URL_TOKEN = (() => { try { const p = new URLSearchParams(location.search).get('s'); return p && /^[a-f0-9]{32,80}$/.test(p) ? p : null; } catch (e) { return null; } })();
+const STUDENT_TOKEN = (() => { try { if (STUDENT_URL_TOKEN) { localStorage.setItem('ostaz_student_token', STUDENT_URL_TOKEN); return STUDENT_URL_TOKEN; } return localStorage.getItem('ostaz_student_token'); } catch (e) { return STUDENT_URL_TOKEN; } })();
 
 // المانيفست بلينك الأسرة نفسه: لما يتثبت على الشاشة الرئيسية يفتح على البوابة على طول
 function parentManifest(token) {
@@ -107,6 +110,7 @@ function parentTab(t) { P.tab = t; window.scrollTo(0, 0); parentRender(); }
 
 function parentRender() {
   const el = document.getElementById('parent-content'); if (!P.data) return;
+  if (P.mode === 'student') { el.innerHTML = sHome(); setTimeout(pBadgeCelebrate, 600); return; }
   setTimeout(pBadgeCelebrate, 600);
   const tabs = [['home', '🏠', 'الرئيسية'], ['sess', '📅', 'الحصص'], ['kids', '🏆', 'الأبناء'], ...(pShowFin() ? [['money', '💳', 'الحساب']] : []), ['req', '✉️', 'الطلبات']];
   if (!tabs.some(t => t[0] === P.tab)) P.tab = 'home';
@@ -435,8 +439,8 @@ async function parentTestPush(quiet) {
     if (!quiet || !data.sent) showToast(data.sent ? 'تم إرسال تنبيه تجريبي ✓' : 'لا يوجد جوال مفعّل', !data.sent); } catch (e) { showToast('فشل: ' + (e.message || e), true); }
 }
 function parentExit() {
-  if (!confirm('الخروج من البوابة على هذا الجوال؟')) return;
-  try { localStorage.removeItem('ostaz_parent_token'); } catch (e) {}
+  if (!confirm('الخروج من البوابة على هذا الجهاز؟')) return;
+  try { localStorage.removeItem(P.mode === 'student' ? 'ostaz_student_token' : 'ostaz_parent_token'); } catch (e) {}
   location.href = location.pathname;
 }
 
@@ -498,6 +502,55 @@ function pGameCard(k, compact) {
   </div>`;
 }
 
+/* ================= 🎒 بوابة الطالب ================= */
+async function enterStudent(token) {
+  window._parentMode = true; P.mode = 'student'; P.token = token;
+  try { const base = new URL('./', location.href).href; const m = { name: 'أستاذ أونلاين — حصصي', short_name: 'حصصي', start_url: base + '?s=' + token, scope: base, display: 'standalone', dir: 'rtl', lang: 'ar', background_color: '#f4f6f8', theme_color: '#58cc02', icons: [{ src: base + 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: base + 'icon-512.png', sizes: '512x512', type: 'image/png' }] };
+    const link = document.querySelector('link[rel="manifest"]'); if (link) link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(m)); } catch (e) {}
+  if (!STUDENT_URL_TOKEN) history.replaceState(null, '', location.pathname + '?s=' + token);
+  ['auth', 'pending', 'app', 'tutor'].forEach(v => document.getElementById('view-' + v)?.classList.add('hidden'));
+  document.getElementById('view-parent').classList.remove('hidden');
+  document.getElementById('parent-tabs')?.classList.add('hidden'); document.getElementById('p-btn-alerts')?.classList.add('hidden');
+  document.title = 'أستاذ أونلاين — حصصي';
+  await studentRefresh();
+  if (!window._ptick) window._ptick = setInterval(() => { if (!document.hidden) parentRender(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && P.token) studentRefresh(); });
+}
+async function studentRefresh() {
+  const el = document.getElementById('parent-content');
+  try {
+    const { data, error } = await sb.rpc('student_portal', { p_token: P.token }); if (error) throw error;
+    if (!data) { try { localStorage.removeItem('ostaz_student_token'); } catch (e) {} el.innerHTML = '<div class="card empty">الرابط ده مبقاش شغال — اطلب من بابا أو ماما رابط جديد 🙏</div>'; return; }
+    P.data = data; P.tz = (typeof COUNTRIES !== 'undefined' && COUNTRIES[data.family.country]?.tz) || 'Asia/Dubai';
+    document.getElementById('parent-family').textContent = data.kids[0]?.name || '';
+    parentRender();
+  } catch (e) { el.innerHTML = `<div class="card empty">تعذر التحميل — اتأكد من الإنترنت وحدّث الصفحة.<br><span class="sub small">${esc(e.message || String(e))}</span></div>`; }
+}
+async function studentJoin(id) { try { await sb.rpc('student_join', { p_token: P.token, p_session: id }); } catch (e) {} }
+function sHome() {
+  const d = P.data, k = d.kids[0]; if (!k) return '';
+  const g = pGame(k.id), up = pUpcoming(), next = up[0], now = Date.now();
+  const first = String(k.name).split(' ')[0];
+  let hero = '<div class="card item s-hero"><div class="s-big">😴</div><b>مفيش حصص الأيام الجاية</b><div class="sub small">استريح شوية 😄</div></div>';
+  if (next) {
+    const t = new Date(next.scheduled_at).getTime(), end = t + (next.duration_minutes || 60) * 60e3, live = now >= t - 15 * 60e3 && now < end, mins = Math.round((t - now) / 60e3);
+    const link = next.meeting_link ? linkHref(next.meeting_link) : null;
+    hero = `<div class="card item s-hero ${live ? 'live' : ''}"><div class="small sub">${live ? '🔴 حصتك دلوقتي!' : '⏭ حصتك الجاية'}</div>
+      <div class="s-subj">${esc(next.subject || 'حصة')}</div>
+      <div class="sub">${esc(pDayLabel(next.scheduled_at))} · الساعة ${esc(fmtTime(next.scheduled_at, P.tz))} · مع ${esc(next.tutor_name || 'المعلم/ة')}</div>
+      ${live && link ? `<a class="btn btn-brand s-join" href="${esc(link)}" target="_blank" rel="noopener" onclick="studentJoin(${jsq(next.id)})">🎥 ادخل الحصة</a>`
+        : `<button class="btn s-join" disabled>🎥 ادخل الحصة</button><div class="sub small mt">${mins > 0 && mins < 24 * 60 ? `الزرار هيشتغل قبل الحصة بربع ساعة · فاضل ${mins < 60 ? mins + ' دقيقة' : Math.floor(mins / 60) + ' ساعة' + (mins % 60 ? ' و' + (mins % 60) + ' دقيقة' : '')}` : 'الزرار هيشتغل قبل الحصة بربع ساعة'}</div>`}
+    </div>`;
+  }
+  const hw = (d.past || []).find(s => s.report && s.report.homework);
+  const rest = up.slice(1, 6);
+  return `<div class="s-hi">أهلاً ${esc(first)} 👋 ${g.streak >= 2 ? `<span class="g-fire">🔥 ${g.streak} حصة ورا بعض</span>` : ''}</div>
+    ${hero}
+    ${hw ? `<div class="card item"><b>✏️ آخر واجب</b> <span class="sub small">· ${esc(hw.subject || '')} · ${esc(pDate(hw.scheduled_at, { weekday: 'long', day: 'numeric', month: 'numeric' }))}</span><div class="mt">${esc(hw.report.homework)}</div></div>` : ''}
+    ${pGameCard(k)}
+    ${pJourneyHtml(k)}
+    ${rest.length ? `<div class="section-title"><h2>📅 الحصص الجاية</h2></div><div class="list">${rest.map(s => `<div class="card item"><div class="item-head"><div><b>${esc(s.subject || 'حصة')}</b> <span class="sub small">مع ${esc(s.tutor_name || '')}</span></div><span class="small">${esc(pDayLabel(s.scheduled_at))} · ${esc(fmtTime(s.scheduled_at, P.tz))}</span></div></div>`).join('')}</div>` : ''}`;
+}
 /* ---------- 🗺️ رحلة الطالب (زي مسار ديولينجو): نقطة لكل حصة بلون مستواها + محطة كل 10 حصص + الحصة الجاية ---------- */
 const PJ_COL = { excellent: '#ffc800', good: '#58cc02', average: '#1cb0f6', needs: '#ff9600' };
 function pJourneyHtml(k) {

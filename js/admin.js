@@ -193,11 +193,13 @@ sb.auth.onAuthStateChange((event, session) => {
     history.replaceState(null, '', location.pathname);
     return;
   }
+  if (STUDENT_URL_TOKEN) return enterStudent(STUDENT_URL_TOKEN);
   if (PARENT_URL_TOKEN) return enterParent(PARENT_URL_TOKEN);
   try {
     const { data: { session } } = await sb.auth.getSession();
     if (session) { if (!_postAuthHandled) { _postAuthHandled = true; await handlePostAuth(); } }
     else if (PARENT_TOKEN) enterParent(PARENT_TOKEN);
+    else if (STUDENT_TOKEN) enterStudent(STUDENT_TOKEN);
     else showView('auth');
   } catch (err) {
     showAuthError('حصل خطأ أثناء تحميل الصفحة: ' + err.message);
@@ -528,6 +530,7 @@ function renderRetention() {
 
 /* ----- لينك بوابة ولي الأمر (من ملف الأسرة) ----- */
 const parentUrl = token => new URL('./', location.href).href + '?p=' + token;
+const studentUrl = token => token ? new URL('./', location.href).href + '?s=' + token : '';
 async function toggleParentFinance(fid) {
   const f = byId(state.families, fid); const v = f.portal_finance === false;
   try { await q(sb.from('families').update({ portal_finance: v }).eq('id', fid)); f.portal_finance = v; showToast(v ? 'الحساب ظاهر للأسرة ✓' : 'الحساب اتخفى من البوابة'); openParentLink(fid); }
@@ -541,11 +544,20 @@ async function openParentLink(fid, regen) {
     if (!links.length) { const [n] = await q(sb.from('parent_links').insert({ family_id: fid, label: f.name }).select()); links = [n]; }
     const l = links[0], url = parentUrl(l.token);
     const devs = await q(sb.from('parent_push').select('id').eq('link_id', l.id));
-    window._parentMsg = parentInviteText(url, f.portal_finance !== false);
+    // 🎒 لينك لكل ابن (لجهازه) — بيتعمل أوتوماتيك لو مش موجود
+    const kids = state.students.filter(x => x.family_id === fid);
+    let sl = kids.length ? await q(sb.from('student_links').select('*').in('student_id', kids.map(x => x.id)).eq('revoked', false)) : [];
+    const miss = kids.filter(x => !sl.some(y => y.student_id === x.id));
+    if (miss.length) sl = sl.concat(await q(sb.from('student_links').insert(miss.map(x => ({ student_id: x.id }))).select()));
+    const kidLinks = kids.map(x => ({ name: String(x.name).split(' (')[0], url: studentUrl(sl.find(y => y.student_id === x.id)?.token), seen: sl.find(y => y.student_id === x.id)?.last_seen }));
+    window._kidLinks = kidLinks;
+    window._parentMsg = parentInviteText(url, f.portal_finance !== false, kidLinks);
     openModal(`📱 بوابة ولي الأمر — ${f.name}`, `
       <p class="small">صفحة خاصة بالأسرة فيها مواعيد الحصص بتوقيتهم، ولينك الحصة، وتقارير المعلمين بعد ما تتبعت. لما يفعّلوا التنبيهات بيوصلهم تذكير قبل الحصة بساعة وبربع ساعة، ولو ماأكدوش التذكير بيتكرر كل 3 دقايق، وإنتوا بيوصلكم تنبيه لو لسه ماأكدوش قبل الحصة بحوالي 7 دقايق عشان ترنّوا على الجروب.</p>
       <div class="card item mt"><div class="small sub">اللينك الخاص بالأسرة</div><div dir="ltr" class="small" style="word-break:break-all">${esc(url)}</div>
         <div class="meta mt"><span>📱 موبايلات مفعّل عليها التنبيهات: <b>${devs.length}</b></span><span>آخر فتح: <b>${l.last_seen ? ago(l.last_seen) : 'لسه مافتحوش'}</b></span></div></div>
+      ${kidLinks.length ? `<div class="card item mt"><b>🎒 لينك لكل ابن</b><div class="sub small">لتابلت أو لابتوب الابن: حصصه وزرار دخول الحصة ورحلته وأوسمته — من غير فلوس ولا طلبات.</div>
+        ${kidLinks.map((x, i) => `<div class="item-head mt"><span>${esc(x.name)} <span class="sub small">${x.seen ? '· فتح ' + ago(x.seen) : '· لسه مافتحش'}</span></span><button class="btn btn-ghost sm" onclick="copyText(window._kidLinks[${i}].url, 'اتنسخ لينك ${esc(x.name)} ✓')">📋 نسخ</button></div>`).join('')}</div>` : ''}
       <div class="card item mt"><div class="item-head"><div><b>💳 الحساب في البوابة</b><div class="sub small">${f.portal_finance === false ? 'مخفي — الأسرة مش شايفة الرصيد ولا الكشف ولا المدفوعات.' : 'ظاهر — الأسرة شايفة رصيدها، كشف كل شهر، المدفوعات، والباقة.'}</div></div>
         <button class="btn btn-ghost sm" onclick="toggleParentFinance(${jsq(fid)})">${f.portal_finance === false ? 'إظهار' : 'إخفاء'}</button></div>
         ${f.portal_finance === false ? '' : '<div class="sub small mt">⚠️ الرصيد بيتحسب من الحصص اللي اتسجلت "تمت" — خلي الحصص تتقفل أول بأول عشان الكشف يبقى مظبوط.</div>'}</div>
@@ -556,7 +568,7 @@ async function openParentLink(fid, regen) {
       </div>`);
   } catch (e) { showToast(dbError(e), true); }
 }
-function parentInviteText(url, fin) {
+function parentInviteText(url, fin, kids = []) {
   return `السلام عليكم ورحمة الله 🌷
 يسعدنا إبلاغكم بأنه أصبح لأسرتكم صفحة خاصة في أكاديمية أستاذ أونلاين، فيها:
 📅 مواعيد حصص الأبناء بتوقيتكم
@@ -572,7 +584,10 @@ ${url}
 
 📱 الآيفون: افتحوا الرابط في Safari ← زر المشاركة ⬆︎ ← «إضافة إلى الشاشة الرئيسية» ← افتحوها من الأيقونة واضغطوا 🔕 لتفعيل التنبيهات.
 📱 الأندرويد: افتحوا الرابط في Chrome ← اضغطوا «تفعيل» للتنبيهات ← ومن القائمة ⋮ اختاروا «إضافة إلى الشاشة الرئيسية».
-
+${kids.filter(x => x.url).length ? `
+💻 وللأبناء: رابط خاص لكل ابن يفتحه على التابلت أو اللابتوب اللي بيحضر منه — فيه حصصه وزرار «🎥 ادخل الحصة» ورحلته وأوسمته (بدون أي بيانات مالية):
+${kids.filter(x => x.url).map(x => `🎒 ${x.name}: ${x.url}`).join('\n')}
+` : ''}
 أكاديمية أستاذ أونلاين 💙`;
 }
 

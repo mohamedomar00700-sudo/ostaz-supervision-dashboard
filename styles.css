@@ -564,3 +564,11 @@ h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM
 .pj-legend{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 .pj-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:4px;vertical-align:middle}
 @keyframes pjp{50%{transform:scale(1.08)}}
+
+.s-hi{font-family:Cairo,inherit;font-weight:800;font-size:22px;margin:6px 2px 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.s-hero{text-align:center;padding:20px 16px;border:2px solid #d7e3ff}
+.s-hero.live{border-color:#58cc02;background:color-mix(in srgb,#58cc02 8%,var(--card,#fff))}
+.s-big{font-size:46px}.s-subj{font-family:Cairo,inherit;font-weight:800;font-size:26px;margin:4px 0}
+.s-join{width:100%;margin-top:14px;font-size:20px;padding:14px;border-bottom:5px solid #0003}
+.s-hero.live .s-join{background:#58cc02;border-color:#3f9a00;animation:pjp 1.6s infinite}
+.s-join[disabled]{opacity:.5}
