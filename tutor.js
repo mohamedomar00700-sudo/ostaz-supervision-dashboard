@@ -764,9 +764,9 @@ function tutorReport(sessionId) {
     if (error && /not started/.test(error.message)) return formError('الحصة لسه مابدأتش');
     if (error && /too old/.test(error.message)) return formError('الحصة دي قديمة — ابعتي التفاصيل للإشراف على الجروب');
     if (error) throw error;
-    if (s.family_block) await sb.rpc('tutor_report_present', { p_session: s.id, p_present: [...R.present] }).catch(() => null);
-    if (attended && (R.hw || old?.hw_done)) await sb.rpc('tutor_report_hw', { p_session: s.id, p_hw: R.hw || null }).catch(() => null);
-    if (attended && (R.focus.trim() || old?.focus)) await sb.rpc('tutor_report_focus', { p_session: s.id, p_focus: R.focus.trim() }).catch(() => null);
+    if (s.family_block) await sb.rpc('tutor_report_present', { p_session: s.id, p_present: [...R.present] }).then(null, () => null);
+    if (attended && (R.hw || old?.hw_done)) await sb.rpc('tutor_report_hw', { p_session: s.id, p_hw: R.hw || null }).then(null, () => null);
+    if (attended && (R.focus.trim() || old?.focus)) await sb.rpc('tutor_report_focus', { p_session: s.id, p_focus: R.focus.trim() }).then(null, () => null);
     const who = s.group_key ? `👥 ${s.group_name || 'مجموعة'}` : s.family_block ? `👨‍👩‍👧 ${kids.filter(k => R.present.has(k.id)).map(k => k.name).join(' و') || s.family_label}` : s.student_name;
     const q = attended && !s.group_key && !s.family_block ? await sessionSeq(s.id) : null;
     const absentNames = members.filter(m => R.absent.has(m.id)).map(m => m.name);
