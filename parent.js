@@ -69,6 +69,7 @@ async function parentRefresh() {
     try { const oc = await sb.rpc('parent_occasions', { p_token: P.token }); P.occ = oc.data || []; } catch (e) { P.occ = []; }
     if (data.finance) { try { const c = await sb.rpc('parent_claims', { p_token: P.token }); P.claims = c.data || []; } catch (e) { P.claims = []; } }
     if (data.finance) { try { const pm = await sb.rpc('parent_payment_methods', { p_token: P.token }); P.payMethods = pm.data || []; } catch (e) { P.payMethods = []; } }
+    try { const th = await sb.rpc('parent_thanked', { p_token: P.token }); P.thanked = new Set((th.data || []).map(x => typeof x === 'string' ? x : x.parent_thanked || Object.values(x)[0])); } catch (e) { P.thanked = new Set(); }
     P.tz = (typeof COUNTRIES !== 'undefined' && COUNTRIES[data.family.country]?.tz) || 'Asia/Dubai';
     if (typeof CURRICULA === 'undefined') window.CURRICULA = {};
     document.getElementById('parent-family').textContent = data.family.name;
@@ -150,6 +151,21 @@ function pReportHtml(r) {
   if (r.attended === false) return '<div class="small mt neg">لم يحضر الطالب هذه الحصة.</div>';
   return `${r.topics ? `<div class="small mt">📚 <b>تم شرح:</b> ${esc(r.topics)}</div>` : ''}${r.homework ? `<div class="small">✏️ <b>الواجب:</b> ${esc(r.homework)}</div>` : ''}${r.level ? `<div class="small">⭐ <b>مستوى الطالب:</b> ${esc(P_LEVEL[r.level] || r.level)}</div>` : ''}${r.focus ? `<div class="small">🎯 <b>يحتاج التركيز على:</b> ${esc(r.focus)}</div>` : ''}${r.hw_done && P_HW[r.hw_done] ? `<div class="small">${P_HW[r.hw_done]}</div>` : ''}`;
 }
+/* 💐 شكراً للمعلم/ة — بتوصله في البوابة بتاعته من غير أي تواصل مباشر */
+function pThanksBtn(s) {
+  if (!s.report || s.report.attended === false || s.status !== 'done') return '';
+  if (Date.now() - new Date(s.scheduled_at) > 60 * 864e5) return '';
+  const done = P.thanked?.has(s.id);
+  return `<div class="mt"><button class="btn ${done ? 'btn-ghost' : 'btn-brand'} sm p-thx" ${done ? 'disabled' : `onclick="parentThank(${jsq(s.id)}, this)"`}>${done ? '💐 وصل شكركم للمعلم/ة' : '💐 شكراً للمعلم/ة'}</button></div>`;
+}
+async function parentThank(id, btn) {
+  try { if (btn) btn.disabled = true;
+    const { error } = await sb.rpc('parent_thank', { p_token: P.token, p_session: id }); if (error) throw error;
+    (P.thanked ||= new Set()).add(id);
+    document.querySelectorAll(`.p-thx[onclick*="${id}"]`).forEach(b => { b.outerHTML = '<button class="btn btn-ghost sm p-thx" disabled>💐 وصل شكركم للمعلم/ة</button>'; });
+    showToast('وصل شكركم 💐 شكراً لتشجيعكم');
+  } catch (e) { if (btn) btn.disabled = false; showToast('حصلت مشكلة، جرّبوا تاني', true); }
+}
 function pPastCard(s) {
   const cancelled = s.status !== 'done';
   const badge = cancelled ? `<span class="badge b-cancel">${s.status === 'cancelled_by_tutor' ? 'اعتذار المعلم/ة' : 'أُلغيت بطلبكم'}</span>`
@@ -157,7 +173,7 @@ function pPastCard(s) {
   return `<div class="card item${cancelled ? ' p-muted' : ''}">
     <div class="item-head"><div><div class="item-title">${esc(s.student_name)}${s.subject ? ' · ' + esc(s.subject) : ''}${s.kind === 'trial' ? ' <span class="badge b-trial">تجريبية</span>' : ''}</div>
       <div class="sub small">${esc(pDate(s.scheduled_at))} · ${esc(fmtTime(s.scheduled_at, P.tz))} · مع ${esc(s.tutor_name || '')}${cancelled ? '' : ' · ' + pDur(s.minutes)}</div></div>${badge}</div>
-    ${cancelled ? `<div class="small sub mt">${s.cancel_reason ? 'السبب: ' + esc(s.cancel_reason) + ' · ' : ''}${s.made_up ? '✓ تم تحديد موعد تعويض' : s.status === 'cancelled_by_tutor' ? 'سيتم تحديد موعد تعويض' : ''}</div>` : pReportHtml(s.report)}
+    ${cancelled ? `<div class="small sub mt">${s.cancel_reason ? 'السبب: ' + esc(s.cancel_reason) + ' · ' : ''}${s.made_up ? '✓ تم تحديد موعد تعويض' : s.status === 'cancelled_by_tutor' ? 'سيتم تحديد موعد تعويض' : ''}</div>` : pReportHtml(s.report) + pThanksBtn(s)}
   </div>`;
 }
 
@@ -227,7 +243,7 @@ function pKids() {
       ${pGameCard(k)}
       ${(k.subjects || []).length ? `<div class="p-subj">${k.subjects.map(x => `<div><b>${esc(x.subject || '')}</b><span class="sub small"> · ${esc(x.tutor_name || '')}${x.weekly ? ` · ${x.weekly === 1 ? 'حصة واحدة' : x.weekly === 2 ? 'حصتان' : x.weekly + ' حصص'} أسبوعياً` : ''}</span></div>`).join('')}</div>` : ''}
       <div class="meta mt"><span>هذا الشهر: <b>${pUnits(doneM.reduce((a, s) => a + (Number(s.minutes) || 0), 0))}</b></span>${withRep.length ? `<span>الحضور: <b>${att} من ${withRep.length}</b></span>` : ''}${next ? `<span>القادمة: <b>${esc(pDayLabel(next.scheduled_at))} ${esc(fmtTime(next.scheduled_at, P.tz))}</b></span>` : ''}</div>
-      ${reps[0] ? `<div class="p-lastrep mt"><div class="small sub">آخر تقرير · ${esc(reps[0].subject || '')} · ${esc(pDate(reps[0].scheduled_at, { day: 'numeric', month: 'long' }))}</div>${pReportHtml(reps[0].report)}</div>` : ''}
+      ${reps[0] ? `<div class="p-lastrep mt"><div class="small sub">آخر تقرير · ${esc(reps[0].subject || '')} · ${esc(pDate(reps[0].scheduled_at, { day: 'numeric', month: 'long' }))}</div>${pReportHtml(reps[0].report) + pThanksBtn(reps[0])}</div>` : ''}
       ${reps.length > 1 ? `<button class="btn btn-ghost sm mt" onclick="P.openKid=${open ? 'null' : jsq(k.id)}; parentRender()">${open ? 'إخفاء التقارير' : `📝 كل التقارير (${reps.length})`}</button>` : ''}
       ${open ? `<div class="list mt">${reps.slice(1).map(pPastCard).join('')}</div>` : ''}
     </div>`;

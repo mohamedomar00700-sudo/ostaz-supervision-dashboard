@@ -6,3 +6,6 @@
 -- tutors_month_scores(month): للمشرفين (is_active_supervisor) — كل المعلمين اللي ليهم حصص في الشهر
 -- parent_portal: اسم المعلم = tutor_public_name (اللقب + الاسم الأول بس)
 -- (التعريفات الكاملة متطبقة على القاعدة من migrations: tutor_achievements, tutor_report_streak_clean, parent_portal_tutor_first_name)
+
+-- report_thanks: 💐 شكر ولي الأمر على حصة (parent_thank / parent_thanked بالتوكن) — المعلم بيشوفه (tutor_thanks_mine / tutor_thanks_seen)
+--   المعلم بيشوف الاسم الأول للطالب + المادة + اليوم بس. tutor_stats فيها 'thanks'.

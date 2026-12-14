@@ -1064,7 +1064,7 @@ async function deletePaymentMethod(id) {
 }
 /* 🏅 معلم الشهر — للأدمن بس: مقارنة جودة الشغل (مش الساعات)، والمعلمين نفسهم مايشوفوش ترتيب */
 const TOM_SORT = {
-  best: ['⭐ الترشيح', (a, b) => (a.ok === b.ok ? 0 : a.ok ? -1 : 1) || a.s.tutor_cancels - b.s.tutor_cancels || (b.ot ?? -1) - (a.ot ?? -1) || b.streak - a.streak || b.s.done - a.s.done],
+  best: ['⭐ الترشيح', (a, b) => (a.ok === b.ok ? 0 : a.ok ? -1 : 1) || a.s.tutor_cancels - b.s.tutor_cancels || (b.ot ?? -1) - (a.ot ?? -1) || (b.s.thanks || 0) - (a.s.thanks || 0) || b.streak - a.streak || b.s.done - a.s.done],
   cx: ['🛡️ الأقل إلغاءات', (a, b) => (a.ok === b.ok ? 0 : a.ok ? -1 : 1) || a.s.tutor_cancels - b.s.tutor_cancels || b.s.done - a.s.done],
   rep: ['📝 التقارير في وقتها', (a, b) => (b.ot ?? -1) - (a.ot ?? -1) || b.s.portal_done - a.s.portal_done],
   streak: ['🔥 أطول سلسلة', (a, b) => b.streak - a.streak],
@@ -1085,15 +1085,55 @@ async function openTutorOfMonth(off = 0, sort = 'best') {
       <div class="list">${rows.map((x, i) => `<div class="card item"><div class="item-head"><div>
           <b>${i < 3 && x.ok ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(x.name)}</b>${x.ok ? '' : ' <span class="sub small">(أقل من 4 حصص)</span>'}
           <div class="small">${x.s.done} حصة · ${x.s.students} طالب · <span class="${x.s.tutor_cancels ? (x.s.tutor_cancels >= 3 ? 'neg' : 'warn-txt') : ''}">${x.s.tutor_cancels} إلغاء ${isMaleTutor(x) ? 'منه' : 'منها'}</span></div>
-          <div class="sub small">${x.portal ? (x.s.portal_done ? `📝 تقارير ${x.rp}% · في وقتها ${x.ot}% · 🔥 ${x.streak}${x.s.reply_median_min != null ? ` · 💬 بيرد في ${x.s.reply_median_min} د` : ''}` : '📝 لسه مفيش حصص على البوابة الشهر ده') : 'مش على البوابة'}</div></div>
+          <div class="sub small">${x.portal ? (x.s.portal_done ? `📝 تقارير ${x.rp}% · في وقتها ${x.ot}% · 🔥 ${x.streak}${x.s.reply_median_min != null ? ` · 💬 بيرد في ${x.s.reply_median_min} د` : ''}${x.s.thanks ? ` · 💐 ${x.s.thanks} شكر` : ''}` : '📝 لسه مفيش حصص على البوابة الشهر ده') : 'مش على البوابة'}</div></div>
           ${x.ok ? `<button class="btn btn-ghost sm" onclick="tomCongrats(${i}, ${jsq(label)})">💌 تهنئة</button>` : ''}</div></div>`).join('') || '<div class="empty">مفيش حصص في الشهر ده</div>'}</div>`;
   } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(e.message || String(e))}</div>`; }
 }
 function tomCongrats(i, label) {
   const x = (window._tom || [])[i]; if (!x) return; const m = isMaleTutor(x), first = String(x.name).replace(/^(أ\.|د\.)\s*/, '').split(' (')[0];
-  const good = [x.s.tutor_cancels === 0 && `مفيش ولا حصة اتلغت ${m ? 'منك' : 'منك'}`, x.ot >= 90 && 'تقاريرك كانت في نفس يوم الحصة', x.streak >= 5 && `${x.streak} تقرير ورا بعض في وقتهم`, x.s.students >= 3 && `${x.s.students} طلاب معاك${m ? '' : 'ي'}`].filter(Boolean);
+  const good = [x.s.tutor_cancels === 0 && `مفيش ولا حصة اتلغت ${m ? 'منك' : 'منك'}`, x.ot >= 90 && 'تقاريرك كانت في نفس يوم الحصة', x.streak >= 5 && `${x.streak} تقرير ورا بعض في وقتهم`, x.s.students >= 3 && `${x.s.students} طلاب معاك${m ? '' : 'ي'}`, x.s.thanks && `${x.s.thanks === 1 ? 'شكر' : x.s.thanks + ' شكر'} من أولياء الأمور 💐`].filter(Boolean);
+  window._tomGood = good;
   const text = `${m ? 'أستاذ' : 'مس'} ${first} 🌟\nمبروك! ${m ? 'إنت' : 'إنتي'} *${m ? 'معلم' : 'معلمة'} الشهر* في أستاذ أونلاين — ${label} 🏅\n${good.length ? '\n' + good.map(g => '✔️ ' + g).join('\n') + '\n' : ''}\nشكراً على التزامك واهتمامك بالطلاب، ${m ? 'إنت' : 'إنتي'} فرق معانا فعلاً 💙\n${SIGN_F}`;
-  openModal('💌 رسالة تهنئة', `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: byId(state.tutors, x.id)?.whatsapp_group, phone: byId(state.tutors, x.id)?.phone, editTutor: x.id })}<button class="btn btn-ghost sm mt" onclick="openTutorOfMonth(0)">← رجوع</button>`);
+  openModal('💌 رسالة تهنئة', `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: byId(state.tutors, x.id)?.whatsapp_group, phone: byId(state.tutors, x.id)?.phone, editTutor: x.id })}<button class="btn btn-brand sm mt" onclick="tomCertificate(${i}, ${jsq(label)})">📜 شهادة تقدير</button> <button class="btn btn-ghost sm mt" onclick="openTutorOfMonth(0)">← رجوع</button>`);
+}
+/* 📜 شهادة تقدير "معلم الشهر" — صورة PNG تتبعت واتساب / تتطبع PDF */
+async function tomCertificate(i, label) {
+  const x = (window._tom || [])[i]; if (!x) return; const m = isMaleTutor(x);
+  const name = String(x.name).split(' (')[0].replace(/^أ\.\s*/, m ? 'أستاذ ' : 'أستاذة ').replace(/^د\.\s*/, m ? 'دكتور ' : 'دكتورة ');
+  const good = (window._tomGood || []).slice(0, 3);
+  try { await Promise.all(['800 90px Cairo', '700 40px Cairo', '500 30px "IBM Plex Sans Arabic"'].map(f => document.fonts.load(f))); } catch (e) {}
+  const W = 1600, H = 1130, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#fffdf6'); bg.addColorStop(1, '#f6efdc'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#b8902f'; g.lineWidth = 14; g.strokeRect(40, 40, W - 80, H - 80); g.lineWidth = 3; g.strokeRect(70, 70, W - 140, H - 140);
+  [[70, 70], [W - 70, 70], [70, H - 70], [W - 70, H - 70]].forEach(([cx, cy]) => { g.fillStyle = '#b8902f'; g.beginPath(); g.arc(cx, cy, 14, 0, 7); g.fill(); });
+  try { const img = new Image(); img.src = 'logo.png'; await img.decode(); const h = 130, w = img.width * h / img.height; g.drawImage(img, (W - w) / 2, 105, w, h); } catch (e) {}
+  g.direction = 'rtl'; g.textAlign = 'center';
+  const T = (txt, y, font, color) => { g.font = font; g.fillStyle = color; g.fillText(txt, W / 2, y); };
+  T('شهادة تقدير', 345, '800 96px Cairo', '#7a5a12');
+  T('تتشرّف أكاديمية أستاذ أونلاين بمنح هذه الشهادة إلى', 430, '500 34px "IBM Plex Sans Arabic"', '#444');
+  T(name, 545, '800 88px Cairo', '#1d3557');
+  g.strokeStyle = '#b8902f'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 - 330, 580); g.lineTo(W / 2 + 330, 580); g.stroke();
+  T(`🏅 ${m ? 'معلم' : 'معلمة'} الشهر — ${label}`, 655, '700 50px Cairo', '#b8902f');
+  T('تقديراً للالتزام والاهتمام بالطلاب', 725, '500 32px "IBM Plex Sans Arabic"', '#444');
+  good.forEach((t, k) => T('✔ ' + t, 795 + k * 52, '500 30px "IBM Plex Sans Arabic"', '#2d6a4f'));
+  g.font = '500 26px "IBM Plex Sans Arabic"'; g.fillStyle = '#666'; g.textAlign = 'right'; g.fillText('إدارة الأكاديمية', W - 170, H - 130);
+  g.textAlign = 'left'; g.fillText(new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }), 170, H - 130);
+  const url = c.toDataURL('image/png'), fname = `شهادة-${name}-${label}.png`.replace(/\s+/g, '-');
+  window._certUrl = url; window._certName = fname;
+  openModal('📜 شهادة تقدير', `<img src="${url}" style="width:100%;border-radius:10px;box-shadow:0 2px 10px #0002">
+    <div class="actions mt"><a class="btn btn-brand" href="${url}" download="${esc(fname)}">⬇️ تنزيل صورة</a>
+      ${navigator.canShare ? '<button class="btn btn-wa" onclick="certShare()">📤 مشاركة</button>' : ''}
+      <button class="btn btn-ghost" onclick="certPrint()">🖨️ PDF / طباعة</button></div>
+    <button class="btn btn-ghost sm mt" onclick="tomCongrats(${i}, ${jsq(label)})">← رجوع للرسالة</button>`);
+}
+async function certShare() {
+  try { const b = await (await fetch(window._certUrl)).blob(), f = new File([b], window._certName, { type: 'image/png' });
+    if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'شهادة تقدير' }); else showToast('المشاركة مش مدعومة هنا — نزّل الصورة', true);
+  } catch (e) { if (e.name !== 'AbortError') showToast('المشاركة ماتمتش', true); }
+}
+function certPrint() {
+  const w = window.open('', '_blank'); if (!w) return showToast('اسمح بفتح نافذة جديدة', true);
+  w.document.write(`<!doctype html><title>${esc(window._certName)}</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0}img{width:100vw;height:100vh;object-fit:contain}</style><img src="${window._certUrl}" onload="setTimeout(()=>print(),300)">`); w.document.close();
 }
 function openMenu() {
   let t = 'auto'; try { t = localStorage.getItem('ostaz_theme') || 'auto'; } catch (e) {}

@@ -156,6 +156,7 @@ async function tutorRefresh() {
       T.acks = new Set(soonIds.length ? (await q(sb.from('session_acks').select('session_id').eq('party', 'tutor').in('session_id', soonIds))).map(a => a.session_id) : []); } catch (e) { T.acks = new Set(); }
     try { const nn = await sb.rpc('tutor_nudges_mine'); T.nudges = nn.data || []; } catch (e) { T.nudges = []; }
     try { const ac = await sb.rpc('tutor_achievements'); T.ach = ac.data || null; } catch (e) { T.ach = null; }
+    try { const th = await sb.rpc('tutor_thanks_mine'); T.thanks = th.data || []; } catch (e) { T.thanks = []; }
     try { T.monthAcks = await q(sb.from('tutor_month_acks').select('*').eq('tutor_id', T.me.id)); } catch (e) { T.monthAcks = []; }
     await tAvailLoad();
     tutorRender();
@@ -259,6 +260,7 @@ function tutorRender() {
     const needRep = tOcc(T.week).filter(s => !tCancelled(s) && tStarted(s) && !tRepFor(s) && new Date(s.scheduled_at).getTime() > Date.now() - 7 * 864e5);
     el.innerHTML = `${(T.occ || []).map(o => o.kind === 'feature_avail' || o.kind === 'feature_newstu' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
       ${tNudgesHtml()}
+      ${tThanksHtml()}
       <div class="stats">
         <div class="card stat"><div class="v num">${fmtU(todayList.reduce((a, s) => a + tDur(s), 0) / 60)}</div><div class="l">حصص النهارده${todayList.length ? ` <span class="small">(${todayList.length} ${todayList.length === 1 ? 'لقاء' : 'لقاءات'})</span>` : ''}</div></div>
         <div class="card stat"><div class="v num">${fmtU(todayList.filter(s => s.status === 'done').reduce((a, s) => a + tDur(s), 0) / 60)}</div><div class="l">اتسجلت تمت</div></div>
@@ -811,6 +813,8 @@ function tAchBadges(m, streak, prevAck) {
   if (m.nudges_replied >= 2 && m.reply_median_min != null && m.reply_median_min <= 60) b.push({ i: '💬', t: 'ردك على الإشراف سريع', on: true });
   if (m.avail_fresh) b.push({ i: '📅', t: 'مواعيدك المتاحة متحدّثة', on: true });
   if (prevAck === 'confirmed') b.push({ i: '🤝', t: 'أكدتي حساب الشهر اللي فات', on: true });
+  const thx = (T.thanks || []).filter(x => new Date(x.created_at) >= new Date(new Date().getFullYear(), new Date().getMonth(), 1)).length;
+  if (thx) b.push({ i: '💐', t: thx === 1 ? 'شكر من ولي أمر' : `${thx} شكر من أولياء الأمور`, on: true });
   const since = m.first_session ? Math.floor((Date.now() - new Date(m.first_session)) / (30.4 * 864e5)) : 0;
   if (since >= 3) b.push({ i: '⭐', t: `معانا من ${since} شهور`, on: true });
   return b;
@@ -831,6 +835,18 @@ function tAchHtml() {
     ${m.portal_done ? `<div class="sub small mt">📝 تقارير الشهر: <b>${m.reported}/${m.portal_done}</b> · في نفس اليوم: <b>${m.on_time}</b>${pr != null ? ` · الشهر اللي فات: ${pr}% في وقتها` : ''}</div>` : ''}
     ${nx ? `<div class="small mt">👉 ${esc(nx)}</div>` : ''}
     <div class="sub small mt">الإنجازات دي ليكي إنتي بس — مش ترتيب ولا مقارنة. وآخر كل شهر الإدارة بتختار "معلم الشهر" 🌟</div></details>`;
+}
+/* 💐 شكر أولياء الأمور — بيظهر لحد ما المعلم يشوفه */
+function tThanksHtml() {
+  const nw = (T.thanks || []).filter(x => !x.seen); if (!nw.length) return '';
+  const line = x => `<div class="small">💐 ولي أمر <b>${esc(x.student)}</b> بيشكرك على حصة ${esc(x.subject || '')} يوم ${esc(new Date(x.session_at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }))}</div>`;
+  return `<div class="card item t-thx"><div class="item-head"><div><b>${nw.length === 1 ? 'وصلك شكر 💐' : `وصلك ${nw.length} شكر 💐`}</b>${nw.slice(0, 5).map(line).join('')}
+    <div class="sub small mt">تعبك باين وبيفرق مع الطلاب وأهاليهم 🌷</div></div>
+    <button class="btn btn-ghost sm" onclick="tThanksSeen()">تمام 🤍</button></div></div>`;
+}
+async function tThanksSeen() {
+  (T.thanks || []).forEach(x => x.seen = true); tutorRender();
+  try { await sb.rpc('tutor_thanks_seen'); } catch (e) {}
 }
 function tSetupCard() {
   if (T.preview) return '';
