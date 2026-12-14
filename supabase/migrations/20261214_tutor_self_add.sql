@@ -1,0 +1,10 @@
+-- المعلم بيسجّل حصصه بنفسه (من غير موافقة مسبقة) والإشراف بيراجع بعدين
+-- sessions.tutor_added (bool) + sessions.reviewed_at (null = مستنية مراجعة)
+-- tutor_session_add(student, subject, at, minutes, note, weeks): من 3 أيام فاتوا لحد 35 يوم جايين، 15–300 دقيقة، weeks≤12 (ميعاد ثابت)
+--   السعر من student_subjects (student_price / tutor_rate_egp) وإلا default_price / default_rate_egp — اللي اتعملت بتتسجل done
+--   رفض: duplicate (نفس الطالب في نفس الوقت) / conflict (المعلم عنده حصة في نفس الوقت)
+-- tutor_session_remove(id): المعلم يشيل حصة سجلها غلط لحد ما تتراجع ولسه scheduled
+-- tutor_sessions: رجّعت self_added, reviewed
+-- tutor_stats: self_added — بادج 📌 ومعلم الشهر
+-- trg_tutor_session_notify: مايبلّغش المعلم بحصة هو اللي سجلها
+-- tutors_tomorrow_empty() + كرون tomorrow-empty-9pm (19:03 UTC) → request-nudges action=tomorrow_empty (v9)

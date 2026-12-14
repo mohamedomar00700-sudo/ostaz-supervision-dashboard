@@ -242,6 +242,7 @@ async function loadAttention() {
   try { state.tutorReqs = await q(sb.from('tutor_requests').select('*').eq('status', 'pending').order('created_at')); } catch (e) { state.tutorReqs = []; }
   try { const fu = await sb.rpc('students_need_followup'); state.followup = fu.data || []; } catch (e) { state.followup = []; }
   try { state.claims = await q(sb.from('payment_claims').select('*').eq('status', 'pending').order('created_at')); } catch (e) { state.claims = []; }
+  try { state.selfAdded = await q(sb.from('sessions').select('*').eq('tutor_added', true).is('reviewed_at', null).order('scheduled_at')); } catch (e) { state.selfAdded = []; }
   try { state.nudgeReplies = await q(sb.from('tutor_nudges').select('*').not('reply', 'is', null).is('reply_seen_at', null).order('replied_at', { ascending: false })); } catch (e) { state.nudgeReplies = []; }
   try { state.reports = await q(sb.from('session_reports').select('*').gte('created_at', new Date(now.getTime() - 40 * 864e5).toISOString()).order('created_at', { ascending: false })); } catch (e) { state.reports = []; }
   try { // حصص خلصت من أكتر من ساعة ومعلمتها على البوابة ولسه مالهاش تقرير
@@ -298,6 +299,8 @@ function renderAttention() {
   const fu = (state.followup || []).length;
   if (fu) items.push(`<button class="att att-warn" onclick="openFollowup()">⚠️ <b>${fu}</b> ${fu === 1 ? 'طالب' : 'طلاب'} "محتاج متابعة" حصتين ورا بعض</button>`);
   const pc = (state.claims || []).length;
+  const sa = (state.selfAdded || []).length;
+  if (sa) items.push(`<button class="att" onclick="openSelfAdded()">📌 <b>${sa}</b> ${sa === 1 ? 'حصة سجلها معلم' : 'حصص سجلها المعلمين'} بنفسهم — راجعها</button>`);
   if (pc) items.push(`<button class="att att-warn" onclick="openClaims()">💳 <b>${pc}</b> ${pc === 1 ? 'دفعة مستنية تأكيد' : 'دفعات مستنية تأكيد'} — ولي الأمر رفع إيصال</button>`);
   const mr = (state.missingReports || []).length;
   if (mr) items.push(`<button class="att att-warn" onclick="openMissingReports()">⏳ <b>${mr}</b> ${mr === 1 ? 'حصة لسه مالهاش تقرير' : 'حصص لسه مالهاش تقرير'} من المعلمة</button>`);
@@ -1064,8 +1067,9 @@ async function deletePaymentMethod(id) {
 }
 /* 🏅 معلم الشهر — للأدمن بس: مقارنة جودة الشغل (مش الساعات)، والمعلمين نفسهم مايشوفوش ترتيب */
 const TOM_SORT = {
-  best: ['⭐ الترشيح', (a, b) => (a.ok === b.ok ? 0 : a.ok ? -1 : 1) || a.s.tutor_cancels - b.s.tutor_cancels || (b.ot ?? -1) - (a.ot ?? -1) || (b.s.thanks || 0) - (a.s.thanks || 0) || b.streak - a.streak || b.s.done - a.s.done],
+  best: ['⭐ الترشيح', (a, b) => (a.ok === b.ok ? 0 : a.ok ? -1 : 1) || a.s.tutor_cancels - b.s.tutor_cancels || (b.ot ?? -1) - (a.ot ?? -1) || (b.s.thanks || 0) - (a.s.thanks || 0) || (b.s.self_added || 0) / (b.s.done || 1) - (a.s.self_added || 0) / (a.s.done || 1) || b.streak - a.streak || b.s.done - a.s.done],
   cx: ['🛡️ الأقل إلغاءات', (a, b) => (a.ok === b.ok ? 0 : a.ok ? -1 : 1) || a.s.tutor_cancels - b.s.tutor_cancels || b.s.done - a.s.done],
+  self: ['📌 بيسجل حصصه بنفسه', (a, b) => (b.s.self_added || 0) / (b.s.done || 1) - (a.s.self_added || 0) / (a.s.done || 1) || b.s.self_added - a.s.self_added],
   rep: ['📝 التقارير في وقتها', (a, b) => (b.ot ?? -1) - (a.ot ?? -1) || b.s.portal_done - a.s.portal_done],
   streak: ['🔥 أطول سلسلة', (a, b) => b.streak - a.streak],
 };
@@ -1085,13 +1089,13 @@ async function openTutorOfMonth(off = 0, sort = 'best') {
       <div class="list">${rows.map((x, i) => `<div class="card item"><div class="item-head"><div>
           <b>${i < 3 && x.ok ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(x.name)}</b>${x.ok ? '' : ' <span class="sub small">(أقل من 4 حصص)</span>'}
           <div class="small">${x.s.done} حصة · ${x.s.students} طالب · <span class="${x.s.tutor_cancels ? (x.s.tutor_cancels >= 3 ? 'neg' : 'warn-txt') : ''}">${x.s.tutor_cancels} إلغاء ${isMaleTutor(x) ? 'منه' : 'منها'}</span></div>
-          <div class="sub small">${x.portal ? (x.s.portal_done ? `📝 تقارير ${x.rp}% · في وقتها ${x.ot}% · 🔥 ${x.streak}${x.s.reply_median_min != null ? ` · 💬 بيرد في ${x.s.reply_median_min} د` : ''}${x.s.thanks ? ` · 💐 ${x.s.thanks} شكر` : ''}` : '📝 لسه مفيش حصص على البوابة الشهر ده') : 'مش على البوابة'}</div></div>
+          <div class="sub small">${x.portal ? (x.s.portal_done ? `📝 تقارير ${x.rp}% · في وقتها ${x.ot}% · 🔥 ${x.streak}${x.s.reply_median_min != null ? ` · 💬 بيرد في ${x.s.reply_median_min} د` : ''}${x.s.thanks ? ` · 💐 ${x.s.thanks} شكر` : ''}${x.s.self_added ? ` · 📌 سجّل ${x.s.self_added} من ${x.s.done} بنفسه` : ''}` : '📝 لسه مفيش حصص على البوابة الشهر ده') : 'مش على البوابة'}</div></div>
           ${x.ok ? `<button class="btn btn-ghost sm" onclick="tomCongrats(${i}, ${jsq(label)})">💌 تهنئة</button>` : ''}</div></div>`).join('') || '<div class="empty">مفيش حصص في الشهر ده</div>'}</div>`;
   } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(e.message || String(e))}</div>`; }
 }
 function tomCongrats(i, label) {
   const x = (window._tom || [])[i]; if (!x) return; const m = isMaleTutor(x), first = String(x.name).replace(/^(أ\.|د\.)\s*/, '').split(' (')[0];
-  const good = [x.s.tutor_cancels === 0 && `مفيش ولا حصة اتلغت ${m ? 'منك' : 'منك'}`, x.ot >= 90 && 'تقاريرك كانت في نفس يوم الحصة', x.streak >= 5 && `${x.streak} تقرير ورا بعض في وقتهم`, x.s.students >= 3 && `${x.s.students} طلاب معاك${m ? '' : 'ي'}`, x.s.thanks && `${x.s.thanks === 1 ? 'شكر' : x.s.thanks + ' شكر'} من أولياء الأمور 💐`].filter(Boolean);
+  const good = [x.s.tutor_cancels === 0 && `مفيش ولا حصة اتلغت ${m ? 'منك' : 'منك'}`, x.ot >= 90 && 'تقاريرك كانت في نفس يوم الحصة', x.streak >= 5 && `${x.streak} تقرير ورا بعض في وقتهم`, x.s.students >= 3 && `${x.s.students} طلاب معاك${m ? '' : 'ي'}`, x.s.thanks && `${x.s.thanks === 1 ? 'شكر' : x.s.thanks + ' شكر'} من أولياء الأمور 💐`, x.s.done >= 4 && x.s.self_added / x.s.done >= 0.5 && `بتسجل${m ? '' : 'ي'} حصصك بنفسك 📌`].filter(Boolean);
   window._tomGood = good;
   const text = `${m ? 'أستاذ' : 'مس'} ${first} 🌟\nمبروك! ${m ? 'إنت' : 'إنتي'} *${m ? 'معلم' : 'معلمة'} الشهر* في أستاذ أونلاين — ${label} 🏅\n${good.length ? '\n' + good.map(g => '✔️ ' + g).join('\n') + '\n' : ''}\nشكراً على التزامك واهتمامك بالطلاب، ${m ? 'إنت' : 'إنتي'} فرق معانا فعلاً 💙\n${SIGN_F}`;
   openModal('💌 رسالة تهنئة', `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: byId(state.tutors, x.id)?.whatsapp_group, phone: byId(state.tutors, x.id)?.phone, editTutor: x.id })}<button class="btn btn-brand sm mt" onclick="tomCertificate(${i}, ${jsq(label)})">📜 شهادة تقدير</button> <button class="btn btn-ghost sm mt" onclick="openTutorOfMonth(0)">← رجوع</button>`);
@@ -1134,6 +1138,25 @@ async function certShare() {
 function certPrint() {
   const w = window.open('', '_blank'); if (!w) return showToast('اسمح بفتح نافذة جديدة', true);
   w.document.write(`<!doctype html><title>${esc(window._certName)}</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0}img{width:100vw;height:100vh;object-fit:contain}</style><img src="${window._certUrl}" onload="setTimeout(()=>print(),300)">`); w.document.close();
+}
+/* ----- 📌 حصص سجلها المعلمين بنفسهم من البوابة — مراجعة سريعة ----- */
+function openSelfAdded() {
+  const list = state.selfAdded || [];
+  if (!list.length) { closeModal(); return showToast('مفيش حصص مستنية مراجعة ✓'); }
+  const byT = {}; list.forEach(s => (byT[s.tutor_id] ||= []).push(s));
+  openModal('📌 حصص سجلها المعلمين', `<p class="sub small">المعلمين بقوا يسجلوا حصصهم بنفسهم (النهارده/بكرة/ميعاد ثابت) والحصة بتظهر في الجدول على طول بالأسعار المتسجلة للطالب. راجع المعاد والمدة — لو تمام دوس ✓، ولو فيه غلط عدّل.</p>
+    ${Object.entries(byT).map(([tid, ss]) => `<div class="section-title"><h2>${esc(byId(state.tutors, tid)?.name || 'معلم')}</h2></div><div class="list">${ss.map(s => { const v = sessionView(s);
+      return `<div class="card item"><div class="item-head"><div><b>${esc(v.st?.name || '')}</b> <span class="sub small">· ${esc(s.subject || '')}${v.fam ? ' · ' + esc(v.fam.name) : ''}</span>
+        <div class="small">${fmtShortDate(s.scheduled_at)} ${timeStr(new Date(s.scheduled_at))} · ${durLabel(s.actual_minutes || s.duration_minutes)} · <span class="${s.status === 'done' ? 'pos' : ''}">${s.status === 'done' ? 'تمت' : s.status === 'scheduled' ? 'مجدولة' : esc(s.status)}</span>${isAdmin ? ` · ${fmt(s.student_price, 2)} ${esc(s.student_currency || '')} / ${fmt(s.tutor_cost_egp, 0)} ج` : ''}</div>
+        ${s.notes && s.notes.includes(' — ') ? `<div class="sub small">${esc(s.notes.split(' — ').slice(1).join(' — '))}</div>` : ''}</div>
+        <div class="actions" style="margin:0"><button class="btn btn-ok sm" onclick="reviewSelfAdded([${jsq(s.id)}])">✓</button><button class="btn btn-ghost sm" onclick="closeModal(); openSessionForm(${jsq(s.id)})">تعديل</button></div></div></div>`; }).join('')}</div>`).join('')}
+    <button class="btn btn-brand block mt" onclick="reviewSelfAdded(null)">✓ كله تمام (${list.length})</button>`);
+}
+async function reviewSelfAdded(ids) {
+  const all = (state.selfAdded || []).map(s => s.id), use = ids || all; if (!use.length) return;
+  try { await q(sb.from('sessions').update({ reviewed_at: new Date().toISOString() }).in('id', use));
+    state.selfAdded = (state.selfAdded || []).filter(s => !use.includes(s.id)); renderAttention(); openSelfAdded(); showToast(use.length > 1 ? `اتراجعت ${use.length} حصص ✓` : 'اتراجعت ✓');
+  } catch (e) { showToast(e.message || String(e), true); }
 }
 function openMenu() {
   let t = 'auto'; try { t = localStorage.getItem('ostaz_theme') || 'auto'; } catch (e) {}

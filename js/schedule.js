@@ -30,7 +30,8 @@ const enTxt = (studentId, subject) => isEN(studentId, subject) ? ' (EN)' : '';
 const sMins = s => Number(s.actual_minutes || s.duration_minutes || 60);
 const KINDS = { regular: 'حصة', revision: 'مراجعة', trial: 'تجريبية', group: 'مجموعة' };
 const kindWord = s => KINDS[s.kind] || 'حصة';
-const kindBadge = s => s.kind === 'revision' ? '<span class="badge b-rev">مراجعة</span>' : s.kind === 'trial' ? '<span class="badge b-trial">🧪 تجريبية</span>' : s.kind === 'group' ? '<span class="badge b-group">👥 مجموعة</span>' : '';
+const kindBadge0 = s => s.kind === 'revision' ? '<span class="badge b-rev">مراجعة</span>' : s.kind === 'trial' ? '<span class="badge b-trial">🧪 تجريبية</span>' : s.kind === 'group' ? '<span class="badge b-group">👥 مجموعة</span>' : '';
+const kindBadge = s => kindBadge0(s) + (s.tutor_added && !s.reviewed_at ? ' <span class="badge b-pending" title="المعلم سجلها من البوابة — راجعها من التنبيهات">📌 من المعلم</span>' : '');
 const sStart = s => new Date(s.scheduled_at).getTime();
 const sEnd = s => sStart(s) + sMins(s) * 60e3;
 function durLabel(min) {

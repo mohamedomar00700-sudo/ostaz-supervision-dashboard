@@ -6,7 +6,7 @@ const T_URL_TAB = new URLSearchParams(location.search).get('t'); // ?t=avail م�
 const T = { me: null, tab: 'today', sessions: [], week: [], students: [], payouts: [], month: 0, monthRows: [] };
 
 /* ===== صيغة الكلام: البوابة مكتوبة بصيغة المؤنث، ولو المعلم راجل بنحوّل الكلمات دي لصيغة المذكر ===== */
-const T_MASC = [['كمّلي', 'كمّل'], ['بتأكدي', 'بتأكد'], ['حدّثي', 'حدّث'], ['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
+const T_MASC = [['كمّلي', 'كمّل'], ['سجلتيها', 'سجلتها'], ['شيليها', 'شيلها'], ['تشيلي', 'تشيل'], ['بتسجلي', 'بتسجل'], ['ماتنسيش', 'ماتنساش'], ['بتأكدي', 'بتأكد'], ['حدّثي', 'حدّث'], ['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
   ['اكتبيه', 'اكتبه'], ['واكتبي', 'واكتب'], ['اكتبي', 'اكتب'], ['تكتبي', 'تكتب'], ['بتكتبيها', 'بتكتبها'], ['اختاري', 'اختار'], ['وسجّلي', 'وسجّل'], ['سجّليها', 'سجّلها'], ['سجّلي', 'سجّل'], ['ماسجلتيش', 'ماسجلتش'],
   ['وابعتيه', 'وابعته'], ['ابعتيه', 'ابعته'], ['تبعتيه', 'تبعته'], ['ابعتي', 'ابعت'], ['انسخيه', 'انسخه'], ['انسخي', 'انسخ'], ['فعّليها', 'فعّلها'], ['فعّلي', 'فعّل'], ['تبلّغي', 'تبلّغ'], ['بلّغي', 'بلّغ'],
   ['ودوسي', 'ودوس'], ['دوسي', 'دوس'], ['وتقدري', 'وتقدر'], ['تقدري', 'تقدر'], ['وافتحي', 'وافتح'], ['افتحي', 'افتح'], ['أكدتي', 'أكدت'], ['أكّدي', 'أكّد'], ['أكدي', 'أكد'], ['ضيفي', 'ضيف'], ['اطلبي', 'اطلب'], ['طلبتي', 'طلبت'],
@@ -187,6 +187,11 @@ async function tutorAck(id, silent) {
   catch (e) { if (!silent) showToast(dbError(e), true); }
 }
 const tPresentNames = s => { const p = s.present_ids || tRepFor(s)?.present_ids; return p && p.length ? (s.kids || []).filter(k => p.includes(k.id)).map(k => k.name).join('، ') : ''; };
+async function tutorSessionRemove(id) {
+  if (!confirm('تشيلي الحصة دي من جدولك؟ (لو اتسجلت بالغلط)')) return;
+  try { const { error } = await sb.rpc('tutor_session_remove', { p_id: id }); if (error) throw error; showToast('اتشالت ✓'); tutorRefresh(); }
+  catch (e) { showToast(e.message || String(e), true); }
+}
 function tutorSessionCard(s, compact) {
   const start = new Date(s.scheduled_at).getTime(), end = start + tDur(s) * 60e3, now = Date.now();
   const live = !tCancelled(s) && s.status !== 'done' && now >= start - 10 * 60e3 && now <= end;
@@ -204,6 +209,7 @@ function tutorSessionCard(s, compact) {
       <div class="meta">${s.subject ? `<span>المادة: <b>${esc(s.subject)}</b>${s.en ? ' <span class="badge b-en">EN</span>' : ''}</span>` : ''}<span>المدة: <b>${durLabel(tDur(s))}</b>${tDur(s) !== Number(s.duration_minutes || 60) ? ` <span class="${tDur(s) > (s.duration_minutes || 60) ? 'pos' : 'neg'}">(بدل ${durLabel(s.duration_minutes || 60)})</span>` : ''}</span>${s.status === 'done' ? `<span>بتتحسب: <b>${fmtU(tDur(s) / 60)} حصة</b></span>` : ''}</div>
       ${tPendingFor(s) ? `<div class="cancel-info mt" style="background:var(--warn-soft);color:var(--warn)">⏳ طلب ${esc(T_REQ[tPendingFor(s).kind].l)} مستني رد الإشراف</div>` : ''}
       ${tRepLine(s)}
+      ${s.self_added && !s.reviewed && !tCancelled(s) ? `<div class="sub small mt">📌 إنتي اللي سجلتيها — الإشراف هيراجعها${s.status === 'scheduled' && !T.preview ? ` · <a href="#" onclick="event.preventDefault(); tutorSessionRemove(${jsq(s.id)})">شيليها لو اتسجلت غلط</a>` : ''}</div>` : ''}
       ${!tCancelled(s) && s.status !== 'done' ? `<div class="actions">
         ${tRepBtn(s)}
         ${!tPendingFor(s) ? `<button class="btn btn-ghost sm" onclick="tutorRequest(${jsq(s.id)})">✏️ طلب تغيير</button>` : ''}
@@ -275,7 +281,7 @@ function tutorRender() {
         ${needRep.filter(s => !occ.some(o => o.id === s.id)).map(s => `<div class="item-head mt" style="gap:8px"><span>${esc(s.group_key ? '👥 ' + (s.group_name || 'مجموعة') : s.student_name)} <span class="sub small">${esc(relDayLabel(s.scheduled_at, CAIRO_TZ))} ${tTime(s.scheduled_at)}</span></span>${tRepBtn(s)}</div>`).join('')}</div>` : ''}
       ${tAvailNudgeHtml()}
       ${tutorRequestsHtml()}
-      <div class="t-add-row mb"><button class="btn btn-ghost" onclick="tutorPickForAdd()">➕ حصة مش متسجلة</button><button class="btn btn-brand" onclick="tutorNewStudent()">🆕 طالب جديد</button></div>
+      <div class="t-add-row mb"><button class="btn btn-ghost" onclick="tutorPickForAdd()">📌 سجّلي حصة</button><button class="btn btn-brand" onclick="tutorNewStudent()">🆕 طالب جديد</button></div>
       <div class="chips mb"><button class="chip ${!T.weekView ? 'active' : ''}" onclick="T.weekView=false; tutorRender()">📋 بالتفصيل</button><button class="chip ${T.weekView ? 'active' : ''}" onclick="T.weekView=true; tutorRender()">🗓️ الأسبوع كله</button></div>
       ${T.weekView ? tWeekHtml() : days.length ? days.map(k => `<div class="section-title"><h2>${k === todayKey ? 'النهارده' : esc(relDayLabel(byDay[k][0].scheduled_at, CAIRO_TZ))}</h2></div>
         <div class="list">${byDay[k].map(s => tutorSessionCard(s)).join('')}</div>`).join('')
@@ -496,7 +502,7 @@ function tutorRequestsHtml() {
 function tutorPickForAdd() {
   if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بتبعت الطلبات من حسابها');
   const rows = T.students || [];
-  openModal('➕ حصة مش متسجلة', `<p class="sub small">اختاري الطالب، وبعدها اليوم والساعة والمدة (لو الحصة اتعملت خلاص اختاري معادها اللي فات). الطلب بيروح للإشراف يوافق عليه، وبعدها تقدري تكتبي التقرير.</p>
+  openModal('📌 سجّلي حصة', `<p class="sub small">اختاري الطالب، وبعدها اليوم والساعة والمدة — حصة بكرة، أو حصة النهارده، أو ميعاد ثابت كل أسبوع. بتتسجل في جدولك على طول والإشراف بيراجعها. (لو الحصة اتعملت من أكتر من 3 أيام بتروح طلب للإشراف) تقدري تكتبي التقرير.</p>
     <div class="list"><button class="card item t-new-stu" style="text-align:right;width:100%;cursor:pointer" onclick="tutorNewStudent()"><b>🆕 طالب جديد مش في القايمة</b><div class="sub small">اكتبي اسمه والمادة واللي اتعمل في الحصة، والإشراف يكمّل الباقي</div></button>
       ${rows.map(r => `<button class="card item" style="text-align:right;width:100%;cursor:pointer" onclick="tutorRequest(null, ${jsq(r.student_id)}, ${jsq(r.subject || '')}, 'add_session')"><b>${esc(r.student_name)}</b> <span class="sub small">· ${esc(r.subject || '')}</span></button>`).join('')}</div>`);
 }
@@ -569,7 +575,7 @@ function tutorRequest(sessionId, studentId, subject, preset) {
         <div class="field"><label>الساعة (بتوقيت القاهرة)</label><input id="rq-time" type="time" class="input" value="${esc(rq.time || t0)}" onchange="_rq.time=this.value"></div></div>
         <div class="field"><label>المدة</label><div class="chips" style="margin:0">${[30, 45, 60, 90, 120, 150, 180, 240].map(m => `<button type="button" class="chip ${rq.mins === m ? 'active' : ''}" onclick="_rq.mins=${m}; _rqRender()">${durLabel(m)}</button>`).join('')}</div></div>
         ${hmHtml('rq_hm', rq.mins)}
-        <div class="sub small mb">💡 لو الحصة اتعملت خلاص ومتسجلتش على البوابة، اختاري تاريخها وساعتها اللي فاتوا (لحد أسبوعين).</div>
+        <div class="sub small mb">💡 الحصة بتتسجل في جدولك على طول. لو اتعملت خلاص اختاري معادها اللي فات (لحد 3 أيام — أقدم من كده بتروح طلب للإشراف).</div>
         <div class="field"><label>الحصة دي</label><div class="seg-wrap"><button type="button" class="chip ${rq.scope === 'once' ? 'active' : ''}" onclick="_rq.scope='once'; _rqRender()">مرة واحدة (زيادة / تعويض)</button>
           <button type="button" class="chip ${rq.scope === 'permanent' ? 'active' : ''}" onclick="_rq.scope='permanent'; _rqRender()">🔁 ميعاد ثابت كل أسبوع</button></div></div>` : ''}
       ${rq.kind === 'swap_student' ? `<div class="field"><label>مين اللي حضر الحصة فعلاً بدل ${esc(st.name)}؟</label>
@@ -578,12 +584,12 @@ function tutorRequest(sessionId, studentId, subject, preset) {
       ${rq.kind === 'extend' ? `<div class="field"><label>المدة الفعلية للحصة</label><div class="chips" style="margin:0">${[15, 30, 45, 60, 90].map(x => (s.duration_minutes || 60) + x).map(m => `<button type="button" class="chip ${rq.mins === m ? 'active' : ''}" onclick="_rq.mins=${m}; _rqRender()">${durLabel(m)}</button>`).join('')}</div></div>${hmHtml('rq_hm', rq.mins)}` : ''}
       <div class="field"><label>${K.need ? 'السبب' : rq.kind === 'add_session' ? 'السبب (تعويض؟ امتحان؟) — اختياري' : 'ملاحظة (اختياري)'}</label><textarea id="rq-reason" class="input" placeholder="${rq.kind === 'add_session' ? 'مثال: تعويض حصة الأحد اللي اتلغت / الطالب عنده امتحان' : rq.kind === 'remove_student' ? 'مثال: الطالب مش ملتزم / مش مناسب لمستوايا' : rq.kind === 'cancel' ? 'مثال: ظرف طارئ' : 'اكتبي التفاصيل'}" oninput="_rq.reason=this.value">${esc(rq.reason)}</textarea></div>
       <div id="form-error" class="err hidden"></div>
-      <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="_rqSend()">إرسال للإشراف</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>
+      <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="_rqSend()">${rq.kind === 'add_session' ? '📌 سجّلي الحصة' : 'إرسال للإشراف'}</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>
       <p class="sub small">الطلب بيروح للإشراف يوافق عليه، وبعدها التغيير بيتنفذ ويتبلغ لولي الأمر. ⚠️ أي تغيير مهم لازم كمان تبلّغي بيه الإشراف على الجروب.</p>`;
   };
   if (swap.length && !T.preview) sb.rpc('tutor_siblings', { p_session: s.id }).then(({ data }) => { rq.sibs = data || []; if (document.getElementById('rq-reason')) window._rqRender(); });
   window._rqRender = () => { render(); hmWire('rq_hm', v => { rq.mins = v; document.querySelectorAll('#modal-body .chips .chip').forEach(c => c.classList.remove('active')); }); };
-  openModal(sessionId ? 'طلب تغيير في الحصة' : rq.kind === 'add_session' ? '➕ طلب حصة إضافية' : 'طلب بخصوص الطالب', ''); window._rqRender();
+  openModal(sessionId ? 'طلب تغيير في الحصة' : rq.kind === 'add_session' ? '📌 سجّلي حصة' : 'طلب بخصوص الطالب', ''); window._rqRender();
   window._rqSend = () => runSubmit(async () => {
     const K = T_REQ[rq.kind];
     if (K.need && !rq.reason.trim()) return formError('اكتبي السبب عشان الإشراف يقدر يتصرف');
@@ -600,6 +606,17 @@ function tutorRequest(sessionId, studentId, subject, preset) {
       if (isNaN(d)) return formError('اختاري اليوم والساعة');
       if (rq.scope === 'permanent' && d.getTime() < Date.now() - 864e5) return formError('الميعاد الثابت لازم يبدأ من النهارده أو بعد كده');
       if (d.getTime() < Date.now() - 14 * 864e5) return formError('الحصة دي قديمة أوي — ابعتي تفاصيلها للإشراف على الجروب');
+      if (d.getTime() >= Date.now() - 3 * 864e5 && d.getTime() <= Date.now() + 35 * 864e5) { // 🆕 بتتسجل على طول — الإشراف بيراجعها بعدين
+        const weeks = rq.scope === 'permanent' ? 8 : 1;
+        const { data: n, error: e2 } = await sb.rpc('tutor_session_add', { p_student: studentId, p_subject: subject || null, p_at: d.toISOString(), p_minutes: rq.mins, p_note: rq.reason || null, p_weeks: weeks });
+        if (e2 && /conflict/.test(e2.message)) return formError('عندك حصة تانية في نفس الوقت ده — اتأكدي من المعاد');
+        if (e2 && /duplicate/.test(e2.message)) return formError('الحصة دي متسجلة خلاص للطالب في نفس المعاد');
+        if (e2) throw e2;
+        closeModal(); await tutorRefresh();
+        const past = d.getTime() + rq.mins * 60e3 <= Date.now();
+        return tCelebrate({ big: '📌', title: weeks > 1 ? `اتسجلت ${n} حصص (كل أسبوع)` : past ? 'الحصة اتسجلت ✓' : 'الحصة اتسجلت في جدولك ✓',
+          sub: past ? 'ماتنسيش تكتبي تقريرها 📝' : 'شكراً إنك بتسجلي حصصك بنفسك 🌷 الإشراف هيراجعها' });
+      }
       const { error } = await sb.rpc('tutor_request_add_session', { p_student: studentId, p_subject: subject || null, p_at: d.toISOString(), p_minutes: rq.mins, p_weekly: rq.scope === 'permanent', p_reason: rq.reason });
       if (error) throw error;
       at = d.toISOString();
@@ -816,6 +833,7 @@ function tAchBadges(m, streak, prevAck) {
   if (m.nudges_replied >= 2 && m.reply_median_min != null && m.reply_median_min <= 60) b.push({ i: '💬', t: 'ردك على الإشراف سريع', on: true });
   if (m.avail_fresh) b.push({ i: '📅', t: 'مواعيدك المتاحة متحدّثة', on: true });
   if (prevAck === 'confirmed') b.push({ i: '🤝', t: 'أكدتي حساب الشهر اللي فات', on: true });
+  if (m.done >= 4 && m.self_added / m.done >= 0.5) b.push({ i: '📌', t: 'بتسجلي حصصك بنفسك', on: true });
   const thx = (T.thanks || []).filter(x => new Date(x.created_at) >= new Date(new Date().getFullYear(), new Date().getMonth(), 1)).length;
   if (thx) b.push({ i: '💐', t: thx === 1 ? 'شكر من ولي أمر' : `${thx} شكر من أولياء الأمور`, on: true });
   const since = m.first_session ? Math.floor((Date.now() - new Date(m.first_session)) / (30.4 * 864e5)) : 0;
@@ -866,6 +884,10 @@ function tQuests() {
   const q = [];
   if (todaySt.length) q.push({ i: '📝', t: 'اكتبي تقارير حصص النهارده', d: todaySt.filter(x => tRepFor(x)).length, n: todaySt.length });
   if (tmrS.length) q.push({ i: '👍', t: 'أكدي حصص بكرة', d: tmrS.filter(x => (T.acks || new Set()).has(x.id) || (x.rows || []).some(r => (T.acks || new Set()).has(r.id))).length, n: tmrS.length });
+  // 📌 بكرة فاضي في الجدول بس نفس اليوم الأسبوع اللي فات كان فيه حصص → سجّلي حصص بكرة
+  const wk = dateStr(new Date(Date.now() - 6 * 864e5)), lastW = occ.filter(x => dateStr(new Date(x.scheduled_at)) === wk).length;
+  let skip = false; try { skip = localStorage.getItem('tq_none_' + tmr) === '1'; } catch (e) {}
+  if (!tmrS.length && lastW && !T.preview) q.push({ i: '📌', t: `سجّلي حصص بكرة (الأسبوع اللي فات كان عندك ${lastW})`, d: skip ? 1 : 0, n: 1, go: 'tutorPickForAdd()', none: tmr });
   if (T.ach?.month && !T.ach.month.avail_fresh) q.push({ i: '📅', t: 'حدّثي مواعيدك المتاحة', d: 0, n: 1, go: "T.tab='avail'; tutorRender()" });
   return q;
 }
@@ -877,7 +899,7 @@ function tQuestsHtml() {
   return `<div class="card item t-quests"><div class="item-head"><b>🎯 مهام النهارده</b>${all ? '<span class="badge b-done">يومك كامل ✨</span>' : ''}</div>
     ${q.map(x => { const p = Math.min(100, Math.round(x.d / x.n * 100)), ok = x.d >= x.n;
       return `<div class="t-q ${ok ? 'ok' : ''}" ${x.go && !ok ? `onclick="${x.go}" style="cursor:pointer"` : ''}><span class="t-q-i">${ok ? '✅' : x.i}</span><div class="t-q-b"><div class="small">${esc(x.t)}</div>
-        <div class="t-q-bar"><span style="width:${p}%"></span><em>${x.d}/${x.n}</em></div></div></div>`; }).join('')}</div>`;
+        <div class="t-q-bar"><span style="width:${p}%"></span><em>${x.d}/${x.n}</em></div>${x.none && !ok ? `<a href="#" class="sub small" onclick="event.stopPropagation(); event.preventDefault(); try{localStorage.setItem('tq_none_${x.none}','1')}catch(e){}; tutorRender()">مفيش حصص بكرة</a>` : ''}</div></div>`; }).join('')}</div>`;
 }
 async function tCelebrateReport() {
   const n = T.ach?.streak || 0, q = tQuests(), left = q.filter(x => x.d < x.n).length;

@@ -2,6 +2,7 @@
 // tutor_request_nudge: المعلمة فكّرت الإشراف بطلب مستني → إشعار للمشرفين
 // tutor_nudge: الإشراف فكّر المعلمة بحاجة → إشعار للمعلمة
 // tutor_thanks: ولي أمر شكر المعلم من البوابة → إشعار للمعلم
+// tomorrow_empty: كرون 9 بالليل — تذكير المعلمين يسجلوا حصص بكرة
 // stale_requests: ملخص يومي بالطلبات اللي مستنية أكتر من 3 أيام → إشعار للمشرفين
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { sendWebPush } from './webpush.js';
@@ -63,6 +64,18 @@ Deno.serve(async (req) => {
       const day = s.scheduled_at ? new Date(s.scheduled_at).toLocaleDateString('ar-EG', { weekday: 'long', timeZone: 'Africa/Cairo' }) : '';
       const { data: subs } = await admin.from('push_subscriptions').select('*').eq('user_id', uid);
       return json({ sent: await push(subs || [], { title: '💐 وصلك شكر من ولي أمر', body: `ولي أمر ${stu} بيشكرك على حصة ${s.subject || ''}${day ? ' يوم ' + day : ''} 🌷`, tag: 'thx-' + body.id, url: './', requireInteraction: false }, vapid) });
+    }
+
+    if (body.action === 'tomorrow_empty') { // 9 بالليل: بكرة فاضي بس الأسبوع اللي فات كان فيه حصص → "سجّلي حصص بكرة"
+      const { data: ts } = await admin.rpc('tutors_tomorrow_empty');
+      let sent = 0;
+      for (const t of (ts || []) as any[]) {
+        const m = t.gender === 'm';
+        const { data: subs } = await admin.from('push_subscriptions').select('*').eq('user_id', t.user_id);
+        if (!subs?.length) continue;
+        sent += await push(subs, { title: '📌 حصص بكرة', body: `جدولك بكرة لسه فاضي، والأسبوع اللي فات كان عندك ${t.last_week} ${t.last_week === 1 ? 'حصة' : 'حصص'} في نفس اليوم.\n${m ? 'سجّل حصصك' : 'سجّلي حصصك'} من البوابة عشان التذكيرات توصل للطلاب في معادها 🌷`, tag: 'tmr-empty', url: './', requireInteraction: false }, vapid);
+      }
+      return json({ tutors: (ts || []).length, sent });
     }
 
     if (body.action === 'tutor_nudge_reply') {
