@@ -6,7 +6,7 @@ const T_URL_TAB = new URLSearchParams(location.search).get('t'); // ?t=avail م�
 const T = { me: null, tab: 'today', sessions: [], week: [], students: [], payouts: [], month: 0, monthRows: [] };
 
 /* ===== صيغة الكلام: البوابة مكتوبة بصيغة المؤنث، ولو المعلم راجل بنحوّل الكلمات دي لصيغة المذكر ===== */
-const T_MASC = [['بتأكدي', 'بتأكد'], ['حدّثي', 'حدّث'], ['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
+const T_MASC = [['كمّلي', 'كمّل'], ['بتأكدي', 'بتأكد'], ['حدّثي', 'حدّث'], ['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
   ['اكتبيه', 'اكتبه'], ['واكتبي', 'واكتب'], ['اكتبي', 'اكتب'], ['تكتبي', 'تكتب'], ['بتكتبيها', 'بتكتبها'], ['اختاري', 'اختار'], ['وسجّلي', 'وسجّل'], ['سجّليها', 'سجّلها'], ['سجّلي', 'سجّل'], ['ماسجلتيش', 'ماسجلتش'],
   ['وابعتيه', 'وابعته'], ['ابعتيه', 'ابعته'], ['تبعتيه', 'تبعته'], ['ابعتي', 'ابعت'], ['انسخيه', 'انسخه'], ['انسخي', 'انسخ'], ['فعّليها', 'فعّلها'], ['فعّلي', 'فعّل'], ['تبلّغي', 'تبلّغ'], ['بلّغي', 'بلّغ'],
   ['ودوسي', 'ودوس'], ['دوسي', 'دوس'], ['وتقدري', 'وتقدر'], ['تقدري', 'تقدر'], ['وافتحي', 'وافتح'], ['افتحي', 'افتح'], ['أكدتي', 'أكدت'], ['أكّدي', 'أكّد'], ['أكدي', 'أكد'], ['ضيفي', 'ضيف'], ['اطلبي', 'اطلب'], ['طلبتي', 'طلبت'],
@@ -250,6 +250,7 @@ async function tMonthAck(key, mins, total, status) {
 }
 function tutorRender() {
   const el = document.getElementById('tutor-content'); if (!el) return;
+  tStreakPill();
   if (T.tab === 'today') {
     const todayKey = dateStr(new Date());
     const occ = tOcc(T.week).filter(s => new Date(s.scheduled_at).getTime() >= Date.now() - 6 * 3600e3 || dateStr(new Date(s.scheduled_at)) === todayKey);
@@ -261,6 +262,7 @@ function tutorRender() {
     el.innerHTML = `${(T.occ || []).map(o => o.kind === 'feature_avail' || o.kind === 'feature_newstu' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
       ${tNudgesHtml()}
       ${tThanksHtml()}
+      ${tQuestsHtml()}
       <div class="stats">
         <div class="card stat"><div class="v num">${fmtU(todayList.reduce((a, s) => a + tDur(s), 0) / 60)}</div><div class="l">حصص النهارده${todayList.length ? ` <span class="small">(${todayList.length} ${todayList.length === 1 ? 'لقاء' : 'لقاءات'})</span>` : ''}</div></div>
         <div class="card stat"><div class="v num">${fmtU(todayList.filter(s => s.status === 'done').reduce((a, s) => a + tDur(s), 0) / 60)}</div><div class="l">اتسجلت تمت</div></div>
@@ -741,7 +743,8 @@ ${attended ? `⏱ ${durLabel(R.mins)}${R.mins !== planned ? ` ⚠️ (المعا
       <div class="msg-preview mt">${esc(window._trText)}</div>
       <div class="modal-foot" style="flex-wrap:wrap">${T.me.group ? `<button class="btn btn-wa" onclick="copyAndOpen(window._trText, ${jsq(T.me.group)}); closeModal()">💬 انسخيه وابعتيه على جروب الإشراف</button>` : ''}
         <button class="btn btn-ghost" onclick="copyText(window._trText,'اتنسخ ✓')">📋 نسخ</button><button class="btn btn-ghost" onclick="closeModal()">تمام</button></div>`);
-    tutorRefresh();
+    const wasNew = !old;
+    tutorRefresh().then(() => { if (wasNew && attended) tCelebrateReport(); });
   });
 }
 
@@ -847,6 +850,52 @@ function tThanksHtml() {
 async function tThanksSeen() {
   (T.thanks || []).forEach(x => x.seen = true); tutorRender();
   try { await sb.rpc('tutor_thanks_seen'); } catch (e) {}
+}
+/* ===== لحظات الإنجاز (زي ديولينجو): 🔥 السلسلة فوق + 🎯 مهام النهارده + 🎉 احتفال ===== */
+function tStreakPill() {
+  const n = T.ach?.streak || 0, host = document.querySelector('#view-tutor .top-actions'); if (!host) return;
+  let el = document.getElementById('t-streak');
+  if (!el) { el = document.createElement('button'); el.id = 't-streak'; el.className = 'btn btn-ghost icon t-streak'; el.onclick = () => { T.achOpen = true; T.tab = 'today'; tutorRender(); document.querySelector('.t-ach')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }; host.prepend(el); }
+  el.innerHTML = `🔥<b>${n}</b>`; el.title = `${n} تقرير ورا بعض في وقتهم`; el.classList.toggle('cold', !n);
+}
+function tQuests() {
+  const today = dateStr(new Date()), tmr = dateStr(new Date(Date.now() + 864e5));
+  const occ = tOcc(T.week || []).filter(x => !tCancelled(x));
+  const todaySt = occ.filter(x => dateStr(new Date(x.scheduled_at)) === today && tStarted(x));
+  const tmrS = occ.filter(x => dateStr(new Date(x.scheduled_at)) === tmr && x.status === 'scheduled');
+  const q = [];
+  if (todaySt.length) q.push({ i: '📝', t: 'اكتبي تقارير حصص النهارده', d: todaySt.filter(x => tRepFor(x)).length, n: todaySt.length });
+  if (tmrS.length) q.push({ i: '👍', t: 'أكدي حصص بكرة', d: tmrS.filter(x => (T.acks || new Set()).has(x.id) || (x.rows || []).some(r => (T.acks || new Set()).has(r.id))).length, n: tmrS.length });
+  if (T.ach?.month && !T.ach.month.avail_fresh) q.push({ i: '📅', t: 'حدّثي مواعيدك المتاحة', d: 0, n: 1, go: "T.tab='avail'; tutorRender()" });
+  return q;
+}
+function tQuestsHtml() {
+  const q = tQuests(); if (!q.length) return '';
+  const all = q.every(x => x.d >= x.n);
+  if (all) { const k = 'tq_done_' + dateStr(new Date()); let seen = false; try { seen = localStorage.getItem(k); localStorage.setItem(k, '1'); } catch (e) {}
+    if (!seen) setTimeout(() => tCelebrate({ big: '✨', title: 'يومك كامل!', sub: 'خلصتي كل مهام النهارده — تسلم إيدك 🌷' }), 400); }
+  return `<div class="card item t-quests"><div class="item-head"><b>🎯 مهام النهارده</b>${all ? '<span class="badge b-done">يومك كامل ✨</span>' : ''}</div>
+    ${q.map(x => { const p = Math.min(100, Math.round(x.d / x.n * 100)), ok = x.d >= x.n;
+      return `<div class="t-q ${ok ? 'ok' : ''}" ${x.go && !ok ? `onclick="${x.go}" style="cursor:pointer"` : ''}><span class="t-q-i">${ok ? '✅' : x.i}</span><div class="t-q-b"><div class="small">${esc(x.t)}</div>
+        <div class="t-q-bar"><span style="width:${p}%"></span><em>${x.d}/${x.n}</em></div></div></div>`; }).join('')}</div>`;
+}
+async function tCelebrateReport() {
+  const n = T.ach?.streak || 0, q = tQuests(), left = q.filter(x => x.d < x.n).length;
+  const msgs = ['تسلم إيدك 🌷', 'برافو عليكي 👏', 'شغل جميل 💙', 'كده الأهالي مطمنين 🌟'];
+  tCelebrate({ big: n >= 2 ? '🔥' : '📝', num: n >= 2 ? n : null, title: n >= 2 ? `${n} تقرير ورا بعض في وقتهم!` : 'التقرير وصل!',
+    sub: (n && [3, 5, 10, 20, 30, 50, 100].includes(n) ? '🏅 رقم جديد! ' : '') + msgs[Math.floor(Math.random() * msgs.length)] + (left ? ` — فاضل ${left === 1 ? 'مهمة واحدة' : left + ' مهام'} النهارده` : '') });
+}
+function tCelebrate({ big, num, title, sub }) {
+  document.getElementById('t-cel')?.remove();
+  const el = document.createElement('div'); el.id = 't-cel'; el.className = 't-cel';
+  const colors = ['#ff9600', '#58cc02', '#1cb0f6', '#ff4b4b', '#ce82ff', '#ffc800'];
+  el.innerHTML = `<div class="t-cel-conf">${Array.from({ length: 36 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 6]};animation-delay:${(Math.random() * .6).toFixed(2)}s;animation-duration:${(1.6 + Math.random()).toFixed(2)}s"></i>`).join('')}</div>
+    <div class="t-cel-card"><div class="t-cel-big">${big}${num != null ? `<span>${num}</span>` : ''}</div><div class="t-cel-t">${esc(title)}</div><div class="t-cel-s">${esc(sub || '')}</div>
+    <button class="btn btn-brand t-cel-btn">كمّلي</button></div>`;
+  el.onclick = () => el.remove(); document.body.appendChild(el);
+  try { navigator.vibrate?.([30, 40, 60]); } catch (e) {}
+  if (window.tGNode && T.me?.gender === 'm') try { tGNode(el); } catch (e) {}
+  setTimeout(() => el.remove(), 6000);
 }
 function tSetupCard() {
   if (T.preview) return '';

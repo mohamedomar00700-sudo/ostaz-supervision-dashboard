@@ -527,3 +527,25 @@ h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM
 @media (max-width:380px){.t-ach-list{grid-template-columns:1fr}}
 
 .t-thx{border:1.5px solid #f3b6c8;background:color-mix(in srgb,#f7c6d4 18%,var(--card,#fff))}
+
+.t-streak{gap:2px;font-size:15px;color:#ff9600;border-color:#ffd8a8}
+.t-streak b{font-size:15px}.t-streak.cold{filter:grayscale(1);opacity:.6}
+.t-quests .t-q{display:flex;gap:10px;align-items:center;margin-top:10px}
+.t-q-i{font-size:22px;width:28px;text-align:center}.t-q-b{flex:1}
+.t-q-bar{position:relative;height:14px;border-radius:99px;background:var(--soft,#eef1f4);overflow:hidden;margin-top:4px}
+.t-q-bar span{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#ffc800,#ff9600);border-radius:99px;transition:width .6s}
+[dir=rtl] .t-q-bar span{inset:0 0 0 auto}
+.t-q.ok .t-q-bar span{background:linear-gradient(90deg,#89e219,#58cc02)}
+.t-q-bar em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-weight:700;color:#333}
+.t-cel{position:fixed;inset:0;z-index:9999;background:rgba(10,20,40,.55);display:flex;align-items:center;justify-content:center;animation:tcf .2s}
+.t-cel-card{background:var(--card,#fff);border-radius:24px;padding:28px 24px 20px;width:min(340px,86vw);text-align:center;box-shadow:0 20px 60px #0005;animation:tcp .45s cubic-bezier(.2,1.6,.4,1)}
+.t-cel-big{font-size:72px;line-height:1;display:flex;align-items:center;justify-content:center;gap:6px}
+.t-cel-big span{font-family:Cairo,inherit;font-weight:800;font-size:56px;color:#ff9600}
+.t-cel-t{font-family:Cairo,inherit;font-weight:800;font-size:22px;margin-top:10px}
+.t-cel-s{color:var(--muted,#666);margin-top:6px}
+.t-cel-btn{margin-top:18px;width:100%;border-bottom:4px solid #0003;font-size:17px}
+.t-cel-conf{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.t-cel-conf i{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:tcc linear forwards}
+@keyframes tcc{to{transform:translateY(105vh) rotate(540deg)}}
+@keyframes tcp{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes tcf{from{opacity:0}}
