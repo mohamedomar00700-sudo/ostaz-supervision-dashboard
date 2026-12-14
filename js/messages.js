@@ -1062,6 +1062,39 @@ async function deletePaymentMethod(id) {
   if (!confirm('تحذف طريقة الدفع دي؟ (لو عايز تخفيها بس، شيل علامة "ظاهرة")')) return;
   try { await q(sb.from('payment_methods').delete().eq('id', id)); showToast('اتحذفت'); openPaymentMethods(); } catch (e) { showToast(e.message || String(e), true); }
 }
+/* 🏅 معلم الشهر — للأدمن بس: مقارنة جودة الشغل (مش الساعات)، والمعلمين نفسهم مايشوفوش ترتيب */
+const TOM_SORT = {
+  best: ['⭐ الترشيح', (a, b) => (a.ok === b.ok ? 0 : a.ok ? -1 : 1) || a.s.tutor_cancels - b.s.tutor_cancels || (b.ot ?? -1) - (a.ot ?? -1) || b.streak - a.streak || b.s.done - a.s.done],
+  cx: ['🛡️ الأقل إلغاءات', (a, b) => (a.ok === b.ok ? 0 : a.ok ? -1 : 1) || a.s.tutor_cancels - b.s.tutor_cancels || b.s.done - a.s.done],
+  rep: ['📝 التقارير في وقتها', (a, b) => (b.ot ?? -1) - (a.ot ?? -1) || b.s.portal_done - a.s.portal_done],
+  streak: ['🔥 أطول سلسلة', (a, b) => b.streak - a.streak],
+};
+async function openTutorOfMonth(off = 0, sort = 'best') {
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + off);
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`, label = d.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' });
+  openModal('🏅 معلم الشهر', '<div class="empty">جاري الحساب…</div>');
+  try {
+    const { data, error } = await sb.rpc('tutors_month_scores', { p_month: key }); if (error) throw error;
+    const pct = (a, n) => n ? Math.round(a / n * 100) : null;
+    const rows = (data || []).map(x => ({ ...x, ot: pct(x.s.on_time, x.s.portal_done), rp: pct(x.s.reported, x.s.portal_done), ok: x.s.done >= 4 })).sort(TOM_SORT[sort][1]);
+    window._tom = rows;
+    document.getElementById('modal-body').innerHTML = `
+      <div class="chips mb">${[[-1, 'الشهر اللي فات'], [0, 'الشهر ده']].map(([o, l]) => `<button class="chip ${off === o ? 'active' : ''}" onclick="openTutorOfMonth(${o}, '${sort}')">${l}</button>`).join('')}</div>
+      <div class="chips mb">${Object.entries(TOM_SORT).map(([k, [l]]) => `<button class="chip ${sort === k ? 'active' : ''}" onclick="openTutorOfMonth(${off}, '${k}')">${l}</button>`).join('')}</div>
+      <p class="sub small">${esc(label)} — الترتيب ده ليك إنت بس. المعلمين بيشوفوا إنجازاتهم الشخصية من غير مقارنة. الإلغاءات هنا = اللي من المعلم نفسه (مش غياب الطالب ولا "الحصة ماتعملتش" من التقرير). التقارير بتتحسب للي على البوابة بس.</p>
+      <div class="list">${rows.map((x, i) => `<div class="card item"><div class="item-head"><div>
+          <b>${i < 3 && x.ok ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(x.name)}</b>${x.ok ? '' : ' <span class="sub small">(أقل من 4 حصص)</span>'}
+          <div class="small">${x.s.done} حصة · ${x.s.students} طالب · <span class="${x.s.tutor_cancels ? (x.s.tutor_cancels >= 3 ? 'neg' : 'warn-txt') : ''}">${x.s.tutor_cancels} إلغاء ${isMaleTutor(x) ? 'منه' : 'منها'}</span></div>
+          <div class="sub small">${x.portal ? (x.s.portal_done ? `📝 تقارير ${x.rp}% · في وقتها ${x.ot}% · 🔥 ${x.streak}${x.s.reply_median_min != null ? ` · 💬 بيرد في ${x.s.reply_median_min} د` : ''}` : '📝 لسه مفيش حصص على البوابة الشهر ده') : 'مش على البوابة'}</div></div>
+          ${x.ok ? `<button class="btn btn-ghost sm" onclick="tomCongrats(${i}, ${jsq(label)})">💌 تهنئة</button>` : ''}</div></div>`).join('') || '<div class="empty">مفيش حصص في الشهر ده</div>'}</div>`;
+  } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(e.message || String(e))}</div>`; }
+}
+function tomCongrats(i, label) {
+  const x = (window._tom || [])[i]; if (!x) return; const m = isMaleTutor(x), first = String(x.name).replace(/^(أ\.|د\.)\s*/, '').split(' (')[0];
+  const good = [x.s.tutor_cancels === 0 && `مفيش ولا حصة اتلغت ${m ? 'منك' : 'منك'}`, x.ot >= 90 && 'تقاريرك كانت في نفس يوم الحصة', x.streak >= 5 && `${x.streak} تقرير ورا بعض في وقتهم`, x.s.students >= 3 && `${x.s.students} طلاب معاك${m ? '' : 'ي'}`].filter(Boolean);
+  const text = `${m ? 'أستاذ' : 'مس'} ${first} 🌟\nمبروك! ${m ? 'إنت' : 'إنتي'} *${m ? 'معلم' : 'معلمة'} الشهر* في أستاذ أونلاين — ${label} 🏅\n${good.length ? '\n' + good.map(g => '✔️ ' + g).join('\n') + '\n' : ''}\nشكراً على التزامك واهتمامك بالطلاب، ${m ? 'إنت' : 'إنتي'} فرق معانا فعلاً 💙\n${SIGN_F}`;
+  openModal('💌 رسالة تهنئة', `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: byId(state.tutors, x.id)?.whatsapp_group, phone: byId(state.tutors, x.id)?.phone, editTutor: x.id })}<button class="btn btn-ghost sm mt" onclick="openTutorOfMonth(0)">← رجوع</button>`);
+}
 function openMenu() {
   let t = 'auto'; try { t = localStorage.getItem('ostaz_theme') || 'auto'; } catch (e) {}
   openModal('الإعدادات', `
@@ -1073,6 +1106,7 @@ function openMenu() {
       <button class="wk-row" onclick="openParentRollout()"><span>👪</span><span><b>بوابة أولياء الأمور</b> <span class="sub small">مين معاه لينك ومين فتحه</span></span><span></span></button>
       ${isAdmin ? `<button class="wk-row" onclick="closeModal(); switchTab('admin')"><span>🛡️</span><span><b>إدارة المشرفين</b> <span class="sub small">موافقة وصلاحيات</span></span><span></span></button>
       <button class="wk-row" onclick="closeModal(); switchTab('fin'); setTimeout(openFxForm, 400)"><span>💱</span><span><b>أسعار الصرف</b></span><span></span></button>
+      <button class="wk-row" onclick="openTutorOfMonth(0)"><span>🏅</span><span><b>معلم الشهر</b> <span class="sub small">جودة الشغل: التقارير والإلغاءات</span></span><span></span></button>
       <button class="wk-row" onclick="openBackups()"><span>💾</span><span><b>النسخ الاحتياطية</b> <span class="sub small">كل جمعة تلقائي + تنزيل</span></span><span></span></button>` : ''}
     </div>
     <div class="field mt"><label>المظهر</label><div class="seg-wrap">

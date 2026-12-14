@@ -6,7 +6,7 @@ const T_URL_TAB = new URLSearchParams(location.search).get('t'); // ?t=avail م�
 const T = { me: null, tab: 'today', sessions: [], week: [], students: [], payouts: [], month: 0, monthRows: [] };
 
 /* ===== صيغة الكلام: البوابة مكتوبة بصيغة المؤنث، ولو المعلم راجل بنحوّل الكلمات دي لصيغة المذكر ===== */
-const T_MASC = [['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
+const T_MASC = [['بتأكدي', 'بتأكد'], ['حدّثي', 'حدّث'], ['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
   ['اكتبيه', 'اكتبه'], ['واكتبي', 'واكتب'], ['اكتبي', 'اكتب'], ['تكتبي', 'تكتب'], ['بتكتبيها', 'بتكتبها'], ['اختاري', 'اختار'], ['وسجّلي', 'وسجّل'], ['سجّليها', 'سجّلها'], ['سجّلي', 'سجّل'], ['ماسجلتيش', 'ماسجلتش'],
   ['وابعتيه', 'وابعته'], ['ابعتيه', 'ابعته'], ['تبعتيه', 'تبعته'], ['ابعتي', 'ابعت'], ['انسخيه', 'انسخه'], ['انسخي', 'انسخ'], ['فعّليها', 'فعّلها'], ['فعّلي', 'فعّل'], ['تبلّغي', 'تبلّغ'], ['بلّغي', 'بلّغ'],
   ['ودوسي', 'ودوس'], ['دوسي', 'دوس'], ['وتقدري', 'وتقدر'], ['تقدري', 'تقدر'], ['وافتحي', 'وافتح'], ['افتحي', 'افتح'], ['أكدتي', 'أكدت'], ['أكّدي', 'أكّد'], ['أكدي', 'أكد'], ['ضيفي', 'ضيف'], ['اطلبي', 'اطلب'], ['طلبتي', 'طلبت'],
@@ -155,6 +155,7 @@ async function tutorRefresh() {
     try { const soonIds = T.week.filter(r => r.status === 'scheduled' && new Date(r.scheduled_at).getTime() > Date.now() - 3 * 3600e3).map(r => r.id);
       T.acks = new Set(soonIds.length ? (await q(sb.from('session_acks').select('session_id').eq('party', 'tutor').in('session_id', soonIds))).map(a => a.session_id) : []); } catch (e) { T.acks = new Set(); }
     try { const nn = await sb.rpc('tutor_nudges_mine'); T.nudges = nn.data || []; } catch (e) { T.nudges = []; }
+    try { const ac = await sb.rpc('tutor_achievements'); T.ach = ac.data || null; } catch (e) { T.ach = null; }
     try { T.monthAcks = await q(sb.from('tutor_month_acks').select('*').eq('tutor_id', T.me.id)); } catch (e) { T.monthAcks = []; }
     await tAvailLoad();
     tutorRender();
@@ -264,6 +265,7 @@ function tutorRender() {
         <div class="card stat"><div class="v" style="font-size:17px">${next ? tTime(next.scheduled_at) : '—'}</div><div class="l">${next ? 'الحصة الجاية: ' + esc(next.group_key ? next.group_name || 'مجموعة' : next.student_name) : 'مفيش حصص جاية'}</div></div>
       </div>
       ${tSetupCard()}
+      ${tAchHtml()}
       ${needRep.length ? `<div class="card item rep-nudge"><b>📝 ${needRep.length === 1 ? 'فيه حصة محتاجة تقرير' : `فيه ${needRep.length} حصص محتاجة تقرير`}</b>
         <div class="sub small">اكتبي تقرير قصير بعد كل حصة (المدة واللي اتشرح والواجب) — الإشراف بيبعته لولي الأمر، وكده حسابك بيتأكد أول بأول.</div>
         ${needRep.filter(s => !occ.some(o => o.id === s.id)).map(s => `<div class="item-head mt" style="gap:8px"><span>${esc(s.group_key ? '👥 ' + (s.group_name || 'مجموعة') : s.student_name)} <span class="sub small">${esc(relDayLabel(s.scheduled_at, CAIRO_TZ))} ${tTime(s.scheduled_at)}</span></span>${tRepBtn(s)}</div>`).join('')}</div>` : ''}
@@ -797,6 +799,38 @@ async function tutorInstall() {
   if (!tInstallEvt) return tutorSetupPanel();
   tInstallEvt.prompt(); const r = await tInstallEvt.userChoice.catch(() => null); tInstallEvt = null;
   if (r?.outcome === 'accepted') showToast('اتثبّتت ✓ — افتحي البوابة من الأيقونة الجديدة'); tutorRender();
+}
+/* 🏅 إنجازاتي — شخصية (المعلم بيشوف بتاعته بس، مفيش ترتيب)، ومبنية على جودة الشغل مش على الساعات */
+function tAchBadges(m, streak, prevAck) {
+  const b = [], pct = (a, n) => n ? Math.round(a / n * 100) : 0;
+  if (streak >= 3) b.push({ i: '🔥', t: `${streak} تقرير ورا بعض في وقتهم`, on: true });
+  if (m.portal_done >= 5 && m.reported === m.portal_done) b.push({ i: '📝', t: 'كل حصص الشهر ليها تقرير', on: true });
+  if (m.portal_done >= 5 && pct(m.on_time, m.portal_done) >= 90) b.push({ i: '⏱️', t: 'التقارير في نفس اليوم', on: true });
+  if (m.done >= 4 && !m.tutor_cancels) b.push({ i: '🛡️', t: 'صفر إلغاءات منك الشهر ده', on: true });
+  if (m.portal_done >= 4 && pct(m.acked, m.portal_done) >= 80) b.push({ i: '👍', t: 'بتأكدي حضور حصصك', on: true });
+  if (m.nudges_replied >= 2 && m.reply_median_min != null && m.reply_median_min <= 60) b.push({ i: '💬', t: 'ردك على الإشراف سريع', on: true });
+  if (m.avail_fresh) b.push({ i: '📅', t: 'مواعيدك المتاحة متحدّثة', on: true });
+  if (prevAck === 'confirmed') b.push({ i: '🤝', t: 'أكدتي حساب الشهر اللي فات', on: true });
+  const since = m.first_session ? Math.floor((Date.now() - new Date(m.first_session)) / (30.4 * 864e5)) : 0;
+  if (since >= 3) b.push({ i: '⭐', t: `معانا من ${since} شهور`, on: true });
+  return b;
+}
+function tAchNext(m, streak) { // الخطوة الجاية اللي تقرّب الإنجاز
+  if (m.portal_done && m.reported < m.portal_done) return `اكتبي تقرير ${m.portal_done - m.reported === 1 ? 'الحصة الناقصة' : `الـ${m.portal_done - m.reported} حصص الناقصين`} عشان تاخدي 📝`;
+  if (streak < 3) return 'اكتبي تقرير كل حصة في نفس اليوم — 3 ورا بعض تفتح 🔥';
+  if (!m.avail_fresh) return 'حدّثي مواعيدك المتاحة من تبويب "مواعيدي" عشان تاخدي 📅';
+  return '';
+}
+function tAchHtml() {
+  const a = T.ach; if (!a?.month) return '';
+  const m = a.month, b = tAchBadges(m, a.streak || 0, a.prev_ack), nx = tAchNext(m, a.streak || 0);
+  if (!b.length && !nx) return '';
+  const pr = a.prev && a.prev.portal_done ? Math.round(a.prev.on_time / a.prev.portal_done * 100) : null;
+  return `<details class="card item t-ach" ${T.achOpen ? 'open' : ''} ontoggle="T.achOpen=this.open"><summary><b>🏅 إنجازاتك الشهر ده</b> <span class="t-ach-row">${b.map(x => `<span title="${esc(x.t)}">${x.i}</span>`).join('') || '<span class="sub small">لسه</span>'}</span></summary>
+    <div class="t-ach-list">${b.map(x => `<div class="t-ach-b"><span>${x.i}</span><span>${esc(x.t)}</span></div>`).join('')}</div>
+    ${m.portal_done ? `<div class="sub small mt">📝 تقارير الشهر: <b>${m.reported}/${m.portal_done}</b> · في نفس اليوم: <b>${m.on_time}</b>${pr != null ? ` · الشهر اللي فات: ${pr}% في وقتها` : ''}</div>` : ''}
+    ${nx ? `<div class="small mt">👉 ${esc(nx)}</div>` : ''}
+    <div class="sub small mt">الإنجازات دي ليكي إنتي بس — مش ترتيب ولا مقارنة. وآخر كل شهر الإدارة بتختار "معلم الشهر" 🌟</div></details>`;
 }
 function tSetupCard() {
   if (T.preview) return '';

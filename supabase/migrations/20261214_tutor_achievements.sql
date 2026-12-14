@@ -1,0 +1,8 @@
+-- إنجازات المعلمين (شخصية) + معلم الشهر (للأدمن) — مقاييس جودة مش ساعات
+-- tutor_stats(tutor, from, to): done, portal_done, reported, on_time (خلال 24 ساعة من نهاية الحصة), tutor_cancels
+--   (من غير "تلقائي"/"المعلم قال في التقرير"/"الحصة ماتعملتش"), acked, nudges_replied, reply_median_min, avail_fresh, first_session, students
+-- tutor_report_streak(tutor): تقارير ورا بعض في وقتها (من الأحدث)
+-- tutor_achievements(): للمعلم نفسه (my_tutor_id) — الشهر ده + اللي فات + السلسلة + تأكيد حساب الشهر اللي فات
+-- tutors_month_scores(month): للمشرفين (is_active_supervisor) — كل المعلمين اللي ليهم حصص في الشهر
+-- parent_portal: اسم المعلم = tutor_public_name (اللقب + الاسم الأول بس)
+-- (التعريفات الكاملة متطبقة على القاعدة من migrations: tutor_achievements, tutor_report_streak_clean, parent_portal_tutor_first_name)

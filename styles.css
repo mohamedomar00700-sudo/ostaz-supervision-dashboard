@@ -519,3 +519,9 @@ h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM
 .p-pm-row b{word-break:break-all;text-align:left}
 
 .inv-warn{border:1.5px solid var(--bad,#c33);background:color-mix(in srgb,var(--bad,#c33) 8%,transparent)}
+
+.t-ach summary{cursor:pointer;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.t-ach-row{font-size:20px;letter-spacing:2px}
+.t-ach-list{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.t-ach-b{display:flex;gap:6px;align-items:center;padding:6px 8px;border-radius:10px;background:var(--soft,#f4f6f8);font-size:13px}
+@media (max-width:380px){.t-ach-list{grid-template-columns:1fr}}
