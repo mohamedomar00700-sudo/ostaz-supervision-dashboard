@@ -266,7 +266,7 @@ function tutorRender() {
     const todayList = (byDay[todayKey] || []).filter(s => !tCancelled(s));
     const next = occ.find(s => !tCancelled(s) && s.status === 'scheduled' && new Date(s.scheduled_at).getTime() > Date.now());
     const needRep = tOcc(T.week).filter(s => !tCancelled(s) && tStarted(s) && !tRepFor(s) && new Date(s.scheduled_at).getTime() > Date.now() - 7 * 864e5);
-    el.innerHTML = `${(T.ann || []).map(a => annCardHtml(a, 'tutor')).join('')}${(T.occ || []).map(o => o.kind === 'feature_avail' || o.kind === 'feature_newstu' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
+    el.innerHTML = `${(T.ann || []).filter(a => !(a.cta === 'link' && (T.students || []).length && T.students.every(r => r.meeting_link))).map(a => annCardHtml(a, 'tutor')).join('')}${(T.occ || []).map(o => o.kind === 'feature_avail' || o.kind === 'feature_newstu' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
       ${tNudgesHtml()}
       ${tThanksHtml()}
       ${tQuestsHtml()}
@@ -369,6 +369,20 @@ function tMaterial(studentId, studentName) {
     const { error } = await sb.rpc('tutor_material_submit', { p_student: studentId, p_path: path, p_name: f.name, p_note: document.getElementById('tm-note').value.trim() || null });
     if (error) throw error;
     closeModal(); showToast('اتبعت للإشراف ✓ هيوصّله للأسرة');
+  });
+}
+function tLinkAll() { // لينك ثابت واحد لكل طلاب المعلم
+  if (T.preview) return showToast('ده عرض معاينة');
+  const cur = (T.students || []).find(r => r.meeting_link)?.meeting_link || '';
+  openModal('🔗 لينك حصصك الثابت', `<div class="field"><label>لينك Zoom أو Google Meet الثابت بتاعك</label><input id="t-link" class="input" dir="ltr" value="${esc(cur)}" placeholder="https://zoom.us/j/…  أو  meet.google.com/…"></div>
+    <p class="sub small">هيتحط لكل طلابك اللي مالهمش لينك. الطالب وولي الأمر بيدخلوا منه بضغطة من البوابة، والتذكير بيوصلهم بيه قبل الحصة.</p>
+    <div id="form-error" class="err hidden"></div>
+    <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="_saveTLinkAll()">حفظ</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>`);
+  window._saveTLinkAll = () => runSubmit(async () => {
+    const v = document.getElementById('t-link').value.trim();
+    if (!/^(https?:\/\/)?[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(v)) return formError('اللينك مش مظبوط');
+    const { error } = await sb.rpc('tutor_set_link_all', { p_link: v }); if (error) throw error;
+    closeModal(); await tutorRefresh(); tCelebrate({ big: '🔗', title: 'اللينك اتحفظ ✓', sub: 'كده الطلاب هيدخلوا الحصة بضغطة 🌷' });
   });
 }
 function tutorEditLink(studentId, subject, current) {
@@ -923,7 +937,7 @@ function tCelebrate({ big, num, title, sub, btn }) {
 /* 📣 "جديد في البوابة" — كارت إعلان لحد ما المعلم يدوس تمام */
 const ANN_CTA = {
   tutor: { add: ['📌 سجّلي حصة دلوقتي', 'tutorPickForAdd()'], ach: ['🏅 وريني إنجازاتي', "T.achOpen=true; tutorTab('today'); setTimeout(()=>document.querySelector('.t-ach')?.scrollIntoView({behavior:'smooth',block:'center'}),200)"],
-    avail: ['🗓️ مواعيدي', "tutorTab('avail')"], students: ['🎒 طلابي', "tutorTab('students')"], money: ['💰 حسابي', "tutorTab('money')"] },
+    avail: ['🗓️ مواعيدي', "tutorTab('avail')"], link: ['🔗 ضيفي لينكي الثابت', 'tLinkAll()'], students: ['🎒 طلابي', "tutorTab('students')"], money: ['💰 حسابي', "tutorTab('money')"] },
   parent: { kids: ['🎒 شوفوا الأبناء', "parentTab('kids')"], money: ['💳 الحساب', "parentTab('money')"], sess: ['📅 الحصص', "parentTab('sess')"], alerts: ['🔔 فعّلوا التنبيهات', 'parentAlertsPanel()'] },
 };
 function annCardHtml(a, who) {

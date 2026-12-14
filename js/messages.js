@@ -1159,7 +1159,7 @@ async function reviewSelfAdded(ids) {
   } catch (e) { showToast(e.message || String(e), true); }
 }
 /* 📣 إعلانات التحديثات جوه البوابات (بدل رسايل الجروب) */
-const ANN_CTA_L = { tutor: { '': 'من غير زرار', add: '📌 سجّلي حصة', ach: '🏅 إنجازاتي', avail: '🗓️ مواعيدي', students: '🎒 طلابي', money: '💰 حسابي' },
+const ANN_CTA_L = { tutor: { '': 'من غير زرار', add: '📌 سجّلي حصة', ach: '🏅 إنجازاتي', avail: '🗓️ مواعيدي', link: '🔗 لينكي الثابت', students: '🎒 طلابي', money: '💰 حسابي' },
   parent: { '': 'من غير زرار', kids: '🎒 الأبناء', sess: '📅 الحصص', money: '💳 الحساب', alerts: '🔔 التنبيهات' } };
 async function openAnnouncements() {
   openModal('📣 جديد في البوابة', '<div class="empty">جاري التحميل…</div>');

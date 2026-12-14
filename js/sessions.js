@@ -775,7 +775,7 @@ function reportLine(s) {
   }
   const planned = s.duration_minutes || 60;
   return `<div class="rep-line mt">📝 تقرير المعلمة: ${r.attended ? `<b>${durLabel(r.minutes)}</b>${r.minutes !== planned ? ` <span class="${r.minutes > planned ? 'pos' : 'neg'}">(المخطط ${durLabel(planned)})</span>` : ''}${r.absent_ids?.length ? ` · غاب ${r.absent_ids.length}` : ''}${r.present_ids?.length ? ` · 👨‍👩‍👧 حضر: <b>${esc(r.present_ids.map(id => byId(state.students, id)?.name).filter(Boolean).join('، '))}</b>` : ''}` : '<b class="neg">الطالب ماحضرش</b>'}
-    · ${r.sent_at ? '<span class="pos">اتعتمد للأسرة ✓</span>' : '<span class="warn-txt">لسه ماتعتمدش للأسرة</span>'}</div>`;
+    · ${r.sent_at ? `<span class="pos">${r.sent_by ? 'اتعتمد للأسرة ✓' : 'ظهر للأسرة تلقائياً ✓'}</span>` : r.held ? '<span class="warn-txt">⏸ موقوف عن الأسرة</span>' : r.attended ? '<span class="sub">⏱ هيظهر للأسرة تلقائياً</span>' : '<span class="warn-txt">لسه ماتعتمدش للأسرة</span>'}</div>`;
 }
 function reportBtn(s) {
   const r = repFor(s); if (!r) return '';
@@ -846,6 +846,8 @@ async function openReport(id) {
     <div class="rep-states mb"><span class="badge ${repRecorded(r, rows) ? 'b-done' : 'b-pending'}">${repRecorded(r, rows) ? '✓ الحصة اتسجلت' : '⏳ الحصة لسه متسجلتش'}</span><span class="badge ${r.sent_at ? 'b-done' : 'b-pending'}">${r.sent_at ? '✓ اتعتمد للأسرة ' + ago(r.sent_at) : '⏳ لسه ماتعتمدش للأسرة'}</span></div>
     ${!(repRecorded(r, rows) && r.sent_at) ? `<div class="card item mb" style="background:var(--warn-soft)"><button class="btn btn-ok" onclick="approveReport(${jsq(r.id)})">✓ ${repRecorded(r, rows) ? '' : r.attended ? `سجّل الحصة (${durLabel(r.minutes)}) و` : 'سجّل الغياب و'}اعتمد التقرير</button>
       <div class="sub small mt">بعدها التقرير بيظهر للأسرة في البوابة، وتقدر تنسخ رسالته للجروب من تحت.</div></div>` : ''}
+    ${!r.sent_at && r.attended ? `<div class="card item mb"><div class="item-head"><div class="small">${r.held ? '⏸ <b>موقوف</b> — مش هيظهر للأسرة غير لما تعتمده بنفسك.' : `⏱ هيظهر للأسرة <b>تلقائياً</b> ${Math.max(0, 12 - (Date.now() - new Date(r.created_at)) / 3600e3) < 0.1 ? 'خلال ساعة' : `بعد حوالي ${Math.ceil(Math.max(0, 12 - (Date.now() - new Date(r.created_at)) / 3600e3))} ساعة`} (لو الحصة متسجلة "تمت").`}</div>
+      <button class="btn btn-ghost sm" onclick="holdReport(${jsq(r.id)}, ${!r.held})">${r.held ? '▶ رجّع التلقائي' : '⏸ وقّف'}</button></div></div>` : ''}
     ${r.attended && allDone && curMins !== r.minutes ? `<div class="card item mb" style="background:var(--warn-soft)">متسجلة ${durLabel(curMins)} والمعلمة كاتبة ${durLabel(r.minutes)}. <button class="btn btn-ghost sm" onclick="applyReport(${jsq(r.id)}, 'done')">عدّل المدة لـ ${durLabel(r.minutes)}</button></div>` : ''}
     <div class="section-title"><h2>ابعته للأسرة</h2></div>
     <div class="list">${blocks.join('')}</div>
@@ -853,9 +855,15 @@ async function openReport(id) {
       <button class="btn btn-ghost" onclick="openReports()">← كل التقارير</button></div>`);
   if (blocks.length === 1) document.querySelectorAll('.msg-item').forEach(d => d.open = true);
 }
+async function holdReport(id, held) {
+  try { await q(sb.from('session_reports').update({ held }).eq('id', id));
+    const r = (state.reports || []).find(x => x.id === id); if (r) r.held = held;
+    showToast(held ? 'اتوقف ✓ مش هيظهر للأسرة غير باعتمادك' : 'رجع للنشر التلقائي ✓'); openReport(id);
+  } catch (e) { showToast(e.message || String(e), true); }
+}
 async function markReportSent(id, sent) {
   try {
-    await q(sb.from('session_reports').update(sent ? { sent_at: new Date().toISOString(), sent_by: currentUser.id } : { sent_at: null, sent_by: null }).eq('id', id));
+    await q(sb.from('session_reports').update(sent ? { sent_at: new Date().toISOString(), sent_by: currentUser.id, held: false } : { sent_at: null, sent_by: null, held: true }).eq('id', id));
     const r = (state.reports || []).find(x => x.id === id); if (r) r.sent_at = sent ? new Date().toISOString() : null;
     showToast(sent ? 'اتعلّم إنه اتبعت ✓' : 'رجع لسه ماتبعتش');
     renderAttention(); renderDaily(); openReports();
@@ -944,7 +952,7 @@ async function recordReport(r, rows) {
   if (absent.length) await q(sb.from('sessions').update({ status: 'cancelled_by_student', cancel_reason: 'لم يحضر', cancel_note: 'حسب تقرير المعلمة', cancelled_at: new Date().toISOString(), cancelled_by_user: currentUser.id, cancel_scope: 'once', actual_minutes: null }).in('id', absent));
 }
 async function setReportSent(r, sent) {
-  await q(sb.from('session_reports').update(sent ? { sent_at: new Date().toISOString(), sent_by: currentUser.id } : { sent_at: null, sent_by: null }).eq('id', r.id));
+  await q(sb.from('session_reports').update(sent ? { sent_at: new Date().toISOString(), sent_by: currentUser.id, held: false } : { sent_at: null, sent_by: null, held: true }).eq('id', r.id));
   r.sent_at = sent ? new Date().toISOString() : null;
 }
 // الزرار الأساسي: سجّل الحصة + اعتمد التقرير — ويرجع لقائمة التقارير
