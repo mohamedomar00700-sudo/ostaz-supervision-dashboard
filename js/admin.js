@@ -557,13 +557,13 @@ async function openParentLink(fid, regen) {
       <div class="card item mt"><div class="small sub">اللينك الخاص بالأسرة</div><div dir="ltr" class="small" style="word-break:break-all">${esc(url)}</div>
         <div class="meta mt"><span>📱 موبايلات مفعّل عليها التنبيهات: <b>${devs.length}</b></span><span>آخر فتح: <b>${l.last_seen ? ago(l.last_seen) : 'لسه مافتحوش'}</b></span></div></div>
       ${kidLinks.length ? `<div class="card item mt"><b>🎒 لينك لكل ابن</b><div class="sub small">لتابلت أو لابتوب الابن: حصصه وزرار دخول الحصة ورحلته وأوسمته — من غير فلوس ولا طلبات.</div>
-        ${kidLinks.map((x, i) => `<div class="item-head mt"><span>${esc(x.name)} <span class="sub small">${x.seen ? '· فتح ' + ago(x.seen) : '· لسه مافتحش'}</span></span><button class="btn btn-ghost sm" onclick="copyText(window._kidLinks[${i}].url, 'اتنسخ لينك ${esc(x.name)} ✓')">📋 نسخ</button></div>`).join('')}</div>` : ''}
+        ${kidLinks.map((x, i) => `<div class="item-head mt"><span>${esc(x.name)} <span class="sub small">${x.seen ? '· فتح ' + ago(x.seen) : '· لسه مافتحش'}</span></span><span><a class="btn btn-ghost sm" href="${esc(x.url)}&pv=1" target="_blank" rel="noopener">👁</a> <button class="btn btn-ghost sm" onclick="copyText(window._kidLinks[${i}].url, 'اتنسخ لينك ${esc(x.name)} ✓')">📋 نسخ</button></span></div>`).join('')}</div>` : ''}
       <div class="card item mt"><div class="item-head"><div><b>💳 الحساب في البوابة</b><div class="sub small">${f.portal_finance === false ? 'مخفي — الأسرة مش شايفة الرصيد ولا الكشف ولا المدفوعات.' : 'ظاهر — الأسرة شايفة رصيدها، كشف كل شهر، المدفوعات، والباقة.'}</div></div>
         <button class="btn btn-ghost sm" onclick="toggleParentFinance(${jsq(fid)})">${f.portal_finance === false ? 'إظهار' : 'إخفاء'}</button></div>
         ${f.portal_finance === false ? '' : '<div class="sub small mt">⚠️ الرصيد بيتحسب من الحصص اللي اتسجلت "تمت" — خلي الحصص تتقفل أول بأول عشان الكشف يبقى مظبوط.</div>'}</div>
       <div class="modal-foot">
         <button class="btn btn-wa" onclick="copyText(window._parentMsg, 'اتنسخت الرسالة ✓ — ابعتها على جروب الأسرة')">📋 نسخ رسالة للجروب</button>
-        <a class="btn btn-ghost" href="${esc(url)}" target="_blank" rel="noopener">👁 افتح البوابة</a>
+        <a class="btn btn-ghost" href="${esc(url)}&pv=1" target="_blank" rel="noopener">👁 معاينة كأني ولي الأمر</a>
         <button class="btn btn-ghost" onclick="if(confirm('اللينك القديم هيبطل يشتغل والأسرة محتاجة اللينك الجديد. متأكد؟')) openParentLink(${jsq(fid)}, true)">🔄 لينك جديد</button>
       </div>`);
   } catch (e) { showToast(dbError(e), true); }

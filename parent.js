@@ -3,17 +3,18 @@
    الدخول بلينك خاص بالأسرة (?p=…) من غير حساب ولا باسورد.
    مفيش أي أرقام أو وسيلة تواصل مع المعلمين.
    ============================================================ */
+const PORTAL_PREVIEW = (() => { try { return new URLSearchParams(location.search).get('pv') === '1'; } catch (e) { return false; } })();
 const PARENT_URL_TOKEN = (() => { try { const p = new URLSearchParams(location.search).get('p'); return p && /^[a-f0-9]{32,80}$/.test(p) ? p : null; } catch (e) { return null; } })();
 const PARENT_TOKEN = (() => {
   try {
-    if (PARENT_URL_TOKEN) { localStorage.setItem('ostaz_parent_token', PARENT_URL_TOKEN); return PARENT_URL_TOKEN; }
+    if (PARENT_URL_TOKEN) { if (!PORTAL_PREVIEW) localStorage.setItem('ostaz_parent_token', PARENT_URL_TOKEN); return PARENT_URL_TOKEN; }
     return localStorage.getItem('ostaz_parent_token');
   } catch (e) { return PARENT_URL_TOKEN; }
 })();
 const P = { token: null, data: null, tz: 'Asia/Dubai' };
 // 🎒 لينك الطالب (?s=…) — على تابلت/لابتوب الابن: حصصه + دخول الحصة + رحلته وأوسمته (من غير فلوس ولا طلبات)
 const STUDENT_URL_TOKEN = (() => { try { const p = new URLSearchParams(location.search).get('s'); return p && /^[a-f0-9]{32,80}$/.test(p) ? p : null; } catch (e) { return null; } })();
-const STUDENT_TOKEN = (() => { try { if (STUDENT_URL_TOKEN) { localStorage.setItem('ostaz_student_token', STUDENT_URL_TOKEN); return STUDENT_URL_TOKEN; } return localStorage.getItem('ostaz_student_token'); } catch (e) { return STUDENT_URL_TOKEN; } })();
+const STUDENT_TOKEN = (() => { try { if (STUDENT_URL_TOKEN) { if (!PORTAL_PREVIEW) localStorage.setItem('ostaz_student_token', STUDENT_URL_TOKEN); return STUDENT_URL_TOKEN; } return localStorage.getItem('ostaz_student_token'); } catch (e) { return STUDENT_URL_TOKEN; } })();
 
 // المانيفست بلينك الأسرة نفسه: لما يتثبت على الشاشة الرئيسية يفتح على البوابة على طول
 function parentManifest(token) {
@@ -26,7 +27,26 @@ function parentManifest(token) {
   } catch (e) {}
 }
 
+/* 👁 وضع المعاينة (?pv=1 من لوحة الإشراف): نفس التجربة بالظبط، بس مفيش أي حاجة بتتسجل ولا "آخر فتح" بيتغير */
+const PV_READ = new Set(['parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework']);
+function portalPreviewGuard() {
+  if (!PORTAL_PREVIEW || window._pvOn) return; window._pvOn = true;
+  const rpc = sb.rpc.bind(sb);
+  sb.rpc = (fn, args) => {
+    if (fn === 'parent_portal') return rpc('parent_portal_preview', args);
+    if (fn === 'student_portal') return rpc('student_portal_preview', args);
+    if (PV_READ.has(fn)) return rpc(fn, args);
+    showToast('👁 معاينة — ده اللي هيحصل عند الأسرة، بس مفيش حاجة اتسجلت');
+    return Promise.resolve({ data: null, error: null });
+  };
+  const f0 = window.fetch.bind(window);
+  window.fetch = (u, o) => (String(u).includes('/functions/v1/') ? (showToast('👁 معاينة — مفيش حاجة اتبعتت'), Promise.resolve(new Response('{}', { status: 200 }))) : f0(u, o));
+  const bar = document.createElement('div'); bar.className = 'preview-bar';
+  bar.innerHTML = `👁 معاينة: ده بالظبط اللي ${STUDENT_URL_TOKEN ? 'الطالب' : 'ولي الأمر'} بيشوفه — أي زرار هنا مش بيسجل حاجة <button class="btn btn-ghost sm" onclick="window.close()">إغلاق</button>`;
+  document.getElementById('view-parent')?.prepend(bar);
+}
 async function enterParent(token) {
+  portalPreviewGuard();
   window._parentMode = true;
   P.token = token;
   parentManifest(token);
@@ -414,6 +434,7 @@ async function parentAlertsPanel() {
   openModal('تنبيهات الحصص', body);
 }
 async function parentEnablePush() {
+  if (PORTAL_PREVIEW) return showToast('👁 معاينة — التنبيهات بتتفعل على موبايل الأسرة نفسها');
   const btn = document.getElementById('push-enable'); if (btn) btn.disabled = true;
   try {
     const perm = await Notification.requestPermission();
@@ -430,11 +451,13 @@ async function parentEnablePush() {
   finally { await parentAlertIcon(); parentRender(); parentAlertsPanel(); }
 }
 async function parentDisablePush() {
+  if (PORTAL_PREVIEW) return showToast('👁 معاينة — التنبيهات بتتفعل على موبايل الأسرة نفسها');
   try { const sub = await currentPushSub(); if (sub) { await sb.rpc('parent_push_remove', { p_token: P.token, p_endpoint: sub.endpoint }); await sub.unsubscribe(); } showToast('تم الإيقاف'); }
   catch (e) { showToast(e.message || String(e), true); }
   await parentAlertIcon(); parentRender(); parentAlertsPanel();
 }
 async function parentTestPush(quiet) {
+  if (PORTAL_PREVIEW) return showToast('👁 معاينة — التنبيهات بتتفعل على موبايل الأسرة نفسها');
   try { const { data, error } = await sb.functions.invoke('session-alerts', { body: { action: 'parent_test', token: P.token } }); if (error) throw error;
     if (!quiet || !data.sent) showToast(data.sent ? 'تم إرسال تنبيه تجريبي ✓' : 'لا يوجد جوال مفعّل', !data.sent); } catch (e) { showToast('فشل: ' + (e.message || e), true); }
 }
@@ -504,6 +527,7 @@ function pGameCard(k, compact) {
 
 /* ================= 🎒 بوابة الطالب ================= */
 async function enterStudent(token) {
+  portalPreviewGuard();
   window._parentMode = true; P.mode = 'student'; P.token = token;
   try { const base = new URL('./', location.href).href; const m = { name: 'أستاذ أونلاين — حصصي', short_name: 'حصصي', start_url: base + '?s=' + token, scope: base, display: 'standalone', dir: 'rtl', lang: 'ar', background_color: '#f4f6f8', theme_color: '#58cc02', icons: [{ src: base + 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: base + 'icon-512.png', sizes: '512x512', type: 'image/png' }] };
     const link = document.querySelector('link[rel="manifest"]'); if (link) link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(m)); } catch (e) {}
