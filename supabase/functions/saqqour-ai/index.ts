@@ -2,19 +2,11 @@
 // المشرفة بتكتب بالعامية ("بكرة حمدة علوم مع سمر 4"، "كله تمام ما عدا خولة اتلغت")
 // → Gemini بيحوّل الكلام لعمليات مقترحة على الحصص → التطبيق بيعرضها كارت تأكيد → المشرفة تأكد → التطبيق ينفّذ.
 // الفانكشن دي ما بتكتبش أي حاجة في الحصص — بتقترح بس. التنفيذ من التطبيق بصلاحيات المشرفة نفسها.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { admin, CORS, loadConfig, checkCaller, geminiKey, gHeaders, saveModel } from './env.ts'; // الصلاحيات والمفاتيح في ملف صغير لوحده
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
 const TZ = 'Africa/Cairo';
 
 // ---------- وقت القاهرة ----------
@@ -44,6 +36,8 @@ const SCHEMA = {
       items: { type: 'OBJECT', properties: { question: { type: 'STRING' }, options: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['question', 'options'] } },
     new_tutors: { type: 'ARRAY', description: 'معلمين اتذكروا في الرسالة ومش موجودين في قايمة المعلمين خالص (مش اسم قريب من معلم موجود)',
       items: { type: 'OBJECT', properties: { name: { type: 'STRING', description: 'الاسم زي ما اتكتب من غير مس/مستر' }, subject: { type: 'STRING', nullable: true }, students: { type: 'ARRAY', items: { type: 'STRING' }, description: 'أسامي الطلبة اللي حصصهم معاه في الرسالة' } }, required: ['name', 'students'] } },
+    new_students: { type: 'ARRAY', description: 'طلاب اتذكروا في الرسالة ومش موجودين في قايمة الطلاب بالاسم ده بالظبط (اسم قريب زي ليان/ليليان مش هو نفسه). ما تحطش حصصهم في add_sessions.',
+      items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, family_hint: { type: 'STRING', nullable: true, description: 'اسم الأسرة/ولي الأمر لو اتقال (أم ليان)' }, grade: { type: 'STRING', nullable: true }, subject: { type: 'STRING', nullable: true }, tutor: { type: 'STRING', nullable: true, description: 'كود المعلم لو معروف' }, trial: { type: 'BOOLEAN', nullable: true } }, required: ['name'] } },
     add_sessions: {
       type: 'ARRAY', description: 'حصص جديدة مش موجودة في حصص الفترة — حصة لكل سطر في الجدول',
       items: { type: 'OBJECT', properties: {
@@ -86,7 +80,7 @@ const SCHEMA = {
     },
   },
   required: ['reply', 'questions', 'add_sessions', 'status_changes', 'updates'],
-  propertyOrdering: ['questions', 'choices', 'new_tutors', 'add_sessions', 'status_changes', 'updates', 'reply'],
+  propertyOrdering: ['questions', 'choices', 'new_tutors', 'new_students', 'add_sessions', 'status_changes', 'updates', 'reply'],
 };
 
 // موديلات Flash المتاحة على المفتاح ده (الأحدث الأول) — عشان لو جوجل وقفت موديل ما نقعش
@@ -94,7 +88,7 @@ let _models: string[] | null = null;
 async function flashModels(key: string) {
   if (_models) return _models;
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: gHeaders(key) });
     const j = await r.json();
     const ver = (n: string) => Number((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
     _models = (j.models || []).filter((m: any) => (m.supportedGenerationMethods || []).includes('generateContent'))
@@ -142,31 +136,28 @@ function systemPrompt(now: { date: string; time: string; weekday: string }, extr
 - لما تحتار بين احتمالات محددة (أنهي معلمة من اتنين بنفس الاسم، ساعة ولا ساعتين، النهارده ولا بكرة…) استخدم choices بإجابات جاهزة بدل questions، وما تسجّلش الحصة اللي فيها الحيرة لحد ما ترد.
 - معلم اسمه مش موجود خالص في قايمة المعلمين → حطه في new_tutors بأسامي طلابه (وما تخترعش له كود ولا تحط حصصه على معلم تاني). باقي الحصص سجّلها عادي.
 - "المواعيد الثابتة": لو سطر من غير ساعة أو المشرفة قالت (الثابت / زي كل أسبوع / جدولهم)، خد المواعيد والمعلمين والمدد من نفس اليوم في "الأسبوع اللي فات" وسجّلها بيها، وقول في reply إنك أخدتها من الأسبوع اللي فات. لو مفيش ليهم حصص في نفس اليوم الأسبوع اللي فات، اسأل في choices.
+- طالب اسمه مش موجود في قايمة الطلاب بالظبط (حتى لو فيه اسم شبهه: ليان ≠ ليليان، ياسين ≠ ياسر): حطه في new_students (بالصف والمادة والأسرة لو اتقالوا) وما تسجّلش حصته ولا تحطها على طالب تاني — التطبيق هيعرض "قصدي فلان؟" أو "ضيفه طالب جديد". وقول في reply إن حصته مستنية تأكيد الطالب.
+- الحصص اللي مكتوب جنبها "✍️ فيها تقرير" المعلم كتب تقريرها إنها اتعملت. لو المشرفة قالت إنها اتلغت/ماتعملتش، ما تلغيهاش مباشرة — اسأل في choices: "قصدي اتلغت فعلاً (المعلم كاتب تقرير إنها اتعملت)" و"لا، اتعملت — سيبها".
+- "مين لسه ماكتبش تقرير" = الحصص اللي "تمت" أو عدّى ميعادها النهارده/امبارح ومن غير "✍️ فيها تقرير".
+- الوقت: الأرقام اللي المشرفة بتكتبها بتوقيت مصر دايماً. ما تحوّلش من توقيت الإمارات/السعودية إلا لو اتكتب صراحة "بتوقيت الإمارات/السعودية" — كون الأسرة في الإمارات مش معناه إن الساعة بتوقيتها.
+- سؤال عن استخدام التطبيق ("إزاي أضيف أسرة/أعمل فاتورة/…"): جاوب في reply بخطوات قصيرة (التطبيق فيه تبويبات: النهارده، الجدول، الأسر، المعلمين، الحسابات، والإعدادات ⚙️) وخلي القوايم فاضية.
 - ممنوع تقول أي حاجة عن إيراد الأكاديمية أو هامش الربح.${extra ? '\n' + extra : ''}`;
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   try {
-    const { data: secretRows } = await admin.from('app_secrets').select('key,value');
-    const S = Object.fromEntries((secretRows || []).map((r: any) => [r.key, r.value]));
-    const cron = req.headers.get('x-cron-secret');
-    if (!(cron && S.cron_secret && cron === S.cron_secret)) { // تجربة من السيرفر بالسر بتاع الكرون — غير كده لازم مشرف مفعّل
-      const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-      const { data: { user } } = await admin.auth.getUser(token);
-      if (!user) return json({ error: 'لازم تسجل دخول' }, 401);
-      const { data: sup } = await admin.from('supervisors').select('active, role, name').eq('id', user.id).maybeSingle();
-      if (!sup?.active) return json({ error: 'الحساب ده مش مشرف مفعّل' }, 403);
-    }
+    const S = await loadConfig();
+    const denied = await checkCaller(req, S); // مشرف مفعّل بس (أو تجربة من السيرفر)
+    if (denied) return json({ error: denied.error }, denied.status);
 
     const body = await req.json().catch(() => ({}));
     const text = String(body.text || '').trim().slice(0, 14000);
     if (!text) return json({ error: 'اكتب حاجة الأول' }, 400);
     const history: { role: string; text: string }[] = Array.isArray(body.history) ? body.history.slice(-6) : [];
 
-    let key = Deno.env.get('GEMINI_API_KEY');
-    if (!key) key = S.gemini_api_key;
-    if (!key) return json({ error: 'مفتاح Gemini لسه مش متحط (GEMINI_API_KEY في Supabase Secrets)' }, 500);
+    const key = geminiKey(S);
+    if (!key) return json({ error: 'مفتاح Gemini لسه مش متحط' }, 500);
 
     // ---------- البيانات اللي صقّور بيشتغل عليها ----------
     const now = new Date(), nowC = cairoParts(now);
@@ -185,6 +176,9 @@ Deno.serve(async (req) => {
       .gte('scheduled_at', new Date(now.getTime() - 11 * 864e5).toISOString()).lt('scheduled_at', from.toISOString()).in('status', ['done', 'scheduled', 'cancelled_by_student', 'cancelled_by_tutor']).order('scheduled_at').limit(800);
     const { data: groupsRaw } = await admin.from('sessions').select('student_id,tutor_id,group_name,group_rate_egp,scheduled_at').not('group_key', 'is', null)
       .gte('scheduled_at', new Date(now.getTime() - 400 * 864e5).toISOString()).neq('status', 'cancelled_by_academy').limit(2000);
+    const winIds = (win || []).map((s: any) => s.id);
+    const repSet = new Set<string>();
+    for (let i = 0; i < winIds.length; i += 300) { const { data: rr } = await admin.from('session_reports').select('session_id,attended').in('session_id', winIds.slice(i, i + 300)); (rr || []).forEach((x: any) => { if (x.attended !== false) repSet.add(x.session_id); }); }
     const famBy = new Map((families || []).map(f => [f.id, f]));
     // المادة بقت في خانة لوحدها — نرجّعها جنب الاسم جوه صقور بس عشان يفرّق بين الأسامي المتكررة (إيمان عربي / إيمان علوم)
     (tutors || []).forEach((t: any) => { if (t.subject_label) t.name = `${t.name} (${t.subject_label})`; });
@@ -223,7 +217,7 @@ Deno.serve(async (req) => {
     const grpLines = [...grp.values()].map(g => `${g.name} مع ${tCode.get(g.tutor) || '?'} ${tutBy.get(g.tutor)?.name || ''}: ${[...g.members].map(m => (sCode.get(m) || '?') + ' ' + (stuBy.get(m)?.name || '')).join(' + ')}`).join('\n');
     const STAT: Record<string, string> = { scheduled: 'مجدولة', done: 'تمت', cancelled_by_student: 'ملغية (طالب)', cancelled_by_tutor: 'ملغية (معلم)', in_progress: 'جارية' };
     const winLines = (win || []).map(s => { const c = cairoParts(new Date(s.scheduled_at));
-      return `${xCode.get(s.id)}: ${c.date} (${AR_DAYS[c.weekday] || ''}) ${c.time} — ${sCode.get(s.student_id) || '?'} ${stuBy.get(s.student_id)?.name || ''} مع ${tCode.get(s.tutor_id) || '?'} ${tutBy.get(s.tutor_id)?.name || ''} — ${s.subject || ''} — ${s.actual_minutes || s.duration_minutes} د — ${STAT[s.status] || s.status}${s.kind === 'trial' ? ' — تجريبية' : ''}${s.family_block ? ' — حصة أسرة' : ''}${s.group_name ? ' — ' + s.group_name : ''}`; }).join('\n');
+      return `${xCode.get(s.id)}: ${c.date} (${AR_DAYS[c.weekday] || ''}) ${c.time} — ${sCode.get(s.student_id) || '?'} ${stuBy.get(s.student_id)?.name || ''} مع ${tCode.get(s.tutor_id) || '?'} ${tutBy.get(s.tutor_id)?.name || ''} — ${s.subject || ''} — ${s.actual_minutes || s.duration_minutes} د — ${STAT[s.status] || s.status}${s.kind === 'trial' ? ' — تجريبية' : ''}${s.family_block ? ' — حصة أسرة' : ''}${s.group_name ? ' — ' + s.group_name : ''}${repSet.has(s.id) ? ' — ✍️ فيها تقرير' : ''}`; }).join('\n');
 
     const nz0 = (x: string) => String(x || '').replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, '');
     const txt0 = nz0(text + ' ' + history.map(h => h.text || '').join(' '));
@@ -250,7 +244,7 @@ Deno.serve(async (req) => {
       for (const useThink of think ? [true, false] : [false]) {
         try {
           r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(Math.min(m === models[0] ? 55000 : 35000, left)),
+            method: 'POST', headers: { 'Content-Type': 'application/json', ...gHeaders(key) }, signal: AbortSignal.timeout(Math.min(m === models[0] ? 55000 : 35000, left)),
             body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt(nowC, S.saqqour_rules || '') }] }, contents,
               generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: SCHEMA, ...(useThink ? { thinkingConfig: think } : {}) } }),
           });
@@ -262,7 +256,7 @@ Deno.serve(async (req) => {
       if (!r!.ok) { lastErr = j?.error?.message || `HTTP ${r!.status}`; console.error('saqqour gemini', m, r!.status, lastErr.slice(0, 200)); if (r!.status === 404 || r!.status === 429 || r!.status >= 500 || /model|not (found|available|supported)|overload|unavailable/i.test(lastErr)) continue; break; }
       const t = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('') || '';
       try { out = JSON.parse(t); } catch { lastErr = 'رد مش مفهوم من Gemini'; }
-      if (out && m !== S.saqqour_model) admin.from('app_secrets').upsert({ key: 'saqqour_model', value: m }).then(() => {}, () => {});
+      if (out && m !== S.saqqour_model) saveModel(m);
       break;
     }
     if (!out) return json({ error: /quota|rate|exhaust/i.test(lastErr) ? 'وصلنا للحد المجاني بتاع Gemini دلوقتي — جرّب كمان شوية' : /timeout|بطيء|overload|unavailable|high demand/i.test(lastErr) ? 'جوجل (Gemini) مضغوط دلوقتي ومش بيرد — ابعت تاني كمان دقيقة' : 'Gemini: ' + lastErr }, 502);
@@ -292,7 +286,8 @@ Deno.serve(async (req) => {
       for (const [k, v] of pair) if (k.endsWith('|' + id)) v.subj.forEach(x => { const kk = subjKey(x); if (kk) set.add(kk); });
       _ts.set(id, set); return set; };
     const NICK: Record<string, string[]> = { 'فاطمة': ['فطوم', 'فطومة', 'فاطمه'], 'عبد الرحمن': ['عبده', 'بودي'], 'محمد': ['حمودي', 'مودي'], 'عبد الله': ['عبودي'] };
-    const mentioned = (st: any) => !!st && (textN.includes(nz(st.name)) || (NICK[st.name] || []).some(n => textN.includes(nz(n))) || (() => { const f = famBy.get(st.family_id); const fn = nz(String(f?.name || '').replace(/^أسرة\s*/, '').replace(/\(.*?\)/g, '').trim()); return fn.length > 3 && textN.includes(fn); })());
+    const nameParts = (n: string) => [n, String(n).replace(/\s*\(.*?\)\s*/g, ' ').trim(), ...((String(n).match(/\(([^)]+)\)/g) || []).map(x => x.replace(/[()]/g, '')))].map(nz).filter(x => x.length > 1);
+    const mentioned = (st: any) => !!st && (nameParts(st.name).some(x => textN.includes(x)) || (NICK[st.name] || []).some(n => textN.includes(nz(n))) || (() => { const f = famBy.get(st.family_id); const fn = nz(String(f?.name || '').replace(/^أسرة\s*/, '').replace(/\(.*?\)/g, '').trim()); return fn.length > 3 && textN.includes(fn); })());
     let actions = raw.map((a: any) => {
       const r: any = { op: a.op, note: a.note || null };
       if (a.op === 'add_session') {
@@ -421,6 +416,12 @@ Deno.serve(async (req) => {
       const sid = xId.get(a.session || ''); const s = sid && winBy.get(sid);
       if (!s) { warnings.push(`حصة مش معروفة (${a.session || '?'}) اتشالت`); return null; }
       const c = cairoParts(new Date(s.scheduled_at));
+      { // المشرفة قالت يوم واحد (امبارح/النهارده/بكرة) والحصة في يوم تاني → ما نلمسهاش
+        const dw = [['امبارح', -1], ['امبارحه', -1], ['النهارده', 0], ['النهاردة', 0], ['انهارده', 0], ['اليوم', 0], ['بكره', 1], ['بكرة', 1]].filter(([w]) => new RegExp('(^|\\s)' + w + '(\\s|$|[،,.:؟?])').test(text));
+        const offs = [...new Set(dw.map(x => x[1]))];
+        if (offs.length === 1 && !confirmed) { const want = cairoParts(new Date(now.getTime() + Number(offs[0]) * 864e5)).date;
+          if (c.date !== want) { warnings.push(`ما لمستش حصة ${stuBy.get(s.student_id)?.name || ''} (${c.date.slice(8)}/${Number(c.date.slice(5, 7))}) لأنها مش في اليوم اللي اتكتب — لو هي المقصودة اكتب تاريخها.`); return null; } }
+      }
       Object.assign(r, { session_id: s.id, student_name: stuBy.get(s.student_id)?.name || '', tutor_name: tutBy.get(s.tutor_id)?.name || '', subject: s.subject,
         date: c.date, time: c.time, old: { status: s.status, scheduled_at: s.scheduled_at, duration_minutes: s.duration_minutes, actual_minutes: s.actual_minutes, tutor_id: s.tutor_id, subject: s.subject } });
       if (a.op === 'set_status') {
@@ -428,6 +429,11 @@ Deno.serve(async (req) => {
         r.status = a.status;
         if (a.status === 'done') r.actual_minutes = Number(a.actual_minutes) || s.actual_minutes || s.duration_minutes;
         if (a.status.startsWith('cancelled')) { r.cancel_reason = CANCEL_REASONS.includes(a.cancel_reason) ? a.cancel_reason : 'أخرى'; }
+        if (a.status.startsWith('cancelled') && repSet.has(s.id) && !confirmed) { // المعلم كاتب تقرير إنها اتعملت → نتأكد الأول
+          const nm = stuBy.get(s.student_id)?.name || '', tn = tTitle(tutBy.get(s.tutor_id)?.name || ''), dd = `${c.date.slice(8)}/${Number(c.date.slice(5, 7))}`;
+          warnings.push(`❓ ${nm} مع ${tn} يوم ${dd}: المعلم كاتب تقرير إنها اتعملت — ما لغيتهاش لحد ما تأكد 👇`);
+          extraChoices.push({ question: `${nm} ${s.subject || ''} مع ${tn} يوم ${dd}: المعلم كاتب تقرير إنها اتعملت. اتلغت فعلاً؟`, options: [`قصدي ${nm} ${s.subject || ''} مع ${tn} يوم ${dd} اتلغت فعلاً (${r.cancel_reason})`, `لا، حصة ${nm} يوم ${dd} اتعملت — سيبها`] }); blocked++; return null;
+        }
         if (r.status === s.status && !(a.status === 'done' && a.actual_minutes && a.actual_minutes !== (s.actual_minutes || s.duration_minutes))) { // مفيش تغيير
           if (a.report_no) already.push({ student_name: r.student_name, tutor_name: r.tutor_name, subject: s.subject, date: c.date, time: c.time, minutes: s.actual_minutes || s.duration_minutes, by: supName(s.created_by, s.notes), at: s.created_at, session_id: s.id, differs: false });
           return null;
@@ -564,11 +570,14 @@ Deno.serve(async (req) => {
 
     const tutNames = (tutors || []).map((t: any) => nz(String(t.name).replace(/^(أ|د|م)\.\s*/, '').replace(/\s*\(.*?\)/g, '')));
     const newTutors = (out.new_tutors || []).filter((t: any) => t?.name && !tutNames.includes(nz(String(t.name).replace(/^(مس|ميس|مستر|أ\.|د\.)\s*/, '')))).slice(0, 5);
+    const stuNames = new Set((students || []).flatMap((x: any) => nameParts(x.name)));
+    const newStudents = (out.new_students || []).filter((x: any) => x?.name && !stuNames.has(nz(x.name))).slice(0, 5)
+      .map((x: any) => ({ name: x.name, family_hint: x.family_hint || null, grade: x.grade || null, subject: x.subject || null, trial: !!x.trial, tutor_name: x.tutor ? tutBy.get(tId.get(x.tutor) || '')?.name || null : null }));
     const choices = [...extraChoices, ...(out.choices || [])].filter((c: any) => c?.question && Array.isArray(c.options) && c.options.length).slice(0, 8).map((c: any) => ({ question: c.question, options: c.options.slice(0, 4) }));
     // الرد ما يقولش "هسجّل" لحاجة اتوقفت عشان محتاجة تأكيد
     let reply = out.reply || '';
     if (blocked) reply = actions.length ? `جهزت الباقي في الكارت، بس فيه ${blocked === 1 ? 'حاجة' : blocked + ' حاجات'} محتاج أتأكد منها منك قبل ما أسجّلها 👇` : `محتاج أتأكد منك من ${blocked === 1 ? 'حاجة' : blocked + ' حاجات'} قبل ما أسجّل 👇`;
-    return json({ reply, questions: out.questions || [], choices, new_tutors: newTutors, actions, warnings, already, ...(body.debug ? { raw: out } : {}) });
+    return json({ reply, questions: out.questions || [], choices, new_tutors: newTutors, new_students: newStudents, actions, warnings, already, ...(body.debug ? { raw: out } : {}) });
   } catch (e) {
     return json({ error: String(e?.message || e).slice(0, 300) }, 500);
   }

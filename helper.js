@@ -533,7 +533,7 @@
       h = `✏️ ${who}<div class="small">${dayLbl(a.date)} ${t12(a.time)} · ${ch}</div>`;
     }
     if (a.note) h += `<div class="small sub">📝 ${e(a.note)}</div>`;
-    return `<label style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid rgba(0,0,0,.07);cursor:pointer"><input type="checkbox" data-ai="${k}" data-i="${i}" checked style="margin-top:5px"><div style="flex:1;min-width:0">${h}</div></label>`;
+    return `<label style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid rgba(0,0,0,.07);cursor:pointer"><input type="checkbox" data-ai="${k}" data-i="${i}" ${a._unchk ? '' : 'checked'} style="margin-top:5px"><div style="flex:1;min-width:0">${h}</div></label>`;
   }
   function actsText(acts, reply) { // نسخة نص عادي من الكارت للواتساب (من غير أسعار)
     const L = acts.map(a => {
@@ -566,7 +566,7 @@
       botSay(`معلش 😅 ${e(msg)}`); return;
     }
     // Gemini ساعات بيقول "هسجّل…" وينسى يبعت العملية نفسها → نعيد السؤال مرة واحدة لوحدنا
-    if (!retried && !(data.actions || []).length && !data.already?.length && !data.choices?.length && !data.new_tutors?.length && !data.questions?.length && !data.warnings?.length && /ه(سج|ضيف|عد|لغ|نقل)/.test(data.reply || ''))
+    if (!retried && !(data.actions || []).length && !data.already?.length && !data.choices?.length && !data.new_tutors?.length && !data.new_students?.length && !data.questions?.length && !data.warnings?.length && /ه(سج|ضيف|عد|لغ|نقل)/.test(data.reply || ''))
       return aiAsk(text, true);
     AI.hist.push({ role: 'user', text }, { role: 'model', text: data.reply || '' }); AI.hist = AI.hist.slice(-6);
     let acts = data.actions || [];
@@ -618,12 +618,28 @@
         (data.warnings ||= []).push(`${a.student_name}: سعر المعلم ${v} ج قليل قوي — غالباً ده سعر الأسرة. راجعه قبل التنفيذ.`);
       }
     });
+    // حارس اليوم: المشرفة قالت يوم واحد (امبارح/النهارده/بكرة) والحصة اللي هتتلمس في يوم تاني → ما نلمسهاش
+    if (!/قصدي/.test(text)) {
+      const offs = [...new Set([[/(^|\s)امبارح(ه)?(\s|$|[،,.:؟?])/, -1], [/(^|\s)(النهارد(ه|ة)|انهارده|اليوم)(\s|$|[،,.:؟?])/, 0], [/(^|\s)بكر(ه|ة)(\s|$|[،,.:؟?])/, 1]].filter(([re]) => re.test(text)).map(x => x[1]))];
+      if (offs.length === 1) { const want = cairoDate(new Date(Date.now() + offs[0] * 864e5));
+        acts = acts.filter(a => { if (a.op === 'add_session' || !a.date || a.date === want) return true; (data.warnings ||= []).push(`ما لمستش حصة ${a.student_name} (${dayLbl(a.date)}) لأنها مش في اليوم اللي اتكتب — لو هي المقصودة اكتب تاريخها.`); return false; }); }
+    }
+    // حارس التقارير: حصة المعلم كاتب تقريرها إنها اتعملت وصقّور عايز يلغيها → تتعرض من غير ✓ ومعاها تنبيه
+    const toCancel = acts.filter(a => a.op === 'set_status' && String(a.status).startsWith('cancelled') && a.session_id);
+    if (toCancel.length) { try { const { data: rr } = await sb.from('session_reports').select('session_id,attended').in('session_id', toCancel.map(a => a.session_id));
+      const has = new Set((rr || []).filter(x => x.attended !== false).map(x => x.session_id));
+      toCancel.filter(a => has.has(a.session_id)).forEach(a => { a._unchk = true; (data.warnings ||= []).push(`${a.student_name} (${dayLbl(a.date)}): المعلم كاتب تقرير إنها اتعملت — شلت علامة ✓ من إلغاءها، علّمها بنفسك لو اتلغت فعلاً.`); }); } catch (_) {} }
+    // طالب مش متسجل وصقّور سأل عنه من غير اختيارات → نعرض كارت الإضافة
+    if (!data.choices?.some(c => (c.options || []).some(o => /طالب(ه|ة)?\s*جديد/.test(o)))) {
+      const m = (data.reply + ' ' + (data.questions || []).join(' ')).match(/مش لاقي(ه|ها)? (?:أي )?(?:طالب(?:ة|ه)?|حد) (?:باسم|اسمه|اسمها|بالاسم ده)?\s*["«]?([^\s"»؟?،,.]+)/);
+      if (m && m[2] && !/ده|دي/.test(m[2])) (data.new_students ||= []).push({ name: m[2], family_hint: famHintOf(text) });
+    }
     // لو كله متسجل ومفيش أي تغيير، ما نعرضش كلام Gemini اللي بيقول "هعدّل…" (بيلخبط)
     // لو السيرفر رفض/صحّح حاجة (زي تغيير معلم غلط)، كلام Gemini ممكن يكون بيقول عكسها → نكتب ملخص من الكارت نفسه
     if (data.warnings?.length && (acts.length || data.already?.length)) data.reply = acts.length ? `جهزتلك ${acts.length} ${acts.length === 1 ? 'عملية' : 'عمليات'} — راجع الكارت تحت (فيه تنبيهات ⚠️) قبل ما تنفّذ.` : 'مفيش حاجة محتاجة تتسجل — بص على التنبيهات ⚠️ تحت.';
     if (!acts.length && data.already?.length && !data.questions?.length && !data.warnings?.length) data.reply = `كل الحصص دي متسجلة بالفعل ✅ — مفيش حاجة محتاجة تتسجل أو تتعدل.`;
     if (!acts.length && !data.already?.length && /ه(سج|ضيف|عد|لغ|نقل)/.test(data.reply || '')) // "هسجلها" من غير أي عملية = مستني رد، مش هيسجل لوحده
-      data.reply = (data.choices?.length || data.questions?.length || data.new_tutors?.length) ? `${data.reply}\n⚠️ لسه ما سجّلتش حاجة — كمّل من تحت الأول.` : 'ما قدرتش أطلع حصة أسجّلها من الرسالة دي ⚠️ — اكتبها تاني بالمعلم واليوم والساعة.';
+      data.reply = (data.choices?.length || data.questions?.length || data.new_tutors?.length || data.new_students?.length) ? `${data.reply}\n⚠️ لسه ما سجّلتش حاجة — كمّل من تحت الأول.` : 'ما قدرتش أطلع حصة أسجّلها من الرسالة دي ⚠️ — اكتبها تاني بالمعلم واليوم والساعة.';
     // صقّور يفتكر اللي اتعرض في الكارت (مش الرد بس) — عشان "اتعدل ميعادها" / "خليها 3" تتفهم على الحصة اللي فوق
     try {
       const ctx = [data.reply || ''];
@@ -636,9 +652,10 @@
     let html = e(data.reply || '');
     if (data.questions?.length) html += `<div style="margin-top:6px">${data.questions.map(q => `❓ ${e(q)}`).join('<br>')}</div>`;
     // اختيارات جاهزة لما صقّور يحتار — الضغطة بتتبعت كرسالة
-    if (data.choices?.length) html += data.choices.map(c => `<div style="margin-top:8px"><div>❓ ${e(c.question)}</div><div class="sq-go" style="flex-wrap:wrap">${(c.options || []).map(o => act(e(o), () => { meSay(o); aiAsk(o); }, true)).join('')}${act('✍️ حاجة تانية', () => { input && input.focus(); }, true)}</div></div>`).join('');
+    if (data.choices?.length) html += data.choices.map(c => `<div style="margin-top:8px"><div>❓ ${e(c.question)}</div><div class="sq-go" style="flex-wrap:wrap">${(c.options || []).map(o => act(e(o), /طالب(ه|ة)?\s*جديد/.test(o) ? () => { meSay(o); botSay(newStudentCard({ name: (o.match(/(?:🆕\s*)?(?:قصدي\s+)?(?:إن\s+|ان\s+)?([^\s—-]+(?:\s[^\s—-]+)?)\s+(?:طالب|طالبه|طالبة)/) || [])[1] || '', family_hint: famHintOf(text) }, text)); } : () => { meSay(o); aiAsk(o); }, true)).join('')}${act('✍️ حاجة تانية', () => { input && input.focus(); }, true)}</div></div>`).join('');
     // معلمة مش متسجلة → نضيفها من هنا ونكمّل تسجيل حصصها
     if (data.new_tutors?.length) html += data.new_tutors.map(t => newTutorCard(t, text)).join('');
+    if (data.new_students?.length) html += data.new_students.map(x => newStudentCard(x, text)).join('');
     if (data.warnings?.length) html += `<div class="small" style="margin-top:6px;color:#b45309">${data.warnings.map(w => '⚠️ ' + e(w)).join('<br>')}</div>`;
     if (data.already?.length) html += `<div class="small" style="margin-top:8px;padding:8px;border-radius:10px;background:rgba(22,163,74,.08)"><b>✅ متسجلة بالفعل (مش هتتكرر):</b><br>${data.already.map(x => `${x.session_id ? sessLink(x.session_id) : ''}• ${e(x.student_name)}${x.subject ? ' · ' + e(x.subject) : ''} · ${e(x.tutor_name)} — ${dayLbl(x.date)} ${t12(x.time)} (${dl(x.minutes)}) <span class="sub">— سجّلها ${e(x.by)}${x.at ? ' ' + regAt(x.at) : ''}</span>${x.differs ? ' <span style="color:#b45309">⚠️ فيه اختلاف في الميعاد/المعلم/المدة عن كلامك — راجع الحصة دي</span>' : ''}${x.differs && x.session_id ? ' ' + act('✏️ عدّلها', () => { input && (input.value = `عدّل حصة ${x.student_name}${x.subject ? ' ' + x.subject : ''} مع ${String(x.tutor_name).replace(/\s*\(.*?\)/, '')} يوم ${x.date} (اللي الساعة ${x.time}) — خليها الساعة `); input && input.focus(); }, true) : ''}${x.session_id ? ' <u style="color:#2563eb">👁 شوفها</u></span>' : ''}`).join('<br>')}<div class="sub" style="margin-top:4px">دوسي على أي حصة عشان تشوفها من السيستم نفسه</div></div>`;
     if (acts.length) {
@@ -667,6 +684,23 @@
       <div class="sq-go" style="flex-wrap:wrap">${act('➕ ضيفها معلمة جديدة', () => ntForm(id, nm, t.subject || '', boy, origText, t), !!sim.length)}${sim.length ? '' : act('لا، دي معلمة موجودة', () => { input && (input.value = `مس ${String(t.name).replace(/^(مس|ميس|مستر)\s*/, '')} قصدي بيها مس `); input && input.focus(); }, true)}</div></div>`;
   }
   const tutLabel0 = x => x.name + (x.subject_label ? ` · ${x.subject_label}` : '');
+  const famHintOf = t => (String(t || '').match(/(?:أسرة|اسرة|عيلة)?\s*((?:أم|ام|أبو|ابو)\s+[^\s،,.]+)/) || [])[1] || null;
+  // 🎒 طالب مش متسجل: "قصدي فلان؟" (اسم قريب) أو نضيفه في أسرته وبعدين نكمّل تسجيل الحصة
+  function newStudentCard(x, origText) {
+    const id = 'ns' + (++SQ.aid), n0 = s => N(String(s || '').replace(/\s*\(.*?\)/g, ' ')).replace(/\s+/g, ' ').trim();
+    const nm = n0(x.name), lev = (a, b) => { const d = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
+    const S = typeof state !== 'undefined' ? state : {}, famName = st => (S.families || []).find(f => f.id === st.family_id)?.name || '';
+    const sim = (S.students || []).filter(st => { const a = n0(st.name).split(' ')[0]; return a.length > 2 && nm.length > 2 && (a.startsWith(nm) || nm.startsWith(a) || lev(a, nm) <= (nm.length > 4 ? 2 : 1)); }).slice(0, 3);
+    const hint = n0(x.family_hint || '').replace(/^(اسره|عائله|عيله)\s+/, '');
+    const fams = hint ? (S.families || []).filter(f => { const fn = n0(f.name).replace(/^(اسره|عائله)\s+/, ''); return fn.includes(hint) || hint.includes(fn) || hint.split(' ').filter(w => w.length > 2 && !/^(ام|ابو)$/.test(w)).some(w => fn.includes(w)); }).slice(0, 3) : [];
+    const pre = (fid) => () => go(() => { if (fid) openStudentForm(fid); else openFamilyForm(null, { name: x.family_hint ? 'أسرة ' + String(x.family_hint).replace(/^أسرة\s*/, '') : '' });
+      setTimeout(() => { const f = document.getElementById(fid ? 'f_name' : 'f_st_name'); if (f && !f.value) f.value = x.name; const g = document.getElementById(fid ? 'f_grade_level' : 'f_st_grade'); if (g && x.grade && !g.value) g.value = x.grade; }, 120); });
+    const pick = st => () => { const b = document.getElementById(id); b && (b.innerHTML = `✅ تمام — ${e(st.name)} (${e(famName(st))})`); aiAsk(`${origText}\n\n(ملحوظة: "${x.name}" اللي في الرسالة هو/هي ${st.name} من ${famName(st)} المتسجل عندنا — سجّل الحصة عليه.)`); };
+    return `<div id="${id}" style="margin-top:8px;padding:9px;border-radius:10px;background:rgba(16,185,129,.08)">🎒 <b>${e(x.name)}</b> مش متسجل${x.grade ? ' — ' + e(x.grade) : ''}${x.subject ? ' · ' + e(x.subject) : ''}${x.tutor_name ? ' مع ' + e(x.tutor_name) : ''}${x.trial ? ' (تجريبية)' : ''}
+      ${sim.length ? `<div style="margin-top:4px">تقصد${sim.length > 1 ? ' واحد من دول' : ''}؟</div><div class="sq-go" style="flex-wrap:wrap">${sim.map(st => act(`✅ ${e(st.name)} · ${e(famName(st))}`, pick(st))).join('')}</div>` : ''}
+      <div class="sq-go" style="flex-wrap:wrap">${fams.map(f => act(`➕ ضيفه في ${e(f.name)}`, pre(f.id), !!sim.length)).join('')}${act('👨‍👩‍👧 أسرة جديدة', pre(null), true)}${!fams.length ? act('🔎 أسرة موجودة', () => go(() => { switchTab('families'); }), true) : ''}</div>
+      <div class="sq-go">${act('🔁 ضفته — كمّل تسجيل الحصة', () => aiAsk(origText), true)}</div></div>`;
+  }
   function ntForm(id, nm, subj, boy, origText, t) {
     const box = document.getElementById(id); if (!box) return;
     const sts = ntStudents(t || {});
