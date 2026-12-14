@@ -1012,9 +1012,21 @@ async function openPaymentMethods() {
       <div class="list">${list.map(m => `<div class="card item"><div class="item-head"><div><b>${esc(m.icon || '💳')} ${esc(m.title)}</b>${m.active ? '' : ' <span class="badge b-pending">مخفية</span>'}
         <div class="sub small">${m.countries?.length ? m.countries.map(c => (COUNTRIES[c]?.flag || '') + ' ' + c).join('، ') : 'كل الدول'}</div>
         ${(m.fields || []).map(f => `<div class="small">${esc(f.label)}: <b dir="ltr">${esc(f.value)}</b></div>`).join('')}${m.note ? `<div class="sub small">📝 ${esc(m.note)}</div>` : ''}</div>
-        <button class="btn btn-ghost sm" onclick="openPaymentMethodForm(${jsq(m.id)})">تعديل</button></div></div>`).join('') || '<div class="empty">لسه مفيش طرق دفع — ضيف أول واحدة</div>'}</div>
-      <button class="btn btn-brand block mt" onclick="openPaymentMethodForm()">➕ طريقة دفع جديدة</button>`;
+        ${isAdmin ? `<button class="btn btn-ghost sm" onclick="openPaymentMethodForm(${jsq(m.id)})">تعديل</button>` : ''}</div></div>`).join('') || '<div class="empty">لسه مفيش طرق دفع</div>'}</div>
+      ${list.some(m => m.active) ? `<button class="btn btn-wa block mt" onclick="copyPayMethods()">📋 انسخ بيانات الدفع كرسالة لولي الأمر</button>` : ''}
+      ${isAdmin ? `<button class="btn btn-brand block mt" onclick="openPaymentMethodForm()">➕ طريقة دفع جديدة</button>` : ''}`;
   } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(dbError ? dbError(e) : e.message)}</div>`; }
+}
+function payMethodsText(list) {
+  return `بيانات التحويل 🌷\n\n` + list.filter(m => m.active).map(m => `${m.icon || '💳'} *${m.title}*\n` + (m.fields || []).map(f => `${f.label}: ${f.value}`).join('\n') + (m.note ? `\nℹ️ ${m.note}` : '')).join('\n\n')
+    + `\n\nبعد التحويل ابعتولنا صورة الإيصال 🙏\n${SIGN_F}`;
+}
+async function copyPayMethods() {
+  try {
+    const list = state.payMethods || await q(sb.from('payment_methods').select('*').order('sort').order('created_at'));
+    if (!list.some(m => m.active)) return showToast('مفيش طرق دفع متسجلة', true);
+    await copyText(payMethodsText(list), 'اتنسخت بيانات الدفع ✓ الصقها لولي الأمر');
+  } catch (e) { showToast(e.message || String(e), true); }
 }
 const PM_TEMPLATES = {
   bank: { icon: '🏦', title: 'تحويل على حساب بنكي في مصر', lines: 'اسم صاحب الحساب: \nالبنك: \nرقم الحساب: \nIBAN: \nSWIFT: ', note: 'من تطبيق الصرافة (الأنصاري / لولو / الفردان…) اختاروا "تحويل لحساب بنكي في مصر" — مش استلام نقدي.' },
@@ -1057,10 +1069,10 @@ function openMenu() {
     <div class="list">
       <button class="wk-row" onclick="openAlertsPanel()"><span>🔔</span><span><b>إشعارات الحصص</b></span><span></span></button>
       <button class="wk-row" onclick="openTutorRollout()"><span>🧑‍🏫</span><span><b>بوابة المعلمين</b> <span class="sub small">مين دخل وسجّل مواعيده وكتب تقارير</span></span><span></span></button>
+      <button class="wk-row" onclick="openPaymentMethods()"><span>💳</span><span><b>طرق الدفع</b> <span class="sub small">${isAdmin ? 'اللي بتظهر لأولياء الأمور في البوابة' : 'انسخها وابعتها لولي الأمر'}</span></span><span></span></button>
       <button class="wk-row" onclick="openParentRollout()"><span>👪</span><span><b>بوابة أولياء الأمور</b> <span class="sub small">مين معاه لينك ومين فتحه</span></span><span></span></button>
       ${isAdmin ? `<button class="wk-row" onclick="closeModal(); switchTab('admin')"><span>🛡️</span><span><b>إدارة المشرفين</b> <span class="sub small">موافقة وصلاحيات</span></span><span></span></button>
       <button class="wk-row" onclick="closeModal(); switchTab('fin'); setTimeout(openFxForm, 400)"><span>💱</span><span><b>أسعار الصرف</b></span><span></span></button>
-      <button class="wk-row" onclick="openPaymentMethods()"><span>💳</span><span><b>طرق الدفع</b> <span class="sub small">اللي بتظهر لأولياء الأمور في البوابة</span></span><span></span></button>
       <button class="wk-row" onclick="openBackups()"><span>💾</span><span><b>النسخ الاحتياطية</b> <span class="sub small">كل جمعة تلقائي + تنزيل</span></span><span></span></button>` : ''}
     </div>
     <div class="field mt"><label>المظهر</label><div class="seg-wrap">

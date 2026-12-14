@@ -449,9 +449,9 @@ ${SIGN_F}`;
         <div class="small">الأسرة عليها النهارده <b>${fmt(-nowBal, 2)} ${cur}</b>، والفاتورة دي فيها ${bal < 0 ? `<b>${fmt(-bal, 2)} ${cur}</b>` : 'صفر'} بس.</div>
         <button class="btn btn-brand sm mt" onclick="openFamilyInvoice(${F}, 'open', ${detailed})">📌 اعرض كل المستحق (${fmt(-nowBal, 2)} ${cur})</button></div>` : ''}
       <div class="msg-preview">${esc(text)}</div>
-      ${partial ? `<div id="inv-acts" class="hidden">${msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}</div>
+      ${partial ? `<div id="inv-acts" class="hidden">${msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}<button class="btn btn-ghost sm mt" onclick="copyPayMethods()">💳 انسخ بيانات الدفع</button></div>
         <button class="btn btn-ghost sm mt" id="inv-unlock" onclick="if (confirm('الأسرة عليها ${fmt(-nowBal, 2)} ${cur} إجمالي، والفاتورة دي فيها ${esc(p.label)} بس.\\n\\nمتأكد إنك عايز تبعت فاتورة الفترة دي لوحدها؟')) { document.getElementById('inv-acts').classList.remove('hidden'); this.remove(); }">ابعت فاتورة ${esc(p.label)} لوحدها برضو…</button>`
-        : msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}
+        : msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id }) + '<button class="btn btn-ghost sm mt" onclick="copyPayMethods()">💳 انسخ بيانات الدفع</button>'}
       ${Math.abs(nowBal - bal) >= 0.01 ? `<p class="sub small mt">ℹ️ الفاتورة محسوبة لحد آخر ${p.label}. رصيد الأسرة النهارده: ${nowBal < 0 ? 'عليها' : 'لها'} ${fmt(Math.abs(nowBal), 2)} ${cur} (فيه حصص أو دفعات بعد الفترة).</p>` : ''}`);
   } catch (e) { showToast(dbError(e), true); }
 }
@@ -499,7 +499,7 @@ ${SIGN_F}` : '';
         <button class="chip ${detailed ? 'active' : ''}" onclick="openFamilyDues(${F}, true)">بالتفصيل حصة حصة</button></div>
       ${cur !== 'EGP' ? `<div class="chips"><button class="chip ${egp ? 'active' : ''}" onclick="toggleInvoiceEgp(${F}, 'open', ${detailed})">💱 ${egp ? 'المقابل بالمصري ظاهر' : 'اكتب المقابل بالجنيه المصري'}</button>
         ${egp ? `<input class="input" type="number" step="0.01" style="width:90px" value="${rate}" onchange="_invRate[${F}]=Number(this.value)||0; openFamilyDues(${F}, ${detailed})">` : ''}</div>` : ''}
-      ${open.length ? `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}
+      ${open.length ? `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}<button class="btn btn-ghost sm mt" onclick="copyPayMethods()">💳 انسخ بيانات الدفع</button>
         <p class="sub small mt">ℹ️ الدفعات بتتحسب على أقدم الحصص الأول، فاللي ظاهر هنا الشهور اللي لسه عليها فلوس بس.</p>`
         : `<div class="empty">مفيش مستحقات على الأسرة دي 👌${credit > 0.009 ? ` — ليها رصيد ${fmt(credit, 2)} ${cur}` : ''}</div>`}`);
   } catch (e) { showToast(dbError(e), true); }
