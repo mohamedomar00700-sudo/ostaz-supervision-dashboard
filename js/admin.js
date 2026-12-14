@@ -542,6 +542,7 @@ async function openParentLink(fid, regen) {
     let links = await q(sb.from('parent_links').select('*').eq('family_id', fid).eq('revoked', false).order('created_at', { ascending: false }));
     if (regen && links.length) { await q(sb.from('parent_links').update({ revoked: true }).in('id', links.map(l => l.id))); links = []; }
     if (!links.length) { const [n] = await q(sb.from('parent_links').insert({ family_id: fid, label: f.name }).select()); links = [n]; }
+    state._plAt = 0; if (typeof loadParentLinks === 'function') loadParentLinks(true);
     const l = links[0], url = parentUrl(l.token);
     const devs = await q(sb.from('parent_push').select('id').eq('link_id', l.id));
     // 🎒 لينك لكل ابن (لجهازه) — بيتعمل أوتوماتيك لو مش موجود

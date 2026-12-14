@@ -7,8 +7,21 @@ function famBalance(f) {
   const b = state.famBal[f.id] || { paid: 0, consumed: 0, done_count: 0 };
   return { paid: Number(b.paid), consumed: Number(b.consumed), balance: Number(b.paid) - Number(b.consumed), count: Number(b.done_count) };
 }
+function loadParentLinks(force) { // حالة لينك البوابة لكل أسرة (للزرار اللي في الكارت)
+  if (!force && state._plAt && Date.now() - state._plAt < 120e3) return;
+  state._plAt = Date.now();
+  sb.from('parent_links').select('family_id,last_seen,created_at').eq('revoked', false).then(({ data }) => {
+    const by = {}; (data || []).forEach(l => { const x = by[l.family_id]; if (!x || (l.last_seen || '') > (x.last_seen || '')) by[l.family_id] = l; });
+    state.parentLinkBy = by; if (document.getElementById('families-list')) renderFamilies();
+  });
+}
+function famPortalBtn(f) {
+  const l = (state.parentLinkBy || {})[f.id]; if (!state.parentLinkBy) return '';
+  if (l?.last_seen) return `<button class="btn btn-ghost sm" onclick="openParentLink(${jsq(f.id)})" title="آخر فتح ${ago(l.last_seen)}">📱 البوابة ✓</button>`;
+  return `<button class="btn ${l ? 'btn-ghost' : 'btn-brand'} sm" onclick="openParentLink(${jsq(f.id)})">📲 ${l ? `اتعملت دعوة ${ago(l.created_at)} — لسه مافتحوش` : 'دعوة للبوابة'}</button>`;
+}
 function renderFamilies() {
-  renderFamSwitch();
+  renderFamSwitch(); loadParentLinks();
   const term = normAr(document.getElementById('family-search').value || '');
   const el = document.getElementById('families-list');
   if (!state.families.length) {
@@ -66,6 +79,7 @@ function renderFamilies() {
         <button class="btn btn-brand sm" onclick="openPaymentForm(${fid})">+ دفعة</button>
         <button class="btn btn-wa sm" onclick="openFamilyInvoice(${fid})">📄 ${f.billing_cycle === 'prepaid' ? 'كشف رصيد' : 'فاتورة'}</button>
         ${b.balance < 0 ? `<button class="btn btn-ghost sm" onclick="openPaymentReminder(${fid})">📲 مطالبة</button>` : ''}
+        ${famPortalBtn(f)}
         <button class="btn btn-ghost sm more-btn" onclick="familyMore(${fid})">⋯ المزيد</button>
       </div>
     </div>`;
