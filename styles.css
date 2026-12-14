@@ -560,7 +560,8 @@ h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM
 .pj-node{width:48px;height:44px;border-radius:50%;border:none;background:var(--c);color:#fff;font-weight:800;font-size:18px;box-shadow:0 5px 0 color-mix(in srgb,var(--c) 70%,#000);cursor:pointer}
 .pj-node.mile{width:60px;height:54px;font-size:26px;background:#ffc800;box-shadow:0 6px 0 #d9a300}
 .pj-node.next{background:#fff;color:#1cb0f6;border:4px solid #1cb0f6;box-shadow:0 5px 0 #b9e6fb;animation:pjp 1.4s infinite}
-.pj-lbl{position:absolute;inset-inline-end:8px;font-size:12px;font-weight:700;color:var(--muted,#666)}
+.pj-row{flex-direction:column;gap:3px}
+.pj-lbl{font-size:12px;font-weight:800;color:#b38600;background:#fff6d6;border-radius:99px;padding:1px 10px;white-space:nowrap}
 .pj-legend{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 .pj-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:4px;vertical-align:middle}
 @keyframes pjp{50%{transform:scale(1.08)}}

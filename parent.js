@@ -520,7 +520,7 @@ function pGameCard(k, compact) {
     <div class="p-bar mt"><span style="width:${pct}%"></span></div>
     <div class="small sub mt">${fmt(g.xp)} نقطة${L.to ? ` · باقي ${fmt(L.to - g.xp)} للوصول إلى «${esc(G_LEVELS[L.i + 1][1])}» ${G_LEVELS[L.i + 1][2]}` : ' · أعلى مستوى 👏'}${g.best > g.streak && g.best >= 5 ? ` · أفضل سلسلة: ${g.best}` : ''}</div>
     ${earned.length ? `<div class="g-badges mt">${earned.map(b => `<div class="g-badge" title="${esc(b.desc)}"><span>${b.icon}</span><small>${esc(b.name)}</small></div>`).join('')}</div>` : ''}
-    ${next.length ? `<div class="mt">${next.map(({ b, p }) => `<div class="g-next"><span>${b.icon}</span><div style="flex:1"><div class="small"><b>${esc(b.name)}</b> <span class="sub">— ${esc(b.desc)}</span></div><div class="p-bar thin"><span style="width:${Math.round(Math.min(1, p[0] / p[1]) * 100)}%"></span></div></div><small class="sub">${fmt(Math.min(p[0], p[1]), 1)}/${p[1]}</small></div>`).join('')}</div>` : ''}
+    ${next.length ? `<div class="mt">${next.map(({ b, p }) => `<div class="g-next"><span>${b.icon}</span><div style="flex:1"><div class="small"><b>${esc(b.name)}</b> <span class="sub">— ${esc(b.desc)}</span></div><div class="p-bar thin"><span style="width:${Math.round(Math.min(1, p[0] / p[1]) * 100)}%"></span></div></div><small class="sub">${fmt(Math.floor(Math.min(p[0], p[1])))}/${p[1]}</small></div>`).join('')}</div>` : ''}
     <button class="btn btn-brand sm mt" onclick="parentCertificate(${jsq(k.id)})">📜 شهادة الشهر</button>
   </div>`;
 }
@@ -604,7 +604,7 @@ function sHome() {
       <div class="s-time">${esc(fmtTime(next.scheduled_at, P.tz))}<small>${esc(pDayLabel(next.scheduled_at))}</small></div>
       ${!live && today && mins < 24 * 60 ? `<div class="s-countwrap">فاضل <b id="s-count" data-t="${t - 15 * 60e3}">—</b> على ما الزرار يشتغل</div>` : ''}
       ${live && link ? `<a class="s-btn s-btn-go" href="${esc(link)}" target="_blank" rel="noopener" onclick="studentJoin(${jsq(next.id)}); sChime('tap')">🎥 ادخل الحصة</a>`
-        : `<button class="s-btn" disabled>🎥 ادخل الحصة</button><div class="sub small mt">الزرار بيشتغل قبل الحصة بربع ساعة</div>`}
+        : `<button class="s-btn" disabled>🎥 ادخل الحصة</button><div class="sub small mt">${link ? 'الزرار بيشتغل قبل الحصة بربع ساعة' : '🔗 لينك الحصة لسه مش متسجل — بابا أو ماما هيبعتوهولك'}</div>`}
     </div>`;
   } else { mood = 'sq-sleep'; say = 'مفيش حصص الأيام الجاية.. استريح شوية 😴'; }
   const L = g.level, pct = L.to ? Math.min(100, Math.round((g.xp - L.from) / (L.to - L.from) * 100)) : 100;
