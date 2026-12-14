@@ -9,3 +9,4 @@
 
 -- report_thanks: 💐 شكر ولي الأمر على حصة (parent_thank / parent_thanked بالتوكن) — المعلم بيشوفه (tutor_thanks_mine / tutor_thanks_seen)
 --   المعلم بيشوف الاسم الأول للطالب + المادة + اليوم بس. tutor_stats فيها 'thanks'.
+-- trg_report_thanks_push: بعد إضافة شكر → request-nudges action=tutor_thanks (v8) → push للمعلم

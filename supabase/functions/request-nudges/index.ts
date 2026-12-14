@@ -1,6 +1,7 @@
 // Supabase Edge Function: request-nudges — تذكيرات الطلبات (بتتنادى من تريجرز قاعدة البيانات والكرون بسر الكرون)
 // tutor_request_nudge: المعلمة فكّرت الإشراف بطلب مستني → إشعار للمشرفين
 // tutor_nudge: الإشراف فكّر المعلمة بحاجة → إشعار للمعلمة
+// tutor_thanks: ولي أمر شكر المعلم من البوابة → إشعار للمعلم
 // stale_requests: ملخص يومي بالطلبات اللي مستنية أكتر من 3 أيام → إشعار للمشرفين
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { sendWebPush } from './webpush.js';
@@ -53,6 +54,15 @@ Deno.serve(async (req) => {
       if (!n?.tutors?.user_id) return json({ sent: 0 });
       const { data: subs } = await admin.from('push_subscriptions').select('*').eq('user_id', n.tutors.user_id);
       return json({ sent: await push(subs || [], { title: '🔔 تذكير من الإشراف', body: String(n.message).slice(0, 300), tag: 'nudge-' + n.id, url: './', requireInteraction: true }, vapid) });
+    }
+
+    if (body.action === 'tutor_thanks') { // 💐 ولي أمر شكر المعلم على حصة — الاسم الأول للطالب بس
+      const { data: r } = await admin.from('report_thanks').select('session_id, tutors(user_id,gender), sessions(subject, scheduled_at, students(name))').eq('session_id', body.id).maybeSingle();
+      const uid = (r as any)?.tutors?.user_id; if (!uid) return json({ sent: 0 });
+      const s: any = (r as any).sessions || {}, stu = String(s.students?.name || '').split(' ')[0];
+      const day = s.scheduled_at ? new Date(s.scheduled_at).toLocaleDateString('ar-EG', { weekday: 'long', timeZone: 'Africa/Cairo' }) : '';
+      const { data: subs } = await admin.from('push_subscriptions').select('*').eq('user_id', uid);
+      return json({ sent: await push(subs || [], { title: '💐 وصلك شكر من ولي أمر', body: `ولي أمر ${stu} بيشكرك على حصة ${s.subject || ''}${day ? ' يوم ' + day : ''} 🌷`, tag: 'thx-' + body.id, url: './', requireInteraction: false }, vapid) });
     }
 
     if (body.action === 'tutor_nudge_reply') {
