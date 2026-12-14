@@ -1158,6 +1158,35 @@ async function reviewSelfAdded(ids) {
     state.selfAdded = (state.selfAdded || []).filter(s => !use.includes(s.id)); renderAttention(); openSelfAdded(); showToast(use.length > 1 ? `اتراجعت ${use.length} حصص ✓` : 'اتراجعت ✓');
   } catch (e) { showToast(e.message || String(e), true); }
 }
+/* 📣 إعلانات التحديثات جوه البوابات (بدل رسايل الجروب) */
+const ANN_CTA_L = { tutor: { '': 'من غير زرار', add: '📌 سجّلي حصة', ach: '🏅 إنجازاتي', avail: '🗓️ مواعيدي', students: '🎒 طلابي', money: '💰 حسابي' },
+  parent: { '': 'من غير زرار', kids: '🎒 الأبناء', sess: '📅 الحصص', money: '💳 الحساب', alerts: '🔔 التنبيهات' } };
+async function openAnnouncements() {
+  openModal('📣 جديد في البوابة', '<div class="empty">جاري التحميل…</div>');
+  try {
+    const [list, seen] = await Promise.all([q(sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(30)), q(sb.from('announcement_seen').select('announcement_id'))]);
+    const cnt = {}; seen.forEach(x => cnt[x.announcement_id] = (cnt[x.announcement_id] || 0) + 1);
+    const tutorsOn = state.tutors.filter(t => t.user_id).length;
+    state.anns = list;
+    document.getElementById('modal-body').innerHTML = `<p class="sub small">أي تحديث مهم بيظهر كارت "جديد ✨" في أول البوابة لحد ما كل واحد يدوس "تمام". أسرع وأوضح من رسالة الجروب، وبتعرف مين شافه.</p>
+      <button class="btn btn-brand block mb" onclick="openAnnForm()">➕ إعلان جديد</button>
+      <div class="list">${list.map(a => `<div class="card item"><div class="item-head"><div><b>${esc(a.emoji || '📣')} ${esc(a.title)}</b> <span class="badge ${a.audience === 'tutor' ? 'b-done' : 'b-trial'}">${a.audience === 'tutor' ? 'للمعلمين' : 'للأسر'}</span>${a.active ? '' : ' <span class="badge b-cancel">موقوف</span>'}
+        <div class="sub small" style="white-space:pre-line">${esc(a.body)}</div>
+        <div class="small mt">👁 شافه ${cnt[a.id] || 0}${a.audience === 'tutor' ? ` من ${tutorsOn} على البوابة` : ' أسرة'} · ${fmtShortDate(a.created_at)}</div></div>
+        <button class="btn btn-ghost sm" onclick="annToggle(${jsq(a.id)}, ${!a.active})">${a.active ? 'إيقاف' : 'تشغيل'}</button></div></div>`).join('') || '<div class="empty">لسه مفيش إعلانات</div>'}</div>`;
+  } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(e.message || String(e))}</div>`; }
+}
+function openAnnForm(aud = 'tutor') {
+  openModal('➕ إعلان جديد', `<div class="chips mb">${[['tutor', '🧑‍🏫 للمعلمين'], ['parent', '👪 لأولياء الأمور']].map(([k, l]) => `<button class="chip ${aud === k ? 'active' : ''}" onclick="openAnnForm('${k}')">${l}</button>`).join('')}</div>
+    ${formHtml([{ name: 'emoji', label: 'إيموجي', value: '✨' }, { name: 'title', label: 'العنوان', required: true, placeholder: 'جديد: …' },
+      { name: 'body', label: 'التفاصيل (سطر لكل خطوة)', type: 'textarea', required: true },
+      { name: 'cta', label: 'زرار يودّي على', type: 'select', value: '', options: Object.entries(ANN_CTA_L[aud]).map(([v, l]) => ({ v, l })) }], 'نشر')}`);
+  window._formSubmit = () => runSubmit(async () => {
+    await q(sb.from('announcements').insert({ audience: aud, emoji: fv('emoji') || '📣', title: fv('title'), body: document.getElementById('f_body').value.trim(), cta: fv('cta') || null, created_by: currentUser.id }));
+    showToast('اتنشر ✓ هيظهر في البوابة'); openAnnouncements();
+  });
+}
+async function annToggle(id, on) { try { await q(sb.from('announcements').update({ active: on }).eq('id', id)); openAnnouncements(); } catch (e) { showToast(e.message, true); } }
 function openMenu() {
   let t = 'auto'; try { t = localStorage.getItem('ostaz_theme') || 'auto'; } catch (e) {}
   openModal('الإعدادات', `
@@ -1169,6 +1198,7 @@ function openMenu() {
       <button class="wk-row" onclick="openParentRollout()"><span>👪</span><span><b>بوابة أولياء الأمور</b> <span class="sub small">مين معاه لينك ومين فتحه</span></span><span></span></button>
       ${isAdmin ? `<button class="wk-row" onclick="closeModal(); switchTab('admin')"><span>🛡️</span><span><b>إدارة المشرفين</b> <span class="sub small">موافقة وصلاحيات</span></span><span></span></button>
       <button class="wk-row" onclick="closeModal(); switchTab('fin'); setTimeout(openFxForm, 400)"><span>💱</span><span><b>أسعار الصرف</b></span><span></span></button>
+      <button class="wk-row" onclick="openAnnouncements()"><span>📣</span><span><b>جديد في البوابة</b> <span class="sub small">إعلانات التحديثات للمعلمين والأسر</span></span><span></span></button>
       <button class="wk-row" onclick="openTutorOfMonth(0)"><span>🏅</span><span><b>معلم الشهر</b> <span class="sub small">جودة الشغل: التقارير والإلغاءات</span></span><span></span></button>
       <button class="wk-row" onclick="openBackups()"><span>💾</span><span><b>النسخ الاحتياطية</b> <span class="sub small">كل جمعة تلقائي + تنزيل</span></span><span></span></button>` : ''}
     </div>

@@ -67,6 +67,7 @@ async function parentRefresh() {
     }
     P.data = data;
     try { const oc = await sb.rpc('parent_occasions', { p_token: P.token }); P.occ = oc.data || []; } catch (e) { P.occ = []; }
+    try { const an = await sb.rpc('parent_announcements', { p_token: P.token }); P.ann = an.data || []; } catch (e) { P.ann = []; }
     if (data.finance) { try { const c = await sb.rpc('parent_claims', { p_token: P.token }); P.claims = c.data || []; } catch (e) { P.claims = []; } }
     if (data.finance) { try { const pm = await sb.rpc('parent_payment_methods', { p_token: P.token }); P.payMethods = pm.data || []; } catch (e) { P.payMethods = []; } }
     try { const th = await sb.rpc('parent_thanked', { p_token: P.token }); P.thanked = new Set((th.data || []).map(x => typeof x === 'string' ? x : x.parent_thanked || Object.values(x)[0])); } catch (e) { P.thanked = new Set(); }
@@ -106,6 +107,7 @@ function parentTab(t) { P.tab = t; window.scrollTo(0, 0); parentRender(); }
 
 function parentRender() {
   const el = document.getElementById('parent-content'); if (!P.data) return;
+  setTimeout(pBadgeCelebrate, 600);
   const tabs = [['home', '🏠', 'الرئيسية'], ['sess', '📅', 'الحصص'], ['kids', '🏆', 'الأبناء'], ...(pShowFin() ? [['money', '💳', 'الحساب']] : []), ['req', '✉️', 'الطلبات']];
   if (!tabs.some(t => t[0] === P.tab)) P.tab = 'home';
   const nav = document.getElementById('parent-tabs');
@@ -190,7 +192,7 @@ function pHome() {
     <button class="btn btn-brand sm" onclick="parentAlertsPanel()">تفعيل</button></div></div>`;
   const todayK = pDayKey(new Date().toISOString(), P.tz);
   const today = up.filter(s => s !== next && pDayKey(s.scheduled_at, P.tz) === todayK);
-  return `${(P.occ || []).map(o => occCardHtml(o, `parentOccSeen(${jsq(o.id)})`)).join('')}${banner}
+  return `${(P.ann || []).map(a => annCardHtml(a, 'parent')).join('')}${(P.occ || []).map(o => occCardHtml(o, `parentOccSeen(${jsq(o.id)})`)).join('')}${banner}
     <div class="p-hello"><h2>أهلاً بكم 🌷</h2><div class="sub small">${esc((d.kids || []).map(k => k.name).join(' · '))}</div></div>
     ${next ? pSessCard(next, { hero: true }) : '<div class="card empty">لا توجد حصص قادمة مسجلة حالياً.</div>'}
     ${today.length ? `<h3 class="p-day">باقي حصص اليوم</h3><div class="list">${today.map(s => pSessCard(s)).join('')}</div>` : ''}
@@ -241,6 +243,7 @@ function pKids() {
     return `<div class="card item p-kid">
       <div class="item-head"><div><div class="item-title">🎒 ${esc(k.name)}</div><div class="sub small">${esc(k.grade || '')}${k.curriculum && typeof CURRICULA !== 'undefined' ? ' · ' + esc(CURRICULA[k.curriculum] || '') : ''}</div></div></div>
       ${pGameCard(k)}
+      ${pJourneyHtml(k)}
       ${(k.subjects || []).length ? `<div class="p-subj">${k.subjects.map(x => `<div><b>${esc(x.subject || '')}</b><span class="sub small"> · ${esc(x.tutor_name || '')}${x.weekly ? ` · ${x.weekly === 1 ? 'حصة واحدة' : x.weekly === 2 ? 'حصتان' : x.weekly + ' حصص'} أسبوعياً` : ''}</span></div>`).join('')}</div>` : ''}
       <div class="meta mt"><span>هذا الشهر: <b>${pUnits(doneM.reduce((a, s) => a + (Number(s.minutes) || 0), 0))}</b></span>${withRep.length ? `<span>الحضور: <b>${att} من ${withRep.length}</b></span>` : ''}${next ? `<span>القادمة: <b>${esc(pDayLabel(next.scheduled_at))} ${esc(fmtTime(next.scheduled_at, P.tz))}</b></span>` : ''}</div>
       ${reps[0] ? `<div class="p-lastrep mt"><div class="small sub">آخر تقرير · ${esc(reps[0].subject || '')} · ${esc(pDate(reps[0].scheduled_at, { day: 'numeric', month: 'long' }))}</div>${pReportHtml(reps[0].report) + pThanksBtn(reps[0])}</div>` : ''}
@@ -495,6 +498,43 @@ function pGameCard(k, compact) {
   </div>`;
 }
 
+/* ---------- 🗺️ رحلة الطالب (زي مسار ديولينجو): نقطة لكل حصة بلون مستواها + محطة كل 10 حصص + الحصة الجاية ---------- */
+const PJ_COL = { excellent: '#ffc800', good: '#58cc02', average: '#1cb0f6', needs: '#ff9600' };
+function pJourneyHtml(k) {
+  const H = (P.data.history || []).filter(h => h[1] === k.id); if (H.length < 2) return '';
+  const lv = {}; (P.data.past || []).filter(s => s.student_id === k.id && s.report).forEach(s => { lv[s.scheduled_at] = s.report; });
+  const all = H.map((h, i) => ({ at: h[0], subj: h[2], min: h[3], att: h[4], i: i + 1, rep: lv[h[0]] }));
+  const open = P.jOpen?.[k.id], shown = open ? all : all.slice(-12);
+  const xs = [0, 34, 52, 34, 0, -34, -52, -34], next = pUpcoming().find(s => s.student_id === k.id);
+  const node = (n, j) => { const absent = n.att === false, c = absent ? '#c9cfd6' : PJ_COL[n.rep?.level] || '#8fa3ff', mile = !absent && n.i % 10 === 0;
+    const tip = `${pDate(n.at, { weekday: 'long', day: 'numeric', month: 'long' })} · ${n.subj || ''} · ${absent ? 'غياب' : pDur(n.min)}${n.rep?.level && P_LEVEL[n.rep.level] ? ' · ' + P_LEVEL[n.rep.level] : ''}${n.rep?.topics ? '\n📚 ' + n.rep.topics : ''}`;
+    return `<div class="pj-row" style="transform:translateX(${xs[j % 8]}px)"><button class="pj-node ${mile ? 'mile' : ''}" style="--c:${c}" onclick="showToast(${esc(JSON.stringify(tip))})">${mile ? '🎖️' : absent ? '✖' : n.rep?.level === 'excellent' ? '⭐' : '✓'}</button>${mile ? `<span class="pj-lbl">${n.i} حصة!</span>` : ''}</div>`; };
+  return `<details class="pj" ${P.jOpen?.[k.id] !== false ? 'open' : ''}><summary><b>🗺️ رحلة ${esc(k.name)}</b> <span class="sub small">· ${all.length} حصة</span></summary>
+    ${all.length > shown.length ? `<button class="btn btn-ghost sm" onclick="(P.jOpen ||= {})[${jsq(k.id)}]=true; parentRender()">↑ عرض الرحلة كلها</button>` : ''}
+    <div class="pj-path">${shown.map((n, j) => node(n, all.length - shown.length + j)).join('')}
+      ${next ? `<div class="pj-row" style="transform:translateX(${xs[all.length % 8]}px)"><div class="pj-node next" style="display:flex;align-items:center;justify-content:center">▶</div><span class="pj-lbl">الجاية: ${esc(pDate(next.scheduled_at, { weekday: 'long' }))}</span></div>` : ''}</div>
+    <div class="pj-legend small sub"><span><i style="background:#ffc800"></i>ممتاز</span><span><i style="background:#58cc02"></i>جيد</span><span><i style="background:#1cb0f6"></i>متوسط</span><span><i style="background:#ff9600"></i>يحتاج متابعة</span><span><i style="background:#c9cfd6"></i>غياب</span></div>
+  </details>`;
+}
+/* 🎉 وسام جديد اتفتح من آخر زيارة → شاشة احتفال (مرة واحدة لكل وسام) */
+function pBadgeCelebrate() {
+  if (P.celebrating || !P.data) return;
+  for (const k of P.data.kids || []) {
+    const g = pGame(k.id), key = 'pbadges_' + k.id; let seen = null;
+    try { seen = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
+    const ids = Object.keys(g.earned);
+    if (!seen) { // أول مرة: نحتفل بس باللي اتفتح آخر 3 أيام
+      seen = ids.filter(id => Date.now() - new Date(g.earned[id]) > 3 * 864e5);
+    }
+    const fresh = G_BADGES.filter(b => g.earned[b.id] && !seen.includes(b.id));
+    try { localStorage.setItem(key, JSON.stringify(ids)); } catch (e) {}
+    if (fresh.length && typeof tCelebrate === 'function') {
+      const b = fresh[fresh.length - 1]; P.celebrating = true; setTimeout(() => P.celebrating = false, 6500);
+      tCelebrate({ big: b.icon, title: `وسام جديد لـ ${k.name}! «${b.name}»`, sub: `${b.desc} — برافو 👏${fresh.length > 1 ? ` (+${fresh.length - 1} وسام تاني)` : ''}`, btn: 'رائع 🎉' });
+      return;
+    }
+  }
+}
 /* ---------- الشهادة الشهرية (صورة يقدر ولي الأمر يحفظها أو يشاركها) ---------- */
 function pCertMonths(kidId) {
   const ms = {}; (P.data.history || []).filter(h => h[1] === kidId && h[4] !== false).forEach(h => { const k = pMonthKey(h[0]); ms[k] = (ms[k] || 0) + (Number(h[3]) || 60) / 60; });

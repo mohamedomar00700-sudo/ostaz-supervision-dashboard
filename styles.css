@@ -549,3 +549,18 @@ h1,h2,.item-title,.brand,.sstat b,.stat .v,.modal-title{font-family:'Cairo','IBM
 @keyframes tcc{to{transform:translateY(105vh) rotate(540deg)}}
 @keyframes tcp{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes tcf{from{opacity:0}}
+
+.ann-card{position:relative;border:2px solid #ffd27a}
+.ann-tag{position:absolute;top:10px;left:12px;background:#ff9600;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px}
+
+.pj{margin-top:10px;border-top:1px dashed var(--line,#e5e5e5);padding-top:8px}
+.pj summary{cursor:pointer}
+.pj-path{display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 0}
+.pj-row{position:relative;display:flex;align-items:center;justify-content:center;width:100%}
+.pj-node{width:48px;height:44px;border-radius:50%;border:none;background:var(--c);color:#fff;font-weight:800;font-size:18px;box-shadow:0 5px 0 color-mix(in srgb,var(--c) 70%,#000);cursor:pointer}
+.pj-node.mile{width:60px;height:54px;font-size:26px;background:#ffc800;box-shadow:0 6px 0 #d9a300}
+.pj-node.next{background:#fff;color:#1cb0f6;border:4px solid #1cb0f6;box-shadow:0 5px 0 #b9e6fb;animation:pjp 1.4s infinite}
+.pj-lbl{position:absolute;inset-inline-end:8px;font-size:12px;font-weight:700;color:var(--muted,#666)}
+.pj-legend{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.pj-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:4px;vertical-align:middle}
+@keyframes pjp{50%{transform:scale(1.08)}}

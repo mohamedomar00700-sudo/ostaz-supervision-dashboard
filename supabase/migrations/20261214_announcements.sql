@@ -1,0 +1,4 @@
+-- 📣 جديد في البوابة: announcements (audience tutor|parent, emoji, title, body, cta, active) + announcement_seen (viewer = tutor_id / family_id)
+-- tutor_announcements() / tutor_announcement_seen(id) ، parent_announcements(token) / parent_announcement_seen(token, id)
+-- الإدارة: الإعدادات ← 📣 جديد في البوابة (نشر/إيقاف + عدد اللي شافوا)
+-- اتنشر 14/12: "📌 سجّلي حصصك بنفسك" + "🏅 إنجازاتك ومهام النهارده" للمعلمين

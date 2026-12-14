@@ -141,6 +141,7 @@ async function tutorRefresh() {
     const now = new Date(); const from = new Date(now.getFullYear(), now.getMonth(), now.getDate()); const to = new Date(from.getTime() + 8 * 864e5);
     const mr = tMonthRange(T.month);
     const rq = await sb.rpc('tutor_requests_mine'); T.requests = rq.data || [];
+    try { const an = await sb.rpc('tutor_announcements'); T.ann = an.data || []; } catch (e) { T.ann = []; }
     try { const oc = await sb.rpc('tutor_occasions'); T.occ = oc.data || []; } catch (e) { T.occ = []; }
     const [a, b, c, d] = await Promise.all([
       sb.rpc('tutor_sessions', { p_from: new Date(from.getTime() - 7 * 864e5).toISOString(), p_to: to.toISOString() }),
@@ -265,7 +266,7 @@ function tutorRender() {
     const todayList = (byDay[todayKey] || []).filter(s => !tCancelled(s));
     const next = occ.find(s => !tCancelled(s) && s.status === 'scheduled' && new Date(s.scheduled_at).getTime() > Date.now());
     const needRep = tOcc(T.week).filter(s => !tCancelled(s) && tStarted(s) && !tRepFor(s) && new Date(s.scheduled_at).getTime() > Date.now() - 7 * 864e5);
-    el.innerHTML = `${(T.occ || []).map(o => o.kind === 'feature_avail' || o.kind === 'feature_newstu' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
+    el.innerHTML = `${(T.ann || []).map(a => annCardHtml(a, 'tutor')).join('')}${(T.occ || []).map(o => o.kind === 'feature_avail' || o.kind === 'feature_newstu' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
       ${tNudgesHtml()}
       ${tThanksHtml()}
       ${tQuestsHtml()}
@@ -907,17 +908,36 @@ async function tCelebrateReport() {
   tCelebrate({ big: n >= 2 ? '🔥' : '📝', num: n >= 2 ? n : null, title: n >= 2 ? `${n} تقرير ورا بعض في وقتهم!` : 'التقرير وصل!',
     sub: (n && [3, 5, 10, 20, 30, 50, 100].includes(n) ? '🏅 رقم جديد! ' : '') + msgs[Math.floor(Math.random() * msgs.length)] + (left ? ` — فاضل ${left === 1 ? 'مهمة واحدة' : left + ' مهام'} النهارده` : '') });
 }
-function tCelebrate({ big, num, title, sub }) {
+function tCelebrate({ big, num, title, sub, btn }) {
   document.getElementById('t-cel')?.remove();
   const el = document.createElement('div'); el.id = 't-cel'; el.className = 't-cel';
   const colors = ['#ff9600', '#58cc02', '#1cb0f6', '#ff4b4b', '#ce82ff', '#ffc800'];
   el.innerHTML = `<div class="t-cel-conf">${Array.from({ length: 36 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 6]};animation-delay:${(Math.random() * .6).toFixed(2)}s;animation-duration:${(1.6 + Math.random()).toFixed(2)}s"></i>`).join('')}</div>
     <div class="t-cel-card"><div class="t-cel-big">${big}${num != null ? `<span>${num}</span>` : ''}</div><div class="t-cel-t">${esc(title)}</div><div class="t-cel-s">${esc(sub || '')}</div>
-    <button class="btn btn-brand t-cel-btn">كمّلي</button></div>`;
+    <button class="btn btn-brand t-cel-btn">${esc(btn || 'كمّلي')}</button></div>`;
   el.onclick = () => el.remove(); document.body.appendChild(el);
   try { navigator.vibrate?.([30, 40, 60]); } catch (e) {}
   if (window.tGNode && T.me?.gender === 'm') try { tGNode(el); } catch (e) {}
   setTimeout(() => el.remove(), 6000);
+}
+/* 📣 "جديد في البوابة" — كارت إعلان لحد ما المعلم يدوس تمام */
+const ANN_CTA = {
+  tutor: { add: ['📌 سجّلي حصة دلوقتي', 'tutorPickForAdd()'], ach: ['🏅 وريني إنجازاتي', "T.achOpen=true; tutorTab('today'); setTimeout(()=>document.querySelector('.t-ach')?.scrollIntoView({behavior:'smooth',block:'center'}),200)"],
+    avail: ['🗓️ مواعيدي', "tutorTab('avail')"], students: ['🎒 طلابي', "tutorTab('students')"], money: ['💰 حسابي', "tutorTab('money')"] },
+  parent: { kids: ['🎒 شوفوا الأبناء', "parentTab('kids')"], money: ['💳 الحساب', "parentTab('money')"], sess: ['📅 الحصص', "parentTab('sess')"], alerts: ['🔔 فعّلوا التنبيهات', 'parentAlertsPanel()'] },
+};
+function annCardHtml(a, who) {
+  const c = (ANN_CTA[who] || {})[a.cta], seen = who === 'tutor' ? `annSeen(${jsq(a.id)}, 'tutor')` : `annSeen(${jsq(a.id)}, 'parent')`;
+  return `<div class="occ-card ann-card" data-occ="${esc(a.id)}"><div class="ann-tag">جديد ✨</div>
+    <div class="occ-emoji">${esc(a.emoji || '📣')}</div><div class="occ-title">${esc(a.title)}</div>
+    <div class="occ-msg" style="white-space:pre-line;text-align:right">${esc(a.body)}</div>
+    <div class="actions" style="justify-content:center;margin-top:12px">${c ? `<button class="btn btn-brand sm" onclick="${seen}; ${c[1]}">${c[0]}</button>` : ''}
+      <button class="btn btn-ghost sm" onclick="${seen}">تمام 👍</button></div></div>`;
+}
+async function annSeen(id, who) {
+  const el = document.querySelector(`[data-occ="${id}"]`); if (el) { el.classList.add('occ-out'); setTimeout(() => el.remove(), 300); }
+  if (who === 'tutor') { T.ann = (T.ann || []).filter(a => a.id !== id); if (!T.preview) try { await sb.rpc('tutor_announcement_seen', { p_id: id }); } catch (e) {} }
+  else { P.ann = (P.ann || []).filter(a => a.id !== id); try { await sb.rpc('parent_announcement_seen', { p_token: P.token, p_id: id }); } catch (e) {} }
 }
 function tSetupCard() {
   if (T.preview) return '';
