@@ -565,6 +565,33 @@ function tutorNewStudent() {
     tutorRefresh();
   });
 }
+// 🗓️ جدول ثابت: أيام مختارة في الأسبوع (كل يوم بساعته) لعدد أسابيع — بيتسجل على طول
+const T_DOW = [[6, 'السبت'], [0, 'الأحد'], [1, 'الاتنين'], [2, 'التلات'], [3, 'الأربع'], [4, 'الخميس'], [5, 'الجمعة']];
+function tSchedPlan(rq, t0) {
+  const start = rq.sStart || dateStr(new Date()), out = [];
+  Object.keys(rq.days || {}).forEach(k => {
+    const dow = +k, tm = rq.days[k] || rq.time || t0; if (!tm) return;
+    let d = new Date(`${start}T${tm}`); if (isNaN(d)) return;
+    d = new Date(d.getTime() + ((dow - d.getDay() + 7) % 7) * 864e5);
+    if (d.getTime() < Date.now()) d = new Date(d.getTime() + 7 * 864e5); // الجدول للحصص الجاية بس
+    out.push({ dow, tm, first: d, last: new Date(d.getTime() + 7 * 864e5 * ((rq.weeks || 4) - 1)) });
+  });
+  return out.sort((a, b) => a.first - b.first);
+}
+function tSchedHtml(rq, t0) {
+  rq.days ||= {}; rq.weeks ||= 4;
+  const plan = tSchedPlan(rq, t0), n = plan.length * rq.weeks, name = k => T_DOW.find(x => x[0] === k)[1];
+  const all = T_DOW.every(([k]) => k in rq.days);
+  return `<div class="field"><label>الأيام — اختاري كل الأيام اللي فيها حصة</label><div class="seg-wrap">${T_DOW.map(([k, l]) => `<button type="button" class="chip ${k in rq.days ? 'active' : ''}" onclick="if(${k} in _rq.days) delete _rq.days[${k}]; else _rq.days[${k}]=''; _rqRender()">${l}</button>`).join('')}
+      <button type="button" class="chip ${all ? 'active' : ''}" onclick="${all ? '_rq.days={}' : `_rq.days=Object.fromEntries(T_DOW.map(x=>[x[0], _rq.days[x[0]]||'']))`}; _rqRender()">كل يوم</button></div></div>
+    <div class="field-row"><div class="field"><label>الساعة (بتوقيت القاهرة)</label><input id="rq-time" type="time" class="input" value="${esc(rq.time || t0)}" onchange="_rq.time=this.value; _rqRender()"></div>
+      <div class="field"><label>تبدأ من</label><input id="rq-sstart" type="date" class="input" value="${esc(rq.sStart || dateStr(new Date()))}" onchange="_rq.sStart=this.value; _rqRender()"></div></div>
+    ${Object.keys(rq.days).length > 1 ? `<details class="mb" ${Object.values(rq.days).some(Boolean) ? 'open' : ''}><summary class="sub small" style="cursor:pointer">⏰ يوم ساعته مختلفة؟ غيّريها هنا</summary>
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;margin-top:6px">${T_DOW.filter(([k]) => k in rq.days).map(([k, l]) => `<span class="small"><b>${l}</b></span><input type="time" class="input" style="padding:6px 10px" value="${esc(rq.days[k] || rq.time || t0)}" onchange="_rq.days[${k}]=this.value; _rqRender()">`).join('')}</div></details>` : ''}
+    <div class="field"><label>لمدة</label><div class="seg-wrap">${[1, 2, 4, 8, 12].map(w => `<button type="button" class="chip ${rq.weeks === w ? 'active' : ''}" onclick="_rq.weeks=${w}; _rqRender()">${w === 1 ? 'أسبوع' : w === 2 ? 'أسبوعين' : `${w} أسابيع`}</button>`).join('')}</div></div>
+    ${n ? `<div class="card small mb" style="padding:8px 10px">🗓️ هيتسجل <b>${n} حصة</b>: ${plan.map(x => `${name(x.dow)} ${tTime(x.first.toISOString())}`).join(' · ')}<br><span class="sub">من ${esc(fmtShortDate(plan[0].first.toISOString()))} لحد ${esc(fmtShortDate(new Date(Math.max(...plan.map(x => x.last))).toISOString()))}</span></div>`
+      : `<div class="sub small mb">⬆️ اختاري الأيام${rq.time || t0 ? '' : ' والساعة'}</div>`}`;
+}
 function tutorRequest(sessionId, studentId, subject, preset) {
   if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بتبعت الطلبات من حسابها');
   const s = sessionId ? T.week.find(x => x.id === sessionId) : null;
@@ -586,15 +613,15 @@ function tutorRequest(sessionId, studentId, subject, preset) {
         <div class="field"><label>الساعة (بتوقيت القاهرة)</label><input id="rq-time" type="time" class="input" value="${timeStr(new Date(s.scheduled_at))}"></div></div>
         <div class="field"><label>التغيير ده</label><div class="seg-wrap"><button type="button" class="chip ${rq.scope === 'once' ? 'active' : ''}" onclick="_rq.scope='once'; _rqRender()">الحصة دي بس</button>
           <button type="button" class="chip ${rq.scope === 'permanent' ? 'active' : ''}" onclick="_rq.scope='permanent'; _rqRender()">♾ دايم (كل الأسابيع الجاية)</button></div></div>` : ''}
-      ${rq.kind === 'add_session' ? `<div class="field"><label>${rq.scope === 'permanent' ? 'أول حصة' : 'يوم الحصة'} — اختاري</label><div class="seg-wrap">${[[-1, 'امبارح'], [0, 'النهارده'], [1, 'بكرة']].map(([o, l]) => { const k = dateStr(new Date(Date.now() + o * 864e5)); return `<button type="button" class="chip ${rq.date === k ? 'active' : ''}" onclick="_rq.date='${k}'; _rqRender()">${l}</button>`; }).join('')}</div></div>
+      ${rq.kind === 'add_session' ? `<div class="field"><label>الحصة دي</label><div class="seg-wrap"><button type="button" class="chip ${rq.scope === 'once' ? 'active' : ''}" onclick="_rq.scope='once'; _rqRender()">📌 حصة واحدة</button>
+          <button type="button" class="chip ${rq.scope === 'permanent' ? 'active' : ''}" onclick="_rq.scope='permanent'; _rqRender()">🗓️ جدول ثابت (أيام في الأسبوع)</button></div></div>
+        ${rq.scope === 'permanent' ? tSchedHtml(rq, t0) : `<div class="field"><label>يوم الحصة — اختاري</label><div class="seg-wrap">${[[-1, 'امبارح'], [0, 'النهارده'], [1, 'بكرة']].map(([o, l]) => { const k = dateStr(new Date(Date.now() + o * 864e5)); return `<button type="button" class="chip ${rq.date === k ? 'active' : ''}" onclick="_rq.date='${k}'; _rqRender()">${l}</button>`; }).join('')}</div></div>
         <div class="field-row"><div class="field"><label>أو يوم تاني</label><input id="rq-date" type="date" class="input" value="${esc(rq.date || '')}" onchange="_rq.date=this.value; _rqRender()"></div>
         <div class="field"><label>الساعة (بتوقيت القاهرة)</label><input id="rq-time" type="time" class="input" value="${esc(rq.time || t0)}" onchange="_rq.time=this.value; _rqRender()"></div></div>
-        ${(() => { const d = rq.date && (rq.time || t0) ? new Date(`${rq.date}T${rq.time || t0}`) : null; return d && !isNaN(d) ? `<div class="card small mb" style="padding:8px 10px">🗓️ هتتسجل: <b>${esc(relDayLabel(d.toISOString(), CAIRO_TZ))} الساعة ${tTime(d.toISOString())}</b>${d.getTime() + rq.mins * 60e3 <= Date.now() ? ' (حصة اتعملت خلاص)' : ''}</div>` : '<div class="sub small mb">⬆️ اختاري اليوم والساعة</div>'; })()}
+        ${(() => { const d = rq.date && (rq.time || t0) ? new Date(`${rq.date}T${rq.time || t0}`) : null; return d && !isNaN(d) ? `<div class="card small mb" style="padding:8px 10px">🗓️ هتتسجل: <b>${esc(relDayLabel(d.toISOString(), CAIRO_TZ))} الساعة ${tTime(d.toISOString())}</b>${d.getTime() + rq.mins * 60e3 <= Date.now() ? ' (حصة اتعملت خلاص)' : ''}</div>` : '<div class="sub small mb">⬆️ اختاري اليوم والساعة</div>'; })()}`}
         <div class="field"><label>المدة</label><div class="chips" style="margin:0">${[30, 45, 60, 90, 120, 150, 180, 240].map(m => `<button type="button" class="chip ${rq.mins === m ? 'active' : ''}" onclick="_rq.mins=${m}; _rqRender()">${durLabel(m)}</button>`).join('')}</div></div>
         ${hmHtml('rq_hm', rq.mins)}
-        <div class="sub small mb">💡 الحصة بتتسجل في جدولك على طول. لو اتعملت خلاص اختاري معادها اللي فات (لحد 3 أيام — أقدم من كده بتروح طلب للإشراف).</div>
-        <div class="field"><label>الحصة دي</label><div class="seg-wrap"><button type="button" class="chip ${rq.scope === 'once' ? 'active' : ''}" onclick="_rq.scope='once'; _rqRender()">مرة واحدة (زيادة / تعويض)</button>
-          <button type="button" class="chip ${rq.scope === 'permanent' ? 'active' : ''}" onclick="_rq.scope='permanent'; _rqRender()">🔁 ميعاد ثابت كل أسبوع</button></div></div>` : ''}
+        <div class="sub small mb">💡 ${rq.scope === 'permanent' ? 'الحصص بتتسجل في جدولك على طول، ولو ميعاد اتغير بعدين تقدري تشيلي الحصة دي بس من جدولك.' : 'الحصة بتتسجل في جدولك على طول. لو اتعملت خلاص اختاري معادها اللي فات (لحد 3 أيام — أقدم من كده بتروح طلب للإشراف).'}</div>` : ''}
       ${rq.kind === 'swap_student' ? `<div class="field"><label>مين اللي حضر الحصة فعلاً بدل ${esc(st.name)}؟</label>
         <div class="seg-wrap">${rq.sibs == null ? '<span class="sub small">بيحمّل…</span>' : rq.sibs.length ? rq.sibs.map(x => `<button type="button" class="chip ${rq.swapTo === x.student_id ? 'active' : ''}" onclick="_rq.swapTo='${x.student_id}'; _rqRender()">${esc(x.name)}</button>`).join('') : '<span class="sub small">مالوش إخوات متسجلين عندنا — ابعتي للإشراف على الجروب</span>'}</div>
         <div class="sub small mt">💡 الحصة هتتحسب على الأخ/الأخت اللي حضر بعد ما الإشراف يوافق. حسابك مش هيتغير.</div></div>` : ''}
@@ -618,13 +645,26 @@ function tutorRequest(sessionId, studentId, subject, preset) {
     let at = null;
     if (rq.kind === 'add_session' && !(rq.mins >= 15 && rq.mins <= 240)) return formError('المدة لازم تكون بين ربع ساعة و4 ساعات');
     if (rq.kind === 'extend' && !(rq.mins >= 5 && rq.mins <= 720)) return formError('اكتبي المدة الفعلية صح');
+    if (rq.kind === 'add_session' && rq.scope === 'permanent') {
+      const plan = tSchedPlan(rq, t0);
+      if (!plan.length) return formError(Object.keys(rq.days || {}).length ? 'اختاري الساعة' : 'اختاري الأيام اللي فيها حصة');
+      if (plan.some(x => x.first.getTime() > Date.now() + 35 * 864e5)) return formError('الجدول لازم يبدأ خلال شهر من النهارده');
+      let n = 0; const bad = [];
+      for (const x of plan) {
+        const { data, error: e2 } = await sb.rpc('tutor_session_add', { p_student: studentId, p_subject: subject || null, p_at: x.first.toISOString(), p_minutes: rq.mins, p_note: rq.reason || null, p_weeks: rq.weeks || 4 });
+        const dn = T_DOW.find(y => y[0] === x.dow)[1];
+        if (e2) bad.push(`${dn}: ${/conflict/.test(e2.message) ? 'عندك حصة تانية في نفس الوقت' : /duplicate/.test(e2.message) ? 'متسجلة خلاص' : 'ماتسجلتش'}`); else n += data || 0;
+      }
+      if (!n && bad.length) return formError(bad.join(' · '));
+      closeModal(); await tutorRefresh();
+      return tCelebrate({ big: '🗓️', title: `اتسجلت ${n} حصة في جدولك ✓`, sub: bad.length ? `⚠️ ${bad.join(' · ')}` : 'شكراً إنك بتسجلي حصصك بنفسك 🌷 الإشراف هيراجعها' });
+    }
     if (rq.kind === 'add_session') {
       const d = new Date(`${document.getElementById('rq-date').value}T${document.getElementById('rq-time').value}`);
       if (isNaN(d)) return formError('اختاري اليوم والساعة');
-      if (rq.scope === 'permanent' && d.getTime() < Date.now() - 864e5) return formError('الميعاد الثابت لازم يبدأ من النهارده أو بعد كده');
       if (d.getTime() < Date.now() - 14 * 864e5) return formError('الحصة دي قديمة أوي — ابعتي تفاصيلها للإشراف على الجروب');
       if (d.getTime() >= Date.now() - 3 * 864e5 && d.getTime() <= Date.now() + 35 * 864e5) { // 🆕 بتتسجل على طول — الإشراف بيراجعها بعدين
-        const weeks = rq.scope === 'permanent' ? 8 : 1;
+        const weeks = 1;
         const { data: n, error: e2 } = await sb.rpc('tutor_session_add', { p_student: studentId, p_subject: subject || null, p_at: d.toISOString(), p_minutes: rq.mins, p_note: rq.reason || null, p_weeks: weeks });
         if (e2 && /conflict/.test(e2.message)) return formError('عندك حصة تانية في نفس الوقت ده — اتأكدي من المعاد');
         if (e2 && /duplicate/.test(e2.message)) return formError('الحصة دي متسجلة خلاص للطالب في نفس المعاد');
