@@ -658,8 +658,12 @@
     if (data.new_students?.length) html += data.new_students.map(x => newStudentCard(x, text)).join('');
     if (data.warnings?.length) html += `<div class="small" style="margin-top:6px;color:#b45309">${data.warnings.map(w => '⚠️ ' + e(w)).join('<br>')}</div>`;
     if (data.already?.length) html += `<div class="small" style="margin-top:8px;padding:8px;border-radius:10px;background:rgba(22,163,74,.08)"><b>✅ متسجلة بالفعل (مش هتتكرر):</b><br>${data.already.map(x => `${x.session_id ? sessLink(x.session_id) : ''}• ${e(x.student_name)}${x.subject ? ' · ' + e(x.subject) : ''} · ${e(x.tutor_name)} — ${dayLbl(x.date)} ${t12(x.time)} (${dl(x.minutes)}) <span class="sub">— سجّلها ${e(x.by)}${x.at ? ' ' + regAt(x.at) : ''}</span>${x.differs ? ' <span style="color:#b45309">⚠️ فيه اختلاف في الميعاد/المعلم/المدة عن كلامك — راجع الحصة دي</span>' : ''}${x.differs && x.session_id ? ' ' + act('✏️ عدّلها', () => { input && (input.value = `عدّل حصة ${x.student_name}${x.subject ? ' ' + x.subject : ''} مع ${String(x.tutor_name).replace(/\s*\(.*?\)/, '')} يوم ${x.date} (اللي الساعة ${x.time}) — خليها الساعة `); input && input.focus(); }, true) : ''}${x.session_id ? ' <u style="color:#2563eb">👁 شوفها</u></span>' : ''}`).join('<br>')}<div class="sub" style="margin-top:4px">دوسي على أي حصة عشان تشوفها من السيستم نفسه</div></div>`;
+    // كل محادثة مع صقّور بتتسجل (مش بس اللي اتنفذ) — عشان نراجع ردوده ونحسّنه
+    let logP = null;
+    if (!SQ.practice) logP = sb.from('saqqour_log').insert({ input: text, reply: data.reply || '', actions: acts.length ? acts : null,
+      results: { proposed: true, choices: data.choices || [], questions: data.questions || [], warnings: data.warnings || [], new_students: data.new_students || [], new_tutors: data.new_tutors || [] } }).select('id').single().then(r => r.data?.id || null, () => null);
     if (acts.length) {
-      const k = 'p' + (++AI.n); AI.pending[k] = { acts, text, reply: data.reply };
+      const k = 'p' + (++AI.n); AI.pending[k] = { acts, text, reply: data.reply, logP };
       html += `<div style="margin-top:8px">${acts.map((a, i) => actHtml(a, i, k)).join('')}</div>
         <div class="sq-go">${act(`✅ نفّذ (${acts.length})${SQ.practice ? ' — تدريب' : ''}`, () => aiExec(k))}${act('📋 نسخ للواتساب', () => copyIt(actsText(acts, data.reply)), true)}${act('إلغاء', () => { delete AI.pending[k]; botSay('تمام، ما عملتش حاجة 👍'); }, true)}</div>
         <div class="small sub" style="margin-top:4px">شيل علامة ✓ من أي سطر مش عايزه — أو اكتبلي التعديل وأنا أعيد.</div>`;
@@ -798,7 +802,9 @@
       } catch (err) { results.push({ op: a.op, ok: false, err: String(err?.message || err).slice(0, 200), who: a.student_name }); }
     }
     let logId = null;
-    try { const { data } = await sb.from('saqqour_log').insert({ input: P.text, reply: P.reply, actions: sel, results, executed_at: new Date().toISOString() }).select('id').single(); logId = data?.id; } catch (_) {}
+    try { logId = P.logP ? await P.logP : null;
+      if (logId) await sb.from('saqqour_log').update({ actions: sel, results, executed_at: new Date().toISOString() }).eq('id', logId);
+      else { const { data } = await sb.from('saqqour_log').insert({ input: P.text, reply: P.reply, actions: sel, results, executed_at: new Date().toISOString() }).select('id').single(); logId = data?.id; } } catch (_) {}
     try { if (typeof refreshAll === 'function') await refreshAll(); } catch (_) {}
     const bad = results.filter(r => !r.ok);
     botSay(`${ok ? `اتنفّذ ${ok} ${ok === 1 ? 'حاجة' : 'حاجات'} ✓` : ''}${bad.length ? `<div class="small" style="color:#b91c1c">${bad.map(b => `ما اتنفّذش (${e(b.who || '')}): ${e(b.err)}`).join('<br>')}</div>` : ''}

@@ -16,6 +16,6 @@ export async function checkCaller(req: Request, S: Record<string, any>) {
   if (!sup?.active) return { status: 403, error: 'الحساب ده مش مشرف مفعّل' };
   return null;
 }
-export const geminiKey = (S: Record<string, any>) => Deno.env.get('GEMINI_API_KEY') || S.gemini_api_key || '';
+export const aiCred = (S: Record<string, any>) => Deno.env.get('GEMINI_API_KEY') || S.gemini_api_key || '';
 export const gHeaders = (k: string) => ({ 'x-goog-api-key': k });
 export const saveModel = (m: string) => { admin.from('app_secrets').upsert({ key: 'saqqour_model', value: m }).then(() => {}, () => {}); };

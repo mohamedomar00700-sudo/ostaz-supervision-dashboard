@@ -2,7 +2,7 @@
 // المشرفة بتكتب بالعامية ("بكرة حمدة علوم مع سمر 4"، "كله تمام ما عدا خولة اتلغت")
 // → Gemini بيحوّل الكلام لعمليات مقترحة على الحصص → التطبيق بيعرضها كارت تأكيد → المشرفة تأكد → التطبيق ينفّذ.
 // الفانكشن دي ما بتكتبش أي حاجة في الحصص — بتقترح بس. التنفيذ من التطبيق بصلاحيات المشرفة نفسها.
-import { admin, CORS, loadConfig, checkCaller, geminiKey, gHeaders, saveModel } from './env.ts'; // الصلاحيات والمفاتيح في ملف صغير لوحده
+import { admin, CORS, loadConfig, checkCaller, aiCred, gHeaders, saveModel } from './env.ts'; // الصلاحيات والمفاتيح في ملف صغير لوحده
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -156,8 +156,8 @@ Deno.serve(async (req) => {
     if (!text) return json({ error: 'اكتب حاجة الأول' }, 400);
     const history: { role: string; text: string }[] = Array.isArray(body.history) ? body.history.slice(-6) : [];
 
-    const key = geminiKey(S);
-    if (!key) return json({ error: 'مفتاح Gemini لسه مش متحط' }, 500);
+    const gk = aiCred(S);
+    if (!gk) return json({ error: 'إعداد Gemini ناقص' }, 500);
 
     // ---------- البيانات اللي صقّور بيشتغل عليها ----------
     const now = new Date(), nowC = cairoParts(now);
@@ -233,7 +233,7 @@ Deno.serve(async (req) => {
       { role: 'user', parts: [{ text }] },
     ];
     // آخر موديل نجح الأول (متخزن في app_secrets) — الموديلات الأحدث عليها ضغط (503) أو حد مجاني (429)
-    const models = [Deno.env.get('GEMINI_MODEL'), S.saqqour_model, ...(await flashModels(key)), 'gemini-flash-latest'].filter((m, i, a) => m && a.indexOf(m) === i) as string[];
+    const models = [Deno.env.get('GEMINI_MODEL'), S.saqqour_model, ...(await flashModels(gk)), 'gemini-flash-latest'].filter((m, i, a) => m && a.indexOf(m) === i) as string[];
     if (body.list_models) return json({ models });
     let out: any = null, lastErr = '';
     const t0 = Date.now();
@@ -244,7 +244,7 @@ Deno.serve(async (req) => {
       for (const useThink of think ? [true, false] : [false]) {
         try {
           r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json', ...gHeaders(key) }, signal: AbortSignal.timeout(Math.min(m === models[0] ? 55000 : 35000, left)),
+            method: 'POST', headers: { 'Content-Type': 'application/json', ...gHeaders(gk) }, signal: AbortSignal.timeout(Math.min(m === models[0] ? 55000 : 35000, left)),
             body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt(nowC, S.saqqour_rules || '') }] }, contents,
               generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: SCHEMA, ...(useThink ? { thinkingConfig: think } : {}) } }),
           });
