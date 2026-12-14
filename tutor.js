@@ -575,7 +575,7 @@ function tutorRequest(sessionId, studentId, subject, preset) {
   const lastOf = !s && (T.week || []).filter(x => x.student_id === studentId && (!subject || x.subject === subject)).sort((a, b) => b.scheduled_at < a.scheduled_at ? -1 : 1)[0];
   const rq = { kind: preset && kinds.includes(preset) ? preset : kinds[0], reason: '', scope: 'once', mins: s ? (s.duration_minutes || 60) + 30 : (lastOf?.duration_minutes || 60) };
   const d0 = s ? new Date(new Date(s.scheduled_at).getTime() + 864e5) : new Date(Date.now() + 864e5);
-  const t0 = s ? timeStr(new Date(s.scheduled_at)) : lastOf ? timeStr(new Date(lastOf.scheduled_at)) : '17:00';
+  const t0 = s ? timeStr(new Date(s.scheduled_at)) : lastOf ? timeStr(new Date(lastOf.scheduled_at)) : ''; // من غير ميعاد افتراضي — المعلم يختار بنفسه
   window._rq = rq;
   const render = () => {
     const K = T_REQ[rq.kind];
@@ -586,8 +586,10 @@ function tutorRequest(sessionId, studentId, subject, preset) {
         <div class="field"><label>الساعة (بتوقيت القاهرة)</label><input id="rq-time" type="time" class="input" value="${timeStr(new Date(s.scheduled_at))}"></div></div>
         <div class="field"><label>التغيير ده</label><div class="seg-wrap"><button type="button" class="chip ${rq.scope === 'once' ? 'active' : ''}" onclick="_rq.scope='once'; _rqRender()">الحصة دي بس</button>
           <button type="button" class="chip ${rq.scope === 'permanent' ? 'active' : ''}" onclick="_rq.scope='permanent'; _rqRender()">♾ دايم (كل الأسابيع الجاية)</button></div></div>` : ''}
-      ${rq.kind === 'add_session' ? `<div class="field-row"><div class="field"><label>${rq.scope === 'permanent' ? 'أول حصة' : 'يوم الحصة'}</label><input id="rq-date" type="date" class="input" value="${esc(rq.date || dateStr(d0))}" onchange="_rq.date=this.value"></div>
-        <div class="field"><label>الساعة (بتوقيت القاهرة)</label><input id="rq-time" type="time" class="input" value="${esc(rq.time || t0)}" onchange="_rq.time=this.value"></div></div>
+      ${rq.kind === 'add_session' ? `<div class="field"><label>${rq.scope === 'permanent' ? 'أول حصة' : 'يوم الحصة'} — اختاري</label><div class="seg-wrap">${[[-1, 'امبارح'], [0, 'النهارده'], [1, 'بكرة']].map(([o, l]) => { const k = dateStr(new Date(Date.now() + o * 864e5)); return `<button type="button" class="chip ${rq.date === k ? 'active' : ''}" onclick="_rq.date='${k}'; _rqRender()">${l}</button>`; }).join('')}</div></div>
+        <div class="field-row"><div class="field"><label>أو يوم تاني</label><input id="rq-date" type="date" class="input" value="${esc(rq.date || '')}" onchange="_rq.date=this.value; _rqRender()"></div>
+        <div class="field"><label>الساعة (بتوقيت القاهرة)</label><input id="rq-time" type="time" class="input" value="${esc(rq.time || t0)}" onchange="_rq.time=this.value; _rqRender()"></div></div>
+        ${(() => { const d = rq.date && (rq.time || t0) ? new Date(`${rq.date}T${rq.time || t0}`) : null; return d && !isNaN(d) ? `<div class="card small mb" style="padding:8px 10px">🗓️ هتتسجل: <b>${esc(relDayLabel(d.toISOString(), CAIRO_TZ))} الساعة ${tTime(d.toISOString())}</b>${d.getTime() + rq.mins * 60e3 <= Date.now() ? ' (حصة اتعملت خلاص)' : ''}</div>` : '<div class="sub small mb">⬆️ اختاري اليوم والساعة</div>'; })()}
         <div class="field"><label>المدة</label><div class="chips" style="margin:0">${[30, 45, 60, 90, 120, 150, 180, 240].map(m => `<button type="button" class="chip ${rq.mins === m ? 'active' : ''}" onclick="_rq.mins=${m}; _rqRender()">${durLabel(m)}</button>`).join('')}</div></div>
         ${hmHtml('rq_hm', rq.mins)}
         <div class="sub small mb">💡 الحصة بتتسجل في جدولك على طول. لو اتعملت خلاص اختاري معادها اللي فات (لحد 3 أيام — أقدم من كده بتروح طلب للإشراف).</div>
