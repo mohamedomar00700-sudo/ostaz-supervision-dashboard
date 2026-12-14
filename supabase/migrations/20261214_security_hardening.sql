@@ -1,0 +1,6 @@
+-- مراجعة أمان 14/12 قبل التعميم:
+-- revoke execute من public/anon/authenticated على دوال التريجرز والدوال الداخلية (_who, tutor_stats, tutor_report_streak, tutors_tomorrow_empty)
+-- دوال tutor_* / tutors_* / previews / session_seq / db_usage: authenticated بس (مش anon) — وجواها my_tutor_id / is_active_supervisor
+-- student_grade_log: القراءة للمشرفين بس (كانت true)
+-- search_path ثابت لـ promote_grade, trg_student_promo_year, student_guess_gender, tutor_guess_gender, tutor_public_name
+-- parent_portal_preview / student_portal_preview: معاينة للمشرف من غير ما last_seen يتغير
