@@ -562,8 +562,9 @@ async function openParentLink(fid, regen) {
       <div class="card item mt"><div class="item-head"><div><b>💳 الحساب في البوابة</b><div class="sub small">${f.portal_finance === false ? 'مخفي — الأسرة مش شايفة الرصيد ولا الكشف ولا المدفوعات.' : 'ظاهر — الأسرة شايفة رصيدها، كشف كل شهر، المدفوعات، والباقة.'}</div></div>
         <button class="btn btn-ghost sm" onclick="toggleParentFinance(${jsq(fid)})">${f.portal_finance === false ? 'إظهار' : 'إخفاء'}</button></div>
         ${f.portal_finance === false ? '' : '<div class="sub small mt">⚠️ الرصيد بيتحسب من الحصص اللي اتسجلت "تمت" — خلي الحصص تتقفل أول بأول عشان الكشف يبقى مظبوط.</div>'}</div>
+      <div class="section-title"><h2>📲 رسالة الدعوة</h2></div>
+      <div class="msg-preview">${esc(window._parentMsg)}</div>${msgActionsHtml(window._parentMsg, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}
       <div class="modal-foot">
-        <button class="btn btn-wa" onclick="copyText(window._parentMsg, 'اتنسخت الرسالة ✓ — ابعتها على جروب الأسرة')">📋 نسخ رسالة للجروب</button>
         <a class="btn btn-ghost" href="${esc(url)}&pv=1" target="_blank" rel="noopener">👁 معاينة كأني ولي الأمر</a>
         <button class="btn btn-ghost" onclick="if(confirm('اللينك القديم هيبطل يشتغل والأسرة محتاجة اللينك الجديد. متأكد؟')) openParentLink(${jsq(fid)}, true)">🔄 لينك جديد</button>
       </div>`);
