@@ -512,6 +512,10 @@ async function enterStudent(token) {
   document.getElementById('view-parent').classList.remove('hidden');
   document.getElementById('parent-tabs')?.classList.add('hidden'); document.getElementById('p-btn-alerts')?.classList.add('hidden');
   document.title = 'أستاذ أونلاين — حصصي';
+  document.body.classList.add('kid');
+  const acts = document.querySelector('#view-parent .top-actions');
+  if (acts && !document.getElementById('s-snd')) { const b = document.createElement('button'); b.id = 's-snd'; b.className = 'btn btn-ghost icon'; b.onclick = () => { sSoundOn(!sSoundOn()); b.textContent = sSoundOn() ? '🔊' : '🔇'; if (sSoundOn()) sChime('tap'); }; b.textContent = sSoundOn() ? '🔊' : '🔇'; acts.prepend(b); }
+  if (!window._scount) window._scount = setInterval(sCountTick, 1000);
   await studentRefresh();
   if (!window._ptick) window._ptick = setInterval(() => { if (!document.hidden) parentRender(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && P.token) studentRefresh(); });
@@ -527,29 +531,90 @@ async function studentRefresh() {
   } catch (e) { el.innerHTML = `<div class="card empty">تعذر التحميل — اتأكد من الإنترنت وحدّث الصفحة.<br><span class="sub small">${esc(e.message || String(e))}</span></div>`; }
 }
 async function studentJoin(id) { try { await sb.rpc('student_join', { p_token: P.token, p_session: id }); } catch (e) {} }
+/* أصوات خفيفة (من غير ملفات) — بتشتغل بعد أول لمسة بس، وتتقفل من 🔊 */
+function sSoundOn(v) { try { if (v !== undefined) localStorage.setItem('s_snd', v ? '1' : '0'); return localStorage.getItem('s_snd') !== '0'; } catch (e) { return true; } }
+function sChime(kind = 'win') {
+  if (!sSoundOn()) return;
+  try { const A = window._sAC ||= new (window.AudioContext || window.webkitAudioContext)(); if (A.state === 'suspended') A.resume();
+    const notes = kind === 'tap' ? [880] : kind === 'level' ? [523, 659, 784, 1047, 1319] : [659, 784, 1047];
+    notes.forEach((f, i) => { const o = A.createOscillator(), g = A.createGain(), t = A.currentTime + i * 0.11;
+      o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(g).connect(A.destination); o.start(t); o.stop(t + 0.4); });
+  } catch (e) {}
+}
+const sMascot = (size, mood) => (window.SQ && SQ.mascot) ? SQ.mascot(size, mood) : '<span style="font-size:64px">🦅</span>';
+function sGreet(k) {
+  const h = +new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: P.tz }), f = k.gender === 'f';
+  const hero = f ? 'يا بطلة' : 'يا بطل';
+  return h < 12 ? `صباح الخير ${hero} ☀️` : h < 17 ? `أهلاً ${hero} 👋` : `مساء الخير ${hero} 🌙`;
+}
+function sCountTick() {
+  const el = document.getElementById('s-count'); if (!el) return;
+  const t = Number(el.dataset.t), d = Math.max(0, Math.round((t - Date.now()) / 1000));
+  if (d <= 15 * 60) { if (!el.dataset.done) { el.dataset.done = '1'; parentRender(); } return; }
+  const hh = Math.floor(d / 3600), mm = Math.floor(d % 3600 / 60), ss = d % 60;
+  el.textContent = hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`;
+}
+function sWeekGoal(k) { // هدف الأسبوع: حصص الأسبوع ده (اللي اتعملت + الجاية)
+  const now = new Date(), day = now.getDay(), start = new Date(now); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((day + 1) % 7)); // الأسبوع من السبت
+  const end = new Date(start.getTime() + 7 * 864e5);
+  const done = (P.data.history || []).filter(h => h[1] === k.id && h[4] !== false && new Date(h[0]) >= start && new Date(h[0]) < end).length;
+  const upc = pUpcoming().filter(s => new Date(s.scheduled_at) < end).length;
+  return { done, n: done + upc };
+}
 function sHome() {
   const d = P.data, k = d.kids[0]; if (!k) return '';
-  const g = pGame(k.id), up = pUpcoming(), next = up[0], now = Date.now();
+  const g = pGame(k.id), up = pUpcoming(), next = up[0], now = Date.now(), f = k.gender === 'f';
   const first = String(k.name).split(' ')[0];
-  let hero = '<div class="card item s-hero"><div class="s-big">😴</div><b>مفيش حصص الأيام الجاية</b><div class="sub small">استريح شوية 😄</div></div>';
+  // ⬆️ مستوى جديد → احتفال (مرة واحدة)
+  try { const lk = 's_lvl_' + k.id, raw = localStorage.getItem(lk); localStorage.setItem(lk, String(g.level.i));
+    if (raw !== null && Number(raw) < g.level.i) setTimeout(() => sCelebrate({ title: '⬆️ وصلت مستوى جديد!', sub: `${g.level.icon} «${g.level.name}» — كمّل كده 💪`, kind: 'level' }), 700); } catch (e) {}
+  let mood = 'sq-wave', say = '', hero = '';
   if (next) {
     const t = new Date(next.scheduled_at).getTime(), end = t + (next.duration_minutes || 60) * 60e3, live = now >= t - 15 * 60e3 && now < end, mins = Math.round((t - now) / 60e3);
-    const link = next.meeting_link ? linkHref(next.meeting_link) : null;
-    hero = `<div class="card item s-hero ${live ? 'live' : ''}"><div class="small sub">${live ? '🔴 حصتك دلوقتي!' : '⏭ حصتك الجاية'}</div>
-      <div class="s-subj">${esc(next.subject || 'حصة')}</div>
-      <div class="sub">${esc(pDayLabel(next.scheduled_at))} · الساعة ${esc(fmtTime(next.scheduled_at, P.tz))} · مع ${esc(next.tutor_name || 'المعلم/ة')}</div>
-      ${live && link ? `<a class="btn btn-brand s-join" href="${esc(link)}" target="_blank" rel="noopener" onclick="studentJoin(${jsq(next.id)})">🎥 ادخل الحصة</a>`
-        : `<button class="btn s-join" disabled>🎥 ادخل الحصة</button><div class="sub small mt">${mins > 0 && mins < 24 * 60 ? `الزرار هيشتغل قبل الحصة بربع ساعة · فاضل ${mins < 60 ? mins + ' دقيقة' : Math.floor(mins / 60) + ' ساعة' + (mins % 60 ? ' و' + (mins % 60) + ' دقيقة' : '')}` : 'الزرار هيشتغل قبل الحصة بربع ساعة'}</div>`}
+    const link = next.meeting_link ? linkHref(next.meeting_link) : null, today = pDayKey(next.scheduled_at, P.tz) === pDayKey(new Date().toISOString(), P.tz);
+    mood = live ? 'sq-happy' : 'sq-wave';
+    say = live ? (now >= t ? 'يلا! الحصة بدأت 🎉 ادخل بسرعة' : 'الحصة هتبدأ دلوقتي! جهّز كشكولك ✏️') : today && mins <= 180 ? `حصة ${esc(next.subject || '')} النهارده! ⏳` : `حصتك الجاية ${esc(pDayLabel(next.scheduled_at))} 📅`;
+    hero = `<div class="s-card s-next ${live ? 'live' : ''}">
+      <div class="s-next-top"><span class="s-chip">${esc(next.subject || 'حصة')}</span><span class="sub">مع ${esc(next.tutor_name || 'المعلم/ة')}</span></div>
+      <div class="s-time">${esc(fmtTime(next.scheduled_at, P.tz))}<small>${esc(pDayLabel(next.scheduled_at))}</small></div>
+      ${!live && today && mins < 24 * 60 ? `<div class="s-countwrap">فاضل <b id="s-count" data-t="${t - 15 * 60e3}">—</b> على ما الزرار يشتغل</div>` : ''}
+      ${live && link ? `<a class="s-btn s-btn-go" href="${esc(link)}" target="_blank" rel="noopener" onclick="studentJoin(${jsq(next.id)}); sChime('tap')">🎥 ادخل الحصة</a>`
+        : `<button class="s-btn" disabled>🎥 ادخل الحصة</button><div class="sub small mt">الزرار بيشتغل قبل الحصة بربع ساعة</div>`}
     </div>`;
-  }
-  const hw = (d.past || []).find(s => s.report && s.report.homework);
-  const rest = up.slice(1, 6);
-  return `<div class="s-hi">أهلاً ${esc(first)} 👋 ${g.streak >= 2 ? `<span class="g-fire">🔥 ${g.streak} حصة ورا بعض</span>` : ''}</div>
+  } else { mood = 'sq-sleep'; say = 'مفيش حصص الأيام الجاية.. استريح شوية 😴'; }
+  const L = g.level, pct = L.to ? Math.min(100, Math.round((g.xp - L.from) / (L.to - L.from) * 100)) : 100;
+  const earned = G_BADGES.filter(b => g.earned[b.id]), nextB = G_BADGES.filter(b => !g.earned[b.id] && b.prog).map(b => ({ b, p: b.prog(g) })).sort((a, b) => b.p[0] / b.p[1] - a.p[0] / a.p[1])[0];
+  const wg = sWeekGoal(k), hw = (d.past || []).find(s => s.report && s.report.homework), rest = up.slice(1, 6);
+  return `<div class="s-top">
+      <div class="s-mascot">${sMascot(112, mood)}${mood === 'sq-sleep' ? '<span class="s-zzz">z<b>z</b><i>z</i></span>' : ''}</div>
+      <div class="s-bubble"><div class="s-greet">${esc(sGreet(k))}</div><div>${say}</div></div>
+    </div>
+    <div class="s-stats">
+      <div class="s-stat fire"><span>🔥</span><b>${g.streak}</b><small>${g.streak === 1 ? 'حصة' : 'ورا بعض'}</small></div>
+      <div class="s-stat xp"><span>⚡</span><b>${fmt(g.xp)}</b><small>نقطة</small></div>
+      <div class="s-stat badge"><span>🏅</span><b>${earned.length}</b><small>وسام</small></div>
+    </div>
     ${hero}
-    ${hw ? `<div class="card item"><b>✏️ آخر واجب</b> <span class="sub small">· ${esc(hw.subject || '')} · ${esc(pDate(hw.scheduled_at, { weekday: 'long', day: 'numeric', month: 'numeric' }))}</span><div class="mt">${esc(hw.report.homework)}</div></div>` : ''}
-    ${pGameCard(k)}
-    ${pJourneyHtml(k)}
-    ${rest.length ? `<div class="section-title"><h2>📅 الحصص الجاية</h2></div><div class="list">${rest.map(s => `<div class="card item"><div class="item-head"><div><b>${esc(s.subject || 'حصة')}</b> <span class="sub small">مع ${esc(s.tutor_name || '')}</span></div><span class="small">${esc(pDayLabel(s.scheduled_at))} · ${esc(fmtTime(s.scheduled_at, P.tz))}</span></div></div>`).join('')}</div>` : ''}`;
+    <div class="s-card s-level"><div class="s-lv-head"><span class="s-lv-ic">${L.icon}</span><div><small>المستوى ${L.i + 1}</small><b>${esc(L.name)}</b></div>
+      <span class="s-lv-next">${L.to ? `${G_LEVELS[L.i + 1][2]} ${esc(G_LEVELS[L.i + 1][1])}` : '👑 القمة!'}</span></div>
+      <div class="s-bar"><span style="width:${pct}%"></span></div>
+      <div class="sub small">${L.to ? `باقي ${fmt(L.to - g.xp)} نقطة للمستوى الجاي — كل حصة = 10 نقط، وكل واجب = 5 ⭐` : 'وصلت أعلى مستوى 👏'}</div></div>
+    ${wg.n ? `<div class="s-card s-goal"><b>🎯 هدف الأسبوع</b><div class="s-goal-dots">${Array.from({ length: wg.n }, (_, i) => `<span class="${i < wg.done ? 'on' : ''}">${i < wg.done ? '✓' : ''}</span>`).join('')}</div>
+      <div class="sub small">${wg.done >= wg.n ? 'خلّصت كل حصص الأسبوع 🎉' : `${wg.done} من ${wg.n} حصص الأسبوع ده`}</div></div>` : ''}
+    ${nextB ? `<div class="s-card s-nextb"><span class="s-nb-ic">${nextB.b.icon}</span><div style="flex:1"><b>الوسام الجاي: ${esc(nextB.b.name)}</b><div class="sub small">${esc(nextB.b.desc)}</div>
+      <div class="s-bar thin"><span style="width:${Math.round(Math.min(1, nextB.p[0] / nextB.p[1]) * 100)}%"></span></div><div class="sub small">${fmt(Math.min(nextB.p[0], nextB.p[1]), 1)} / ${nextB.p[1]}</div></div></div>` : ''}
+    ${hw ? `<div class="s-card s-hw"><b>✏️ آخر واجب</b> <span class="sub small">· ${esc(hw.subject || '')} · ${esc(pDate(hw.scheduled_at, { weekday: 'long', day: 'numeric', month: 'numeric' }))}</span><div class="mt">${esc(hw.report.homework)}</div><div class="sub small mt">حلّه قبل الحصة الجاية وخد ⭐ زيادة</div></div>` : ''}
+    ${earned.length ? `<div class="s-card"><b>🏅 أوسمتك</b><div class="s-badges">${earned.map(b => `<div class="s-bd" title="${esc(b.desc)}"><span>${b.icon}</span><small>${esc(b.name)}</small></div>`).join('')}</div>
+      <button class="s-btn s-btn-sm" onclick="parentCertificate(${jsq(k.id)}); sChime('tap')">📜 شهادة الشهر</button></div>` : ''}
+    <div class="s-card">${pJourneyHtml(k)}</div>
+    ${rest.length ? `<div class="s-card"><b>📅 الحصص الجاية</b>${rest.map(s => `<div class="s-row"><span class="s-chip">${esc(s.subject || 'حصة')}</span><span>${esc(pDayLabel(s.scheduled_at))}</span><b>${esc(fmtTime(s.scheduled_at, P.tz))}</b></div>`).join('')}</div>` : ''}`;
+}
+function sCelebrate({ title, sub, kind }) {
+  if (typeof tCelebrate !== 'function') return;
+  tCelebrate({ big: sMascot(120, 'sq-happy'), title, sub, btn: 'يا سلام 🎉' });
+  const b = document.querySelector('#t-cel .t-cel-btn'); if (b) b.addEventListener('click', () => sChime(kind || 'win'), { once: true });
+  document.getElementById('t-cel')?.addEventListener('click', () => sChime(kind || 'win'), { once: true });
 }
 /* ---------- 🗺️ رحلة الطالب (زي مسار ديولينجو): نقطة لكل حصة بلون مستواها + محطة كل 10 حصص + الحصة الجاية ---------- */
 const PJ_COL = { excellent: '#ffc800', good: '#58cc02', average: '#1cb0f6', needs: '#ff9600' };
@@ -583,7 +648,8 @@ function pBadgeCelebrate() {
     try { localStorage.setItem(key, JSON.stringify(ids)); } catch (e) {}
     if (fresh.length && typeof tCelebrate === 'function') {
       const b = fresh[fresh.length - 1]; P.celebrating = true; setTimeout(() => P.celebrating = false, 6500);
-      tCelebrate({ big: b.icon, title: `وسام جديد لـ ${k.name}! «${b.name}»`, sub: `${b.desc} — برافو 👏${fresh.length > 1 ? ` (+${fresh.length - 1} وسام تاني)` : ''}`, btn: 'رائع 🎉' });
+      if (P.mode === 'student') sCelebrate({ title: `وسام جديد! ${b.icon} «${b.name}»`, sub: `${b.desc} — برافو عليك 👏${fresh.length > 1 ? ` (+${fresh.length - 1} وسام تاني)` : ''}` });
+      else tCelebrate({ big: b.icon, title: `وسام جديد لـ ${k.name}! «${b.name}»`, sub: `${b.desc} — برافو 👏${fresh.length > 1 ? ` (+${fresh.length - 1} وسام تاني)` : ''}`, btn: 'رائع 🎉' });
       return;
     }
   }
