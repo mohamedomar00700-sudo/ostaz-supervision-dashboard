@@ -883,6 +883,38 @@ async function openSessionForm(id, prefill = {}) {
   };
   $('kind').addEventListener('change', kindChanged);
   ['input', 'change'].forEach(ev => [durIn, $('student_price'), $('tutor_cost_egp')].forEach(el => el.addEventListener(ev, totals)));
+  // 📒 ذاكرة الأسعار: آخر سعر اتفقنا عليه بين الطالب ده والمعلم ده (+ أسعار المعلم لنفس الصف)
+  document.getElementById('sess-total').insertAdjacentHTML('beforebegin', '<div id="price-memo" class="small mb"></div>');
+  let _pm = null, _pmKey = '';
+  const memoRender = () => {
+    window._pmWarn = ''; const el = document.getElementById('price-memo'); if (!el) return;
+    if (!_pm || $('kind').value === 'trial') { el.innerHTML = ''; return; }
+    const cur = { sp: Number($('student_price').value), tc: Number($('tutor_cost_egp').value) }, cy = byId(state.families, byId(state.students, stSel.value)?.family_id)?.currency || '';
+    const last = (_pm.pair || [])[0], plan = _pm.plan;
+    const ref = plan && plan.tutor_rate != null ? { tc: Number(plan.tutor_rate), sp: plan.student_price != null ? Number(plan.student_price) : null, src: 'الخطة' } : last ? { tc: Number(last.tutor_cost), sp: Number(last.student_price), src: 'آخر حصة ' + fmtShortDate(last.last_at) } : null;
+    const lines = [];
+    if ((_pm.pair || []).length) lines.push(`📒 <b>اتعاملنا قبل كده:</b> ${_pm.pair.slice(0, 4).map(x => `${fmt(x.tutor_cost)} ج للمعلم / ${fmt(x.student_price, 2)} ${esc(cy)} للأسرة <span class="sub">(${x.n} ${x.n == 1 ? 'حصة' : 'حصص'}، آخرها ${fmtShortDate(x.last_at)}${x.tentative ? ' · مؤقت' : ''})</span>`).join(' · ')}${_pm.pair.length > 1 ? ' <b class="warn-txt">— فيه أكتر من سعر!</b>' : ''}`);
+    else if ((_pm.same_grade || []).length) lines.push(`📒 <b>أول مرة مع المعلم ده.</b> بياخد في نفس الصف: ${_pm.same_grade.slice(0, 3).map(x => `${fmt(x.tutor_cost)} ج <span class="sub">(${x.students} ${x.students == 1 ? 'طالب' : 'طلاب'})</span>`).join(' · ')}`);
+    const warn = [];
+    if (ref && cur.tc && Math.abs(cur.tc - ref.tc) > 0.01) warn.push(`أجر المعلم ${fmt(cur.tc)} ≠ ${fmt(ref.tc)} (${ref.src})`);
+    if (ref && ref.sp != null && cur.sp && Math.abs(cur.sp - ref.sp) > 0.01) warn.push(`سعر الأسرة ${fmt(cur.sp, 2)} ≠ ${fmt(ref.sp, 2)} (${ref.src})`);
+    if (warn.length) lines.push(`<span class="neg">⚠️ ${warn.join(' · ')} — اتأكد إن ده سعر متفق عليه جديد</span> <button type="button" class="btn btn-ghost sm" onclick="_pmUse()">استخدم ${ref.src === 'الخطة' ? 'سعر الخطة' : 'آخر سعر'}</button>`);
+    el.innerHTML = lines.length ? `<div class="card item" style="padding:8px 10px">${lines.join('<div class="mt"></div>')}</div>` : '';
+    window._pmWarn = warn.length ? warn.join('\n') : '';
+    window._pmUse = () => { if (ref.tc) $('tutor_cost_egp').value = ref.tc; if (ref.sp != null) $('student_price').value = ref.sp; totals(); memoRender(); };
+  };
+  const memoLoad = async () => {
+    const k = stSel.value + '|' + tuSel.value; if (!stSel.value || !tuSel.value) { _pm = null; memoRender(); return; }
+    if (k === _pmKey) return memoRender(); _pmKey = k;
+    try { const { data } = await sb.rpc('price_memory', { p_student: stSel.value, p_tutor: tuSel.value }); if (k !== _pmKey) return; _pm = data;
+      // مفيش خطة بس اتعاملنا قبل كده → نملا بآخر سعر بدل سعر المعلم الافتراضي
+      if (!s && data && !data.plan && (data.pair || []).length && $('kind').value !== 'trial') { const l = data.pair[0]; $('tutor_cost_egp').value = l.tutor_cost; if (l.student_price != null) $('student_price').value = l.student_price; totals(); }
+    } catch (e) { _pm = null; }
+    memoRender();
+  };
+  stSel.addEventListener('change', () => setTimeout(memoLoad, 0)); tuSel.addEventListener('change', () => setTimeout(memoLoad, 0));
+  ['input', 'change'].forEach(ev => [$('student_price'), $('tutor_cost_egp')].forEach(el => el.addEventListener(ev, memoRender)));
+  setTimeout(memoLoad, 0);
 
   const applyPlan = (p) => {
     $('subject').value = p.subject;
@@ -948,6 +980,7 @@ async function openSessionForm(id, prefill = {}) {
       family_block: fv('family_block') === '1',
     };
     if (!s && prefill.makeup_of) row.makeup_of = prefill.makeup_of;
+    if (window._pmWarn && row.kind !== 'trial' && !confirm(`⚠️ السعر مختلف عن آخر اتفاق مع المعلم ده للطالب ده:\n${window._pmWarn}\n\nده سعر جديد متفق عليه فعلاً؟`)) return;
     if (row.kind === 'trial') row.student_price = 0;
     const n = s || row.kind !== 'regular' ? 1 : Number(fv('repeat') || 1);
     const rows = Array.from({ length: n }, (_, i) => ({ ...row, scheduled_at: new Date(start.getTime() + i * 7 * 864e5).toISOString() }));

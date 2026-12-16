@@ -191,6 +191,19 @@ function openStudentForm(familyId, id) {
       ...(r.dataset.rc ? { rate_confirmed: r.dataset.rc === '1' } : {}),
       meeting_link: r.dataset.link || null, ended_at: r.dataset.ended || null, ...(r.dataset.created ? { created_at: r.dataset.created } : {}),
     })).filter(x => x.subject);
+    // 📒 لو أجر المعلم أو سعر الأسرة في خطة مختلف عن آخر حصة فعلية بينهم → تأكيد
+    if (s) { const warns = [];
+      for (const r of rows.filter(x => x.tutor_id && (x.tutor_rate_egp != null || x.student_price != null))) {
+        try { const { data } = await sb.rpc('price_memory', { p_student: sid, p_tutor: r.tutor_id }); const l = data?.pair?.[0]; if (!l) continue;
+          const old = plans.find(p => p.tutor_id === r.tutor_id && p.subject === r.subject);
+          if (old && old.tutor_rate_egp == r.tutor_rate_egp && old.student_price == r.student_price) continue; // ماتغيرش
+          const tn = byId(state.tutors, r.tutor_id)?.name || '';
+          if (r.tutor_rate_egp != null && Math.abs(r.tutor_rate_egp - l.tutor_cost) > 0.01) warns.push(`${r.subject} مع ${tn}: أجر ${r.tutor_rate_egp} ≠ آخر حصة ${fmt(l.tutor_cost)} (${fmtShortDate(l.last_at)})`);
+          if (r.student_price != null && Math.abs(r.student_price - l.student_price) > 0.01) warns.push(`${r.subject} مع ${tn}: سعر الأسرة ${r.student_price} ≠ آخر حصة ${fmt(l.student_price, 2)} (${fmtShortDate(l.last_at)})`);
+        } catch (e) {}
+      }
+      if (warns.length && !confirm(`⚠️ أسعار مختلفة عن آخر اتفاق فعلي:\n${warns.join('\n')}\n\nدي أسعار جديدة متفق عليها فعلاً؟`)) return;
+    }
     if (s) await q(sb.from('student_subjects').delete().eq('student_id', sid));
     if (rows.length) await q(sb.from('student_subjects').insert(rows));
     closeModal(); showToast('تم الحفظ ✓'); await refreshAll();
@@ -689,11 +702,28 @@ function tutorMore(id) {
     { i: '📋', l: 'الجدول', sub: 'حصصه الجاية ورسالة المواعيد', fn: () => openSchedule('tutor', id) },
     { i: '🔔', l: g('فكّره بحاجة', 'فكّرها بحاجة'), sub: 'كارت في بوابته + إشعار', fn: () => openTutorNudge({ tutor_id: id }) },
     { i: '👁', l: g('شوف بوابته', 'شوف بوابتها'), fn: () => tutorPreview(id) },
+    { i: '💵', l: g('أسعاره', 'أسعارها'), sub: 'بياخد كام في كل صف ومنهج — من الحصص الفعلية', fn: () => openTutorRateBook(id) },
     t.user_id ? null : { i: '📲', l: 'دعوة للبوابة', fn: () => openTutorInvite(id) },
     { i: '🏷', l: 'انسخ اسم الجروب', fn: () => copyText(tutGroupName(t), 'اتنسخ اسم الجروب ✓') },
     { i: '✏️', l: 'تعديل البيانات', sub: 'الرقم، التحويل، المواد، الصيغة', fn: () => openTutorForm(id) },
     isAdmin ? { i: '🗑', l: 'حذف', danger: true, fn: () => confirmDelete('المعلم ' + t.name, () => q(sb.from('tutors').delete().eq('id', id))) } : null,
   ]);
+}
+// 💵 دفتر أسعار المعلم: من الحصص الفعلية (فردي، مش تجريبي) — بياخد كام في كل صف ومنهج ومادة
+async function openTutorRateBook(id) {
+  const t = byId(state.tutors, id); if (!t) return;
+  openModal('💵 أسعار ' + t.name, '<div class="empty">جاري التحميل…</div>');
+  try {
+    const { data, error } = await sb.rpc('tutor_rate_book', { p_tutor: id }); if (error) throw error;
+    const L = data || [], CUR = { arabic: 'عربي', languages: 'لغات', international: 'دولي' };
+    const all = L.flatMap(x => Array(x.n).fill(+x.tutor_cost)), avg = all.length ? all.reduce((a, b) => a + b, 0) / all.length : 0;
+    const by = {}; L.forEach(x => { (by[x.grade] = by[x.grade] || []).push(x); });
+    document.getElementById('modal-body').innerHTML = !L.length ? '<div class="empty">مفيش حصص فردية متسجلة لسه</div>' : `
+      <div class="kpis mb">${kpiCard('أقل', fmt(Math.min(...all)), 'ج/ساعة')}${kpiCard('المتوسط', fmt(Math.round(avg)), 'ج/ساعة')}${kpiCard('أعلى', fmt(Math.max(...all)), 'ج/ساعة')}${kpiCard('الافتراضي', t.default_rate_egp != null ? fmt(t.default_rate_egp) : '—', 'ج/ساعة')}</div>
+      <p class="sub small">من الحصص الفعلية اللي اتحاسب عليها (فردي). لما تيجي تعرض ${isMaleTutor(t) ? 'عليه' : 'عليها'} طالب جديد، شوف الصف والمنهج الأقرب.</p>
+      <div class="list">${Object.entries(by).map(([gr, xs]) => `<div class="card item"><b>${esc(gr)}</b>${xs.map(x => `<div class="item-head small mt"><span>${esc(x.subject || '')}${x.curriculum ? ` · ${esc(CUR[x.curriculum] || x.curriculum)}` : ''} <span class="sub">— ${esc(x.names || '')}</span></span>
+        <span><b>${fmt(x.tutor_cost)} ج</b> <span class="sub">(${x.n} حصة · آخرها ${fmtShortDate(x.last_at)})</span></span></div>`).join('')}</div>`).join('')}</div>`;
+  } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(dbError(e))}</div>`; }
 }
 function familyMore(id) {
   const f = byId(state.families, id); if (!f) return;
