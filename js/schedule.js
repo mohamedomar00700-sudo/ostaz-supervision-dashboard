@@ -355,7 +355,7 @@ function showCancelNotices(s, list, cs) {
   const permanent = cs.scope === 'permanent';
   const blocks = [];
   if (cs.party !== 'cancelled_by_student') {
-    const why = cs.party === 'cancelled_by_tutor' ? 'لظرف طارئ عند المعلمة' : cs.reason === 'إجازة رسمية' ? 'بمناسبة الإجازة الرسمية' : '';
+    const why = cs.party === 'cancelled_by_tutor' ? `لظرف طارئ عند ${tg(tu, 'المعلمة', 'المعلم')}` : cs.reason === 'إجازة رسمية' ? 'بمناسبة الإجازة الرسمية' : '';
     blocks.push(msgBlock('رسالة لولي الأمر', `السلام عليكم ورحمة الله 🌷
 نعتذر عن إلغاء ${list.length > 1 ? 'حصص' : 'حصة'} ${st?.name || ''}${s.subject ? ` (${s.subject})` : ''} ${why}:
 ${datesF}
