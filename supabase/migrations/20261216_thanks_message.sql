@@ -2,4 +2,4 @@
 -- parent_thank(token, session, message default null): الرسالة بتعدّي على _contact_reason، ولو اتكتبت بعد الشكر بتتضاف وترجع "جديدة" للمعلم
 -- tutor_thanks_mine(): بترجع message
 -- الواجهة: زرار 💐 بيفتح خانة كلمة اختيارية + نوع طلب "💐 شكر أو كلمة للمعلم/ة" + الطالب إجباري لو الأسرة فيها أكتر من ابن
--- (معلّق — محتاج تأكيد) tutor_thanks_mine: created_at يرجع r.created_at الأصلي (مش وقت الكلمة) عشان عدّاد الشهر في بوابة المعلم يطابق tutor_stats
+-- (اتنفذ) tutor_thanks_mine: created_at يرجع r.created_at الأصلي (مش وقت الكلمة) عشان عدّاد الشهر في بوابة المعلم يطابق tutor_stats
