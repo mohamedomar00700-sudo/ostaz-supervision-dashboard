@@ -113,6 +113,37 @@ async function tAttachFamily(rows, from, to) {
   } catch (e) {}
   return rows;
 }
+// المعاينة: طلاب المعلم اللي ليهم حصص من غير خطة (نفس منطق tutor_students في السيرفر)
+async function tPreviewExtraStudents() {
+  try {
+    const rows = await q(sb.from('sessions').select('student_id,subject,meeting_link,tutor_cost_egp,scheduled_at,status,kind').eq('tutor_id', T.preview)
+      .gte('scheduled_at', new Date(Date.now() - 60 * 864e5).toISOString()).order('scheduled_at', { ascending: false }));
+    const seen = new Set(), out = [];
+    rows.filter(r => !String(r.status).startsWith('cancelled') && r.kind !== 'trial' && !state.plans.some(p => p.tutor_id === T.preview && p.student_id === r.student_id)).forEach(r => {
+      const k = r.student_id + '|' + (r.subject || ''); if (seen.has(k)) return; seen.add(k);
+      const st = byId(state.students, r.student_id) || {};
+      out.push({ student_id: r.student_id, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(r.student_id, r.subject) : false, subject: r.subject, meeting_link: r.meeting_link, rate: r.tutor_cost_egp, weekly: null });
+    });
+    return out;
+  } catch (e) { return []; }
+}
+// المعاينة: التمارين والواجبات اللي مستنية المعلم (بصلاحيات المشرف)
+async function tPreviewPracticeHw() {
+  try {
+    const ps = await q(sb.from('practice_sets').select('*').eq('tutor_id', T.preview).neq('status', 'failed').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('created_at', { ascending: false }));
+    let ans = []; try { if (ps.length) ans = await q(sb.from('practice_answers').select('set_id,student_id,correct').in('set_id', ps.map(p => p.id))); } catch (e) {}
+    T.practice = ps.map(p => { const by = {}; ans.filter(a => a.set_id === p.id).forEach(a => { const b = by[a.student_id] = by[a.student_id] || { n: 0, sc: 0 }; b.n++; if (a.correct) b.sc++; });
+      return { ...p, students: (p.student_ids || []).map(id => byId(state.students, id)?.name).filter(Boolean).join(' و'), session_at: byId(allLoadedSessions(), p.session_id)?.scheduled_at || p.created_at,
+        results: Object.entries(by).map(([sid, b]) => ({ name: byId(state.students, sid)?.name, score: b.sc, total: (p.questions || []).length, done: b.n })) }; });
+  } catch (e) { T.practice = []; }
+  try {
+    const hw = await q(sb.from('homework_submissions').select('*').eq('tutor_id', T.preview).in('status', ['submitted', 'ok', 'redo']).in('scan_status', ['clean', 'approved']).order('submitted_at', { ascending: false }).limit(30));
+    const ss = hw.length ? await q(sb.from('sessions').select('id,subject,scheduled_at,group_key').in('id', hw.map(h => h.session_id))) : [];
+    T.hw = hw.map(h => { const s = ss.find(x => x.id === h.session_id) || {}, st = byId(state.students, h.student_id) || {};
+      const r = (T.reports || []).find(r => r.session_id === s.id || (s.group_key && r.group_key === s.group_key));
+      return { ...h, student: st.name, gender: st.gender, subject: s.subject, scheduled_at: s.scheduled_at, homework: r?.homework || '' }; });
+  } catch (e) { T.hw = []; }
+}
 async function tutorRefresh() {
   if (T.preview) {
     try {
@@ -127,11 +158,13 @@ async function tutorRefresh() {
       try { T.reports = await q(sb.from('session_reports').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString())); } catch (e) { T.reports = []; }
       T.students = state.plans.filter(p => p.tutor_id === T.preview).map(p => { const st = byId(state.students, p.student_id) || {};
         return { student_id: p.student_id, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(p.student_id, p.subject) : (!!st.curriculum && st.curriculum !== 'arabic'), subject: p.subject, meeting_link: p.meeting_link, rate: p.tutor_rate_egp ?? byId(state.tutors, T.preview)?.default_rate_egp, weekly: p.weekly_sessions }; })
+        .concat(await tPreviewExtraStudents())
         .sort((a, b) => (a.student_name || '').localeCompare(b.student_name || '', 'ar'));
       try { const ns = await q(sb.from('tutor_nudges').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 21 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(20));
         T.nudges = ns.map(n => { const ss = w.concat(m).find(x => x.id === n.session_id), rq = (T.requests || []).find(x => x.id === n.request_id);
           return { ...n, session_at: ss?.scheduled_at, student_name: ss?.student_name || rq?.student_name, req_kind: rq?.kind, req_status: rq?.status, req_at: rq?.proposed_at || rq?.session_at, req_subject: rq && ['add_session', 'new_student'].includes(rq.kind) ? rq.new_value : null }; }); } catch (e) { T.nudges = []; }
       try { T.monthAcks = await q(sb.from('tutor_month_acks').select('*').eq('tutor_id', T.preview)); } catch (e) { T.monthAcks = []; }
+      await tPreviewPracticeHw();
       await tAvailLoad();
       tutorRender();
     } catch (e) { showToast(dbError(e), true); }
@@ -1013,6 +1046,7 @@ async function tHwOpen(id) {
   } catch (e) { const el = document.getElementById('thw-files'); if (el) el.innerHTML = `<div class="neg small">مش قادر أفتح الملفات: ${esc(e.message || String(e))}</div>`; }
 }
 async function tHwReview(st) {
+  if (T.preview) return showToast('ده عرض معاينة — المعلم هو اللي بيصحّح من حسابه');
   const s = window._thw, x = (T.hw || []).find(h => h.id === s?.id); if (!x) return;
   const note = document.getElementById('thw-note')?.value || '';
   if (st === 'redo' && !note.trim()) return showToast(tG('اكتبيله المطلوب يعدّله في خانة الرد'), true);
