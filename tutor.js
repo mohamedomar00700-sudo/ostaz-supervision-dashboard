@@ -113,19 +113,24 @@ async function tAttachFamily(rows, from, to) {
   } catch (e) {}
   return rows;
 }
-// المعاينة: طلاب المعلم اللي ليهم حصص من غير خطة (نفس منطق tutor_students في السيرفر)
-async function tPreviewExtraStudents() {
-  try {
-    const rows = await q(sb.from('sessions').select('student_id,subject,meeting_link,tutor_cost_egp,scheduled_at,status,kind').eq('tutor_id', T.preview)
-      .gte('scheduled_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('scheduled_at', { ascending: false }));
-    const seen = new Set(), out = [];
-    rows.filter(r => !String(r.status).startsWith('cancelled') && r.kind !== 'trial' && !state.plans.some(p => p.tutor_id === T.preview && p.student_id === r.student_id)).forEach(r => {
-      const k = r.student_id + '|' + (r.subject || ''); if (seen.has(k)) return; seen.add(k);
-      const st = byId(state.students, r.student_id) || {};
-      out.push({ student_id: r.student_id, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(r.student_id, r.subject) : false, subject: r.subject, meeting_link: r.meeting_link, rate: r.tutor_cost_egp, weekly: null });
-    });
-    return out;
-  } catch (e) { return []; }
+// المعاينة: «طلابي» بنفس منطق tutor_students في السيرفر بالظبط
+// (خطة مش مقفولة + حصة آخر 30 يوم أو جاية، أو خطة جديدة لسه مابدأتش) + طلاب من غير خطة ليهم حصة آخر 30 يوم
+async function tPreviewStudents() {
+  let rows = [];
+  try { rows = await q(sb.from('sessions').select('student_id,subject,meeting_link,tutor_cost_egp,scheduled_at,status,kind').eq('tutor_id', T.preview)
+      .gte('scheduled_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('scheduled_at', { ascending: false }).limit(2000)); } catch (e) {}
+  const live = rows.filter(r => !String(r.status).startsWith('cancelled')), cut = Date.now() - 30 * 864e5;
+  const recent = new Set(live.filter(r => new Date(r.scheduled_at) > cut).map(r => r.student_id)), everDone = new Set(live.filter(r => r.status === 'done').map(r => r.student_id));
+  const mine = state.plans.filter(p => p.tutor_id === T.preview);
+  const out = mine.filter(p => !p.ended_at && (recent.has(p.student_id) || (new Date(p.created_at) > cut && !everDone.has(p.student_id)))).map(p => { const st = byId(state.students, p.student_id) || {};
+    return { student_id: p.student_id, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(p.student_id, p.subject) : (!!st.curriculum && st.curriculum !== 'arabic'), subject: p.subject, meeting_link: p.meeting_link, rate: p.tutor_rate_egp ?? byId(state.tutors, T.preview)?.default_rate_egp, weekly: p.weekly_sessions }; });
+  const seen = new Set();
+  live.filter(r => r.kind !== 'trial' && new Date(r.scheduled_at) > cut && !mine.some(p => p.student_id === r.student_id)).forEach(r => {
+    const k = r.student_id + '|' + (r.subject || ''); if (seen.has(k)) return; seen.add(k);
+    const st = byId(state.students, r.student_id) || {};
+    out.push({ student_id: r.student_id, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(r.student_id, r.subject) : false, subject: r.subject, meeting_link: r.meeting_link, rate: r.tutor_cost_egp, weekly: null });
+  });
+  return out;
 }
 // المعاينة: التمارين والواجبات اللي مستنية المعلم (بصلاحيات المشرف)
 async function tPreviewPracticeHw() {
@@ -156,10 +161,7 @@ async function tutorRefresh() {
       T.payouts = po.map(p => ({ ...p, paid_at: p.paid_at || p.created_at }));
       try { const nowI = new Date().toISOString(); T.occ = await q(sb.from('occasions').select('*').eq('target', 'tutor').eq('tutor_id', T.preview).is('seen_at', null).lte('show_from', nowI).gte('show_until', nowI).order('created_at', { ascending: false }).limit(3)); } catch (e) { T.occ = []; }
       try { T.reports = await q(sb.from('session_reports').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString())); } catch (e) { T.reports = []; }
-      const _act = p => !p.ended_at && ((Date.now() - new Date(p.created_at) < 30 * 864e5) || allLoadedSessions().concat(w, m).some(x => x.student_id === p.student_id && x.tutor_id === p.tutor_id && !String(x.status).startsWith('cancelled') && Date.now() - new Date(x.scheduled_at) < 30 * 864e5));
-      T.students = state.plans.filter(p => p.tutor_id === T.preview && _act(p)).map(p => { const st = byId(state.students, p.student_id) || {};
-        return { student_id: p.student_id, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(p.student_id, p.subject) : (!!st.curriculum && st.curriculum !== 'arabic'), subject: p.subject, meeting_link: p.meeting_link, rate: p.tutor_rate_egp ?? byId(state.tutors, T.preview)?.default_rate_egp, weekly: p.weekly_sessions }; })
-        .concat(await tPreviewExtraStudents())
+      T.students = (await tPreviewStudents())
         .sort((a, b) => (a.student_name || '').localeCompare(b.student_name || '', 'ar'));
       try { const ns = await q(sb.from('tutor_nudges').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 21 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(20));
         T.nudges = ns.map(n => { const ss = w.concat(m).find(x => x.id === n.session_id), rq = (T.requests || []).find(x => x.id === n.request_id);
