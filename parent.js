@@ -28,7 +28,7 @@ function parentManifest(token) {
 }
 
 /* 👁 وضع المعاينة (?pv=1 من لوحة الإشراف): نفس التجربة بالظبط، بس مفيش أي حاجة بتتسجل ولا "آخر فتح" بيتغير */
-const PV_READ = new Set(['student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework']);
+const PV_READ = new Set(['student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework']);
 function portalPreviewGuard() {
   if (!PORTAL_PREVIEW || window._pvOn) return; window._pvOn = true;
   const rpc = sb.rpc.bind(sb);
@@ -91,6 +91,7 @@ async function parentRefresh() {
     P.data = data;
     try { const oc = await sb.rpc('parent_occasions', { p_token: P.token }); P.occ = oc.data || []; } catch (e) { P.occ = []; }
     try { const pp = await sb.rpc('parent_practice', { p_token: P.token }); P.pprac = pp.data || []; } catch (e) { P.pprac = []; }
+    try { const ph = await sb.rpc('parent_hw', { p_token: P.token }); P.phw = ph.data || []; } catch (e) { P.phw = []; }
     try { const an = await sb.rpc('parent_announcements', { p_token: P.token }); P.ann = an.data || []; } catch (e) { P.ann = []; }
     if (data.finance) { try { const c = await sb.rpc('parent_claims', { p_token: P.token }); P.claims = c.data || []; } catch (e) { P.claims = []; } }
     if (data.finance) { try { const pm = await sb.rpc('parent_payment_methods', { p_token: P.token }); P.payMethods = pm.data || []; } catch (e) { P.payMethods = []; } }
@@ -186,9 +187,17 @@ function pPracLine(s) {
   const st = x.score === x.total ? '⭐⭐⭐' : x.score >= x.total * 0.6 ? '⭐⭐' : '⭐';
   return `<div class="p-prac mt">🎯 <b>تمرين الحصة</b>${x.title ? ` · ${esc(x.title)}` : ''}: ${x.done >= x.total ? `حلّ <b class="num">${x.score}/${x.total}</b> ${st}` : x.done ? `بدأ يحل (${x.done}/${x.total})` : '<span class="sub">مستني يتحل في بوابة الطالب 📲</span>'}</div>`;
 }
+// 📸 حالة الواجب: سلّمه على البوابة؟ المعلم صحّحه؟
+const pHwReal = t => !!String(t || '').trim() && !/^\s*(لا\s*يوجد|لايوجد|مفيش|مافيش|لا شيء|لا شئ|none|no|n\/?a|-+|\.+)\s*[.!]*\s*$/i.test(String(t));
+function pHwLine(s) {
+  const x = (P.phw || []).find(h => h.session_id === s.id && (!s.student_id || h.student_id === s.student_id));
+  if (!x) return pHwReal(s.report?.homework) && Date.now() - new Date(s.scheduled_at) < 7 * 864e5 ? '<div class="p-hw mt sub">📝 الواجب لسه متسلّمش — يقدر يصوّره ويرفعه من بوابة الطالب 📸</div>' : '';
+  const n = x.tutor_note ? ` — «${esc(x.tutor_note)}»` : '';
+  return `<div class="p-hw mt ${x.status}">${x.status === 'ok' ? `✅ <b>سلّم الواجب والمعلم صحّحه: تمام</b>${n}` : x.status === 'redo' ? `✏️ <b>سلّم الواجب والمعلم طلب تعديل بسيط</b>${n}` : '📸 <b>سلّم الواجب على البوابة</b> <span class="sub">— مستني تصحيح المعلم</span>'}</div>`;
+}
 function pThanksBtn(s) {
   if (!s.report || s.report.attended === false || s.status !== 'done') return '';
-  return pPracLine(s) + pThanksBtn0(s);
+  return pHwLine(s) + pPracLine(s) + pThanksBtn0(s);
 }
 function pThanksBtn0(s) {
   if (Date.now() - new Date(s.scheduled_at) > 60 * 864e5) return '';
@@ -490,9 +499,12 @@ function pPracStats(kidId) {
   let pq = 0, ps = 0;
   if (P.mode === 'student') (P.practice || []).forEach(x => { const a = x.answers || []; pq += a.filter(y => y.correct).length; if (a.length && a.length >= (x.questions || []).length) ps++; });
   else (P.pprac || []).filter(x => x.student_id === kidId).forEach(x => { pq += x.score || 0; if (x.done && x.done >= x.total) ps++; });
-  return { pq, ps };
+  const hs = P.mode === 'student' ? (P.hw || []).filter(x => ['submitted', 'ok', 'redo'].includes(x.status)).length : (P.phw || []).filter(x => x.student_id === kidId && x.status !== 'open').length;
+  return { pq, ps, hs };
 }
 const G_BADGES = [
+  { id: 'h1', icon: '📬', name: 'أول واجب أونلاين', desc: 'رفع حل الواجب من البوابة', test: g => g.hs >= 1 },
+  { id: 'h10', icon: '📚', name: 'ملتزم', desc: 'رفع 10 واجبات', test: g => g.hs >= 10, prog: g => [g.hs, 10] },
   { id: 'q1', icon: '🧠', name: 'أول تمرين', desc: 'خلّص أول تمرين بعد الحصة', test: g => g.ps >= 1 },
   { id: 'q30', icon: '🎯', name: 'قنّاص', desc: '30 إجابة صح في التمارين', test: g => g.pq >= 30, prog: g => [g.pq, 30] },
   { id: 's1', icon: '🌱', name: 'أول خطوة', desc: 'أول حصة مع الأكاديمية', test: g => g.units >= 0.5 },
@@ -512,7 +524,7 @@ const G_BADGES = [
 function pGame(kidId, until) {
   const H = (P.data.history || []).filter(h => h[1] === kidId && (!until || h[0] < until));
   const g = { units: 0, n: 0, streak: 0, best: 0, stars: 0, xp: 0, subj: {}, months: {}, goldMonths: 0, topSubj: 0, earned: {}, ...pPracStats(kidId) };
-  g.xp += g.pq * 2; // 🎯 كل إجابة صح في تمرين = 2 نقطة
+  g.xp += g.pq * 2 + g.hs * 3; // 🎯 كل إجابة صح في تمرين = 2 نقطة · 📸 كل واجب اترفع = 3
   const curK = pMonthKey(new Date().toISOString());
   for (const [at, , subj, min, att, hw] of H) {
     const u = (Number(min) || 60) / 60, mk = pMonthKey(at), m = g.months[mk] ||= { units: 0, n: 0, abs: 0, stars: 0 };
@@ -572,6 +584,7 @@ async function studentRefresh() {
     if (!data) { try { localStorage.removeItem('ostaz_student_token'); } catch (e) {} el.innerHTML = '<div class="card empty">الرابط ده مبقاش شغال — اطلب من بابا أو ماما رابط جديد 🙏</div>'; return; }
     P.data = data; P.tz = (typeof COUNTRIES !== 'undefined' && COUNTRIES[data.family.country]?.tz) || 'Asia/Dubai';
     try { const pr = await sb.rpc('student_practice', { p_token: P.token }); P.practice = pr.data || []; } catch (e) { P.practice = []; }
+    try { const hw = await sb.rpc('student_hw', { p_token: P.token }); P.hw = hw.data || []; } catch (e) { P.hw = []; }
     document.getElementById('parent-family').textContent = data.kids[0]?.name || '';
     parentRender();
   } catch (e) { el.innerHTML = `<div class="card empty">تعذر التحميل — اتأكد من الإنترنت وحدّث الصفحة.<br><span class="sub small">${esc(e.message || String(e))}</span></div>`; }
@@ -651,7 +664,7 @@ function sHome() {
       <div class="sub small">${wg.done >= wg.n ? 'خلّصت كل حصص الأسبوع 🎉' : `${wg.done} من ${wg.n} حصص الأسبوع ده`}</div></div>` : ''}
     ${nextB ? `<div class="s-card s-nextb"><span class="s-nb-ic">${nextB.b.icon}</span><div style="flex:1"><b>الوسام الجاي: ${esc(nextB.b.name)}</b><div class="sub small">${esc(nextB.b.desc)}</div>
       <div class="s-bar thin"><span style="width:${Math.round(Math.min(1, nextB.p[0] / nextB.p[1]) * 100)}%"></span></div><div class="sub small">${fmt(Math.floor(Math.min(nextB.p[0], nextB.p[1])))} من ${nextB.p[1]}</div></div></div>` : ''}
-    ${hw ? `<div class="s-card s-hw"><b>✏️ آخر واجب</b> <span class="sub small">· ${esc(hw.subject || '')} · ${esc(pDate(hw.scheduled_at, { weekday: 'long', day: 'numeric', month: 'numeric' }))}</span><div class="mt">${esc(hw.report.homework)}</div><div class="sub small mt">حلّه قبل الحصة الجاية وخد ⭐ زيادة</div></div>` : ''}
+    ${sHwHtml(hw)}
     ${earned.length ? `<div class="s-card"><b>🏅 أوسمتك</b><div class="s-badges">${earned.map(b => `<div class="s-bd" title="${esc(b.desc)}"><span>${b.icon}</span><small>${esc(b.name)}</small></div>`).join('')}</div>
       <button class="s-btn s-btn-sm" onclick="parentCertificate(${jsq(k.id)}); sChime('tap')">📜 شهادة الشهر</button></div>` : ''}
     <div class="s-card">${pJourneyHtml(k)}</div>
@@ -671,6 +684,102 @@ function sPracticeHtml() {
     ${done.length ? `<div class="s-card"><b>🧠 تمارينك</b>${done.map(x => { const c = (x.answers || []).filter(a => a.correct).length;
       return `<div class="s-row" style="cursor:pointer" onclick="sQuizReview(${jsq(x.id)})"><span class="s-chip">${esc(x.subject || '')}</span><span style="flex:1">${esc(x.title || '')}</span><b>${'⭐'.repeat(stars(x))}<span class="sub small"> ${c}/${(x.questions || []).length}</span></b></div>`; }).join('')}</div>` : ''}`;
 }
+/* ===== 📸 الواجب: صوّر الحل (أو سجّل صوتك) وابعته للمعلم من هنا ===== */
+function sHwHtml(last) {
+  const L = P.hw;
+  if (!L) return last && pHwReal(last.report.homework) ? `<div class="s-card s-hw"><b>✏️ آخر واجب</b><div class="mt">${esc(last.report.homework)}</div></div>` : '';
+  const todo = L.filter(x => ['none', 'open', 'redo'].includes(x.status) && (!x.next_done || x.status === 'redo')).slice(0, 3);
+  const sent = L.filter(x => ['submitted', 'ok', 'redo'].includes(x.status) && !todo.includes(x)).slice(0, 4);
+  const day = x => pDate(x.scheduled_at, { weekday: 'long', day: 'numeric', month: 'numeric' });
+  const voice = t => /فويس|صوت|تسجيل|تسميع|اقرأ|تقرأ|قراءة|voice|record|read aloud/i.test(t || '');
+  return `${todo.map(x => `<div class="s-card s-hw ${x.status === 'redo' ? 'redo' : ''}">
+      <div class="s-hw-head"><span class="s-hw-ic">${x.status === 'redo' ? '✏️' : '📝'}</span><div style="flex:1"><small>${x.status === 'redo' ? 'المعلم طلب تعديل بسيط' : 'واجب'} · ${esc(x.subject || '')} · ${esc(day(x))}</small><b>${esc(x.homework)}</b></div></div>
+      ${x.status === 'redo' && x.tutor_note ? `<div class="s-hw-note">💬 ${esc(x.tutor_note)}</div>` : ''}
+      <div class="s-hw-btns">
+        <button class="s-btn s-btn-go" onclick="sHwPick(${jsq(x.session_id)}); sChime('tap')">📸 صوّر الحل</button>
+        <button class="s-btn ${voice(x.homework) ? 's-btn-go' : 's-btn-soft'}" onclick="sHwRec(${jsq(x.session_id)}); sChime('tap')">🎙️ سجّل صوتك</button>
+      </div><div class="sub small mt">ابعته للمعلم من هنا وخد <b>+3 ⚡</b></div></div>`).join('')}
+    ${sent.length ? `<div class="s-card"><b>📬 واجباتي</b>${sent.map(x => `<div class="s-row"><span class="s-chip">${esc(x.subject || '')}</span><span style="flex:1" class="small">${esc(day(x))}${x.tutor_note && x.status === 'ok' ? ` — <i>«${esc(x.tutor_note)}»</i>` : ''}</span><b class="small">${x.status === 'ok' ? '✅ اتصحّح' : x.status === 'redo' ? '✏️ تعديل' : '⏳ وصل للمعلم'}</b></div>`).join('')}</div>` : ''}`;
+}
+function sHwPick(sid) {
+  let inp = document.getElementById('s-hw-file');
+  if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.id = 's-hw-file'; inp.accept = 'image/*,application/pdf'; inp.multiple = true; inp.style.display = 'none'; document.body.appendChild(inp); }
+  inp.value = ''; inp.onchange = () => { const f = [...(inp.files || [])].slice(0, 8); if (f.length) sHwUpload(sid, f); };
+  inp.click();
+}
+// تصغير الصور قبل الرفع (أسرع وأوفر للنت) — بيرجع Blob JPEG
+async function sHwShrink(f) {
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 600e3) return f;
+  try { const bmp = await createImageBitmap(f), k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82)); return b && b.size < f.size ? new File([b], 'hw.jpg', { type: 'image/jpeg' }) : f;
+  } catch (e) { return f; }
+}
+function sHwBusy(msg) {
+  let el = document.getElementById('s-hw-busy');
+  if (!msg) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 's-hw-busy'; el.className = 's-quiz'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="s-quiz-in s-quiz-end" dir="rtl"><div>${sMascot(110, 'sq-happy')}</div><h2>${msg}</h2><div class="s-bar" style="margin-top:14px"><span class="s-hw-prog" style="width:8%"></span></div></div>`;
+}
+async function sHwUpload(sid, files) {
+  const x = (P.hw || []).find(h => h.session_id === sid);
+  sHwBusy('بنبعت الواجب للمعلم… 📬');
+  try {
+    const st = await sb.rpc('student_hw_start', { p_token: P.token, p_session: sid }); if (st.error) throw st.error;
+    if (!st.data) { sHwBusy(); return; } // معاينة
+    const paths = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = await sHwShrink(files[i]);
+      const ext = (f.type.split('/')[1] || 'bin').replace('jpeg', 'jpg').replace('x-m4a', 'm4a').replace('mpeg', 'mp3').split(';')[0];
+      const path = `${st.data}/${Date.now()}_${i}.${ext}`;
+      const up = await sb.storage.from('homework').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if (up.error) throw up.error;
+      paths.push(path); const bar = document.querySelector('#s-hw-busy .s-hw-prog'); if (bar) bar.style.width = Math.round((i + 1) / files.length * 100) + '%';
+    }
+    const r = await sb.rpc('student_hw_submit', { p_token: P.token, p_sub: st.data, p_files: paths }); if (r.error) throw r.error;
+    P.hw = r.data || P.hw; sHwBusy(); parentRender();
+    sCelebrate({ title: 'الواجب وصل للمعلم! 📬', sub: `${x?.subject ? x.subject + ' · ' : ''}+3 ⚡ — هتشوف تصحيحه هنا أول ما يبص عليه`, kind: 'level' });
+  } catch (e) { sHwBusy(); showToast('ماوصلش 😕 — اتأكد من النت وجرّب تاني' + (e?.message ? ` (${e.message})` : ''), true); }
+}
+// 🎙️ تسجيل صوت (لواجبات القراءة والتسميع)
+async function sHwRec(sid) {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    let inp = document.getElementById('s-hw-aud');
+    if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.id = 's-hw-aud'; inp.accept = 'audio/*'; inp.style.display = 'none'; document.body.appendChild(inp); }
+    inp.value = ''; inp.onchange = () => { if (inp.files?.[0]) sHwUpload(sid, [inp.files[0]]); }; return inp.click();
+  }
+  let el = document.getElementById('s-hw-rec');
+  if (!el) { el = document.createElement('div'); el.id = 's-hw-rec'; el.className = 's-quiz'; document.body.appendChild(el); }
+  el.classList.remove('hidden'); document.body.style.overflow = 'hidden';
+  const R = window._srec = { sid, chunks: [], t0: 0, blob: null, timer: null };
+  const view = (state) => { el.innerHTML = `<div class="s-quiz-in s-quiz-end" dir="rtl">
+      <div class="s-quiz-top" style="justify-content:flex-start"><button class="s-quiz-x" onclick="sHwRecClose()" aria-label="إغلاق">✕</button></div>
+      <div class="s-rec-ic ${state === 'rec' ? 'on' : ''}">🎙️</div>
+      <h2>${state === 'rec' ? 'بنسجّل… اتكلم براحتك' : state === 'done' ? 'اسمع نفسك قبل ما تبعت 👂' : 'سجّل صوتك وابعته للمعلم'}</h2>
+      ${state === 'rec' ? '<div class="s-rec-t num" id="s-rec-t">0:00</div>' : ''}
+      ${state === 'done' ? `<audio controls src="${URL.createObjectURL(R.blob)}" style="width:100%;margin:8px 0"></audio>` : ''}
+      <div class="s-hw-btns" style="justify-content:center">
+        ${state === 'idle' ? '<button class="s-btn s-btn-go" onclick="sHwRecGo()">⏺ ابدأ التسجيل</button>' : ''}
+        ${state === 'rec' ? '<button class="s-btn s-btn-go" onclick="sHwRecStop()">⏹ خلصت</button>' : ''}
+        ${state === 'done' ? '<button class="s-btn s-btn-go" onclick="sHwRecSend()">📬 ابعته</button><button class="s-btn s-btn-soft" onclick="sHwRecGo()">🔁 سجّل تاني</button>' : ''}
+      </div></div>`; };
+  R.view = view; view('idle');
+}
+async function sHwRecGo() {
+  const R = window._srec; if (!R) return;
+  try {
+    const stream = R.stream || (R.stream = await navigator.mediaDevices.getUserMedia({ audio: true }));
+    const mt = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+    R.chunks = []; R.mr = new MediaRecorder(stream, mt ? { mimeType: mt } : undefined);
+    R.mr.ondataavailable = e => e.data.size && R.chunks.push(e.data);
+    R.mr.onstop = () => { const type = (R.mr.mimeType || 'audio/webm').split(';')[0]; R.blob = new File([new Blob(R.chunks, { type })], 'voice.' + (type.split('/')[1] || 'webm').replace('mp4', 'm4a'), { type: type === 'audio/mp4' ? 'audio/mp4' : type }); R.view('done'); };
+    R.mr.start(); R.t0 = Date.now(); R.view('rec');
+    R.timer = setInterval(() => { const s = Math.round((Date.now() - R.t0) / 1000), el = document.getElementById('s-rec-t'); if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s >= 600) sHwRecStop(); }, 500);
+  } catch (e) { showToast('محتاجين إذن الميكروفون 🎙️ — اسمح بيه وجرّب تاني', true); }
+}
+function sHwRecStop() { const R = window._srec; if (!R?.mr) return; clearInterval(R.timer); try { R.mr.stop(); } catch (e) {} }
+function sHwRecClose() { const R = window._srec; if (R) { clearInterval(R.timer); try { R.mr?.state === 'recording' && R.mr.stop(); } catch (e) {} R.stream?.getTracks().forEach(t => t.stop()); } window._srec = null; const el = document.getElementById('s-hw-rec'); if (el) el.classList.add('hidden'); document.body.style.overflow = ''; }
+function sHwRecSend() { const R = window._srec; if (!R?.blob) return; const { sid, blob } = R; sHwRecClose(); sHwUpload(sid, [blob]); }
 function sQuizStart(id) {
   const x = (P.practice || []).find(p => p.id === id); if (!x) return;
   const answered = new Set((x.answers || []).map(a => a.qi)), i = (x.questions || []).findIndex((_, k) => !answered.has(k));

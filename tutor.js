@@ -6,7 +6,7 @@ const T_URL_TAB = new URLSearchParams(location.search).get('t'); // ?t=avail م�
 const T = { me: null, tab: 'today', sessions: [], week: [], students: [], payouts: [], month: 0, monthRows: [] };
 
 /* ===== صيغة الكلام: البوابة مكتوبة بصيغة المؤنث، ولو المعلم راجل بنحوّل الكلمات دي لصيغة المذكر ===== */
-const T_MASC = [['راجعيها', 'راجعها'], ['راجعيه', 'راجعه'], ['اعتمديه', 'اعتمده'], ['شيلي', 'شيل'], ['بعتيه', 'بعته'], ['كتبتيه', 'كتبته'], ['كمّلي', 'كمّل'], ['سجلتيها', 'سجلتها'], ['شيليها', 'شيلها'], ['تشيلي', 'تشيل'], ['بتسجلي', 'بتسجل'], ['ماتنسيش', 'ماتنساش'], ['بتأكدي', 'بتأكد'], ['حدّثي', 'حدّث'], ['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
+const T_MASC = [['صحّحيه', 'صحّحه'], ['صحّحي', 'صحّح'], ['بصّي', 'بُص'], ['اكتبيله', 'اكتبله'], ['اسمعيه', 'اسمعه'], ['راجعيها', 'راجعها'], ['راجعيه', 'راجعه'], ['اعتمديه', 'اعتمده'], ['شيلي', 'شيل'], ['بعتيه', 'بعته'], ['كتبتيه', 'كتبته'], ['كمّلي', 'كمّل'], ['سجلتيها', 'سجلتها'], ['شيليها', 'شيلها'], ['تشيلي', 'تشيل'], ['بتسجلي', 'بتسجل'], ['ماتنسيش', 'ماتنساش'], ['بتأكدي', 'بتأكد'], ['حدّثي', 'حدّث'], ['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
   ['اكتبيه', 'اكتبه'], ['واكتبي', 'واكتب'], ['اكتبي', 'اكتب'], ['تكتبي', 'تكتب'], ['بتكتبيها', 'بتكتبها'], ['اختاري', 'اختار'], ['وسجّلي', 'وسجّل'], ['سجّليها', 'سجّلها'], ['سجّلي', 'سجّل'], ['ماسجلتيش', 'ماسجلتش'],
   ['وابعتيه', 'وابعته'], ['ابعتيه', 'ابعته'], ['تبعتيه', 'تبعته'], ['ابعتي', 'ابعت'], ['انسخيه', 'انسخه'], ['انسخي', 'انسخ'], ['فعّليها', 'فعّلها'], ['فعّلي', 'فعّل'], ['تبلّغي', 'تبلّغ'], ['بلّغي', 'بلّغ'],
   ['ودوسي', 'ودوس'], ['دوسي', 'دوس'], ['وتقدري', 'وتقدر'], ['تقدري', 'تقدر'], ['وافتحي', 'وافتح'], ['افتحي', 'افتح'], ['أكدتي', 'أكدت'], ['أكّدي', 'أكّد'], ['أكدي', 'أكد'], ['ضيفي', 'ضيف'], ['اطلبي', 'اطلب'], ['طلبتي', 'طلبت'],
@@ -159,6 +159,7 @@ async function tutorRefresh() {
     try { const ac = await sb.rpc('tutor_achievements'); T.ach = ac.data || null; } catch (e) { T.ach = null; }
     try { const th = await sb.rpc('tutor_thanks_mine'); T.thanks = th.data || []; } catch (e) { T.thanks = []; }
     try { const pr = await sb.rpc('tutor_practice_mine'); T.practice = pr.data || []; } catch (e) { T.practice = []; }
+    try { const hw = await sb.rpc('tutor_hw_mine'); T.hw = hw.data || []; } catch (e) { T.hw = []; }
     try { T.monthAcks = await q(sb.from('tutor_month_acks').select('*').eq('tutor_id', T.me.id)); } catch (e) { T.monthAcks = []; }
     await tAvailLoad();
     tutorRender();
@@ -270,6 +271,7 @@ function tutorRender() {
     el.innerHTML = `${(T.ann || []).filter(a => !(a.cta === 'link' && (T.students || []).length && T.students.every(r => r.meeting_link))).map(a => annCardHtml(a, 'tutor')).join('')}${(T.occ || []).map(o => o.kind === 'feature_avail' || o.kind === 'feature_newstu' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
       ${tNudgesHtml()}
       ${tThanksHtml()}
+      ${tHwHtml()}
       ${tPracticeHtml()}
       ${tQuestsHtml()}
       <div class="stats">
@@ -766,7 +768,8 @@ function tutorReport(sessionId) {
   const kids = s.family_block ? (s.kids || []) : [];
   const R = window._tr = { attended: old ? old.attended : true, absent: new Set(old?.absent_ids || []), present: new Set(s.present_ids || (old ? (old.attended ? kids.map(k => k.id) : []) : kids.map(k => k.id))), mins: old?.minutes || tMins(s) || planned, durChanged: !!(old?.minutes && old.minutes !== planned),
     topics: old?.topics || '', homework: old?.homework || '', level: old?.level || '', note: old?.tutor_note || '', hw: old?.hw_done || '', focus: old?.focus || '', prevHw: null };
-  if (!s.group_key) sb.rpc('tutor_prev_homework', { p_session: s.id }).then(({ data }) => { if (data && String(data).trim()) { R.prevHw = String(data).trim(); if (document.getElementById('tr-topics')) window._trRender(); } }).catch(() => null);
+  if (!s.group_key) sb.rpc('tutor_prev_homework', { p_session: s.id }).then(({ data }) => { if (data && String(data).trim()) { R.prevHw = String(data).trim(); if (document.getElementById('tr-topics')) window._trRender(); } }).then(null, () => null);
+  if (!s.group_key && !old?.hw_done) sb.rpc('tutor_prev_hw_status', { p_session: s.id }).then(({ data }) => { const m = { ok: 'done', redo: 'partial' }[data]; R.prevSub = data || null; if (m && !R.hw) R.hw = m; if (data && document.getElementById('tr-topics')) window._trRender(); }).then(null, () => null);
   const render = () => {
     const opts = [...new Set([planned, planned + 15, planned + 30, planned + 60, Math.max(15, planned - 15)])].sort((a, b) => a - b);
     document.getElementById('modal-body').innerHTML = `
@@ -782,7 +785,7 @@ function tutorReport(sessionId) {
         ${hmHtml('tr_hm', R.mins)}` : ''}
         <div class="field"><label>اتشرح إيه في الحصة؟</label><textarea id="tr-topics" class="input" rows="3" placeholder="مثال: الدرس التاني في الوحدة الأولى — حل تمارين صفحة 20" oninput="_tr.topics=this.value">${esc(R.topics)}</textarea></div>
         <div class="field"><label>الواجب (اختياري)</label><textarea id="tr-hw" class="input" rows="2" placeholder="مثال: تمارين 1 لـ 5 صفحة 22" oninput="_tr.homework=this.value">${esc(R.homework)}</textarea></div>
-        <div class="field"><label>الطالب عمل واجب الحصة اللي فاتت؟${R.prevHw ? ' *' : ''}</label>${R.prevHw ? `<div class="hint" style="margin:-2px 0 6px">الواجب كان: ${esc(R.prevHw.slice(0, 120))}</div>` : ''}<div class="seg-wrap">${Object.entries(T_HW).map(([k, l]) => `<button type="button" class="chip ${R.hw === k ? 'active' : ''}" onclick="_tr.hw=_tr.hw==='${k}'?'':'${k}'; _trRender()">${l}</button>`).join('')}</div>
+        <div class="field"><label>الطالب عمل واجب الحصة اللي فاتت؟${R.prevHw ? ' *' : ''}</label>${R.prevHw ? `<div class="hint" style="margin:-2px 0 6px">الواجب كان: ${esc(R.prevHw.slice(0, 120))}${R.prevSub ? ` · ${{ submitted: '📸 الطالب رفعه على البوابة — لسه ماصحّحتيهوش', ok: '📸 رفعه وصحّحتيه ✅', redo: '📸 رفعه وطلبتي تعديل ✏️', open: '' }[R.prevSub] || ''}` : ''}</div>` : ''}<div class="seg-wrap">${Object.entries(T_HW).map(([k, l]) => `<button type="button" class="chip ${R.hw === k ? 'active' : ''}" onclick="_tr.hw=_tr.hw==='${k}'?'':'${k}'; _trRender()">${l}</button>`).join('')}</div>
           <div class="hint">بيظهر لولي الأمر وبيدي الطالب ⭐ في صفحة إنجازاته</div></div>
         <div class="field"><label>مستوى الطالب النهارده *</label><div class="seg-wrap">${Object.entries(T_LEVEL).map(([k, l]) => `<button type="button" class="chip ${R.level === k ? 'active' : ''}" onclick="_tr.level=_tr.level==='${k}'?'':'${k}'; _trRender()">${l}</button>`).join('')}</div></div>` : ''}
         <div class="field"><label>🎯 محتاج يركز على إيه؟ (اختياري — بيوصل لولي الأمر)</label><input id="tr-focus" class="input" value="${esc(R.focus)}" placeholder="مثال: جدول الضرب 7 و8 — قراءة الكلمات الطويلة" oninput="_tr.focus=this.value"></div>
@@ -976,6 +979,50 @@ async function tPracticeDecide(action) {
     else showToast('تمام ✓');
   } catch (e) { showToast(dbError(e), true); }
 }
+/* ===== 📸 واجبات الطلاب: الطالب بيرفع صورة/صوت الحل من بوابته → تصحّحيه هنا بضغطة ===== */
+function tHwHtml() {
+  const L = T.hw || [], pend = L.filter(x => x.status === 'submitted');
+  if (!pend.length) return '';
+  return `<div class="card item t-hw"><div class="item-head"><div><b>📸 ${pend.length === 1 ? 'واجب جديد مستني تصحيحك' : `${pend.length} واجبات مستنية تصحيحك`}</b>
+      <div class="sub small">الطلاب رفعوا حل الواجب من البوابة — بصّي عليه ودوسي ✅ أو ✏️، والأسرة هتشوف ردّك 🌷</div>
+      ${pend.slice(0, 4).map(x => `<div class="small mt" style="cursor:pointer" onclick="tHwOpen(${jsq(x.id)})">📘 <b>${esc(x.student || '')}</b> — ${esc(x.subject || '')} <span class="sub">(${esc(tHwWhen(x.scheduled_at))} · ${(x.files || []).length} ${(x.files || []).length === 1 ? 'ملف' : 'ملفات'})</span></div>`).join('')}</div>
+    <button class="btn btn-brand sm" onclick="tHwOpen(${jsq(pend[0].id)})">صحّحيه 👀</button></div></div>`;
+}
+const tHwWhen = at => at ? new Date(at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }) : '';
+const tHwKind = f => /\.(mp3|m4a|aac|webm|ogg|wav|mp4)$/i.test(f) ? 'audio' : /\.pdf$/i.test(f) ? 'pdf' : 'img';
+async function tHwOpen(id) {
+  const x = (T.hw || []).find(h => h.id === id); if (!x) return;
+  window._thw = { id, st: x.status === 'redo' ? 'redo' : 'ok' };
+  openModal('📸 واجب ' + (x.student || ''), `<div class="sub small mb">${esc(x.subject || '')} · حصة ${esc(tHwWhen(x.scheduled_at))}${x.via === 'supervisor' ? ' · 📲 وصل على الواتساب والإشراف رفعه' : ''}</div>
+    ${x.homework ? `<div class="card mb" style="padding:10px"><b class="small">✍️ الواجب كان:</b><div class="small">${esc(x.homework)}</div></div>` : ''}
+    ${x.note ? `<div class="card mb" style="padding:10px"><b class="small">💬 ${x.via === 'supervisor' ? 'ملاحظة الإشراف' : 'الطالب كتب'}:</b><div class="small">${esc(x.note)}</div></div>` : ''}
+    <div id="thw-files" class="t-hw-files"><div class="sub small">⏳ بيحمّل الملفات…</div></div>
+    <div class="field mt"><label>${tG('ردّك')} (${tG('اختياري — بيظهر للطالب والأسرة')})</label><textarea id="thw-note" class="input" rows="2" placeholder="مثال: شاطر جداً 👏 — بس راجع مسألة 3">${esc(x.tutor_note || '')}</textarea></div>
+    <div class="modal-foot" style="flex-wrap:wrap">
+      <button class="btn btn-brand" onclick="tHwReview('ok')">✅ تمام</button>
+      <button class="btn btn-ghost" onclick="tHwReview('redo')">✏️ محتاج تعديل</button>
+    </div>`);
+  try {
+    const { data, error } = await sb.storage.from('homework').createSignedUrls(x.files || [], 3600); if (error) throw error;
+    const el = document.getElementById('thw-files'); if (!el) return;
+    el.innerHTML = (data || []).map(f => { const k = tHwKind(f.path || ''); if (!f.signedUrl) return '';
+      return k === 'audio' ? `<audio controls preload="metadata" src="${esc(f.signedUrl)}" style="width:100%;margin:4px 0"></audio>`
+        : k === 'pdf' ? `<a class="btn btn-ghost sm" target="_blank" rel="noopener" href="${esc(f.signedUrl)}">📄 افتح الملف</a>`
+        : `<a href="${esc(f.signedUrl)}" target="_blank" rel="noopener"><img src="${esc(f.signedUrl)}" alt="حل الواجب" loading="lazy"></a>`; }).join('') || '<div class="sub small">مفيش ملفات</div>';
+  } catch (e) { const el = document.getElementById('thw-files'); if (el) el.innerHTML = `<div class="neg small">مش قادر أفتح الملفات: ${esc(e.message || String(e))}</div>`; }
+}
+async function tHwReview(st) {
+  const s = window._thw, x = (T.hw || []).find(h => h.id === s?.id); if (!x) return;
+  const note = document.getElementById('thw-note')?.value || '';
+  if (st === 'redo' && !note.trim()) return showToast(tG('اكتبيله المطلوب يعدّله في خانة الرد'), true);
+  try {
+    const { error } = await sb.rpc('tutor_hw_review', { p_sub: x.id, p_status: st, p_note: note }); if (error) throw error;
+    closeModal(); await tutorRefresh();
+    const nx = (T.hw || []).find(h => h.status === 'submitted');
+    if (nx) { showToast('اتصحّح ✓ — ده اللي بعده'); tHwOpen(nx.id); }
+    else tCelebrate({ big: st === 'ok' ? '✅' : '✏️', title: st === 'ok' ? 'الواجب اتصحّح ✓' : 'طلب التعديل وصل ✓', sub: `${x.student || 'الطالب'} والأسرة هيشوفوا ردّك في البوابة 🌷` });
+  } catch (e) { showToast(dbError(e), true); }
+}
 /* ===== لحظات الإنجاز (زي ديولينجو): 🔥 السلسلة فوق + 🎯 مهام النهارده + 🎉 احتفال ===== */
 function tStreakPill() {
   const n = T.ach?.streak || 0, host = document.querySelector('#view-tutor .top-actions'); if (!host) return;
@@ -997,6 +1044,8 @@ function tQuests() {
   if (!tmrS.length && lastW && !T.preview) q.push({ i: '📌', t: `سجّلي حصص بكرة (الأسبوع اللي فات كان عندك ${lastW})`, d: skip ? 1 : 0, n: 1, go: 'tutorPickForAdd()', none: tmr });
   const prD = (T.practice || []).filter(x => x.status === 'draft');
   if (prD.length) q.push({ i: '🎯', t: `راجعي تمارين الطلاب (${prD.length})`, d: 0, n: 1, go: `tPracticeReview(${jsq(prD[0].id)})` });
+  const hwP = (T.hw || []).filter(x => x.status === 'submitted');
+  if (hwP.length) q.push({ i: '📸', t: `صحّحي واجبات الطلاب (${hwP.length})`, d: 0, n: 1, go: `tHwOpen(${jsq(hwP[0].id)})` });
   if (T.ach?.month && !T.ach.month.avail_fresh) q.push({ i: '📅', t: 'حدّثي مواعيدك المتاحة', d: 0, n: 1, go: "T.tab='avail'; tutorRender()" });
   return q;
 }

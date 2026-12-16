@@ -849,11 +849,52 @@ async function openReport(id) {
     ${!r.sent_at && r.attended ? `<div class="card item mb"><div class="item-head"><div class="small">${r.held ? '⏸ <b>موقوف</b> — مش هيظهر للأسرة غير لما تعتمده بنفسك.' : `⏱ هيظهر للأسرة <b>تلقائياً</b> ${Math.max(0, 12 - (Date.now() - new Date(r.created_at)) / 3600e3) < 0.1 ? 'خلال ساعة' : `بعد حوالي ${Math.ceil(Math.max(0, 12 - (Date.now() - new Date(r.created_at)) / 3600e3))} ساعة`} (لو الحصة متسجلة "تمت").`}</div>
       <button class="btn btn-ghost sm" onclick="holdReport(${jsq(r.id)}, ${!r.held})">${r.held ? '▶ رجّع التلقائي' : '⏸ وقّف'}</button></div></div>` : ''}
     ${r.attended && allDone && curMins !== r.minutes ? `<div class="card item mb" style="background:var(--warn-soft)">متسجلة ${durLabel(curMins)} والمعلمة كاتبة ${durLabel(r.minutes)}. <button class="btn btn-ghost sm" onclick="applyReport(${jsq(r.id)}, 'done')">عدّل المدة لـ ${durLabel(r.minutes)}</button></div>` : ''}
+    ${r.attended && hwReal(r.homework) ? '<div id="rep-hw" class="mb"></div>' : ''}
     <div class="section-title"><h2>ابعته للأسرة</h2></div>
     <div class="list">${blocks.join('')}</div>
     <div class="modal-foot">${r.sent_at ? `<button class="btn btn-ghost" onclick="markReportSent(${jsq(r.id)}, false)">إلغاء الاعتماد</button>` : ''}
       <button class="btn btn-ghost" onclick="openReports()">← كل التقارير</button></div>`);
   if (blocks.length === 1) document.querySelectorAll('.msg-item').forEach(d => d.open = true);
+  if (r.attended && hwReal(r.homework)) { window._repHwRowsCur = brows.filter(x => !(r.absent_ids || []).includes(x.student_id)); repHwLoad(window._repHwRowsCur); }
+}
+/* 📸 واجب الحصة: الطالب رفعه من البوابة؟ ولو بعته على الواتساب — ارفعه انت هنا */
+const hwReal = t => !!String(t || '').trim() && !/^\s*(لا\s*يوجد|لايوجد|مفيش|مافيش|لا شيء|لا شئ|none|no|n\/?a|-+|\.+)\s*[.!]*\s*$/i.test(String(t));
+async function repHwLoad(rows) {
+  const el = document.getElementById('rep-hw'); if (!el || !rows.length) return;
+  let subs = [];
+  try { subs = await q(sb.from('homework_submissions').select('*').in('session_id', rows.map(x => x.id))); } catch (e) {}
+  const lbl = { submitted: '⏳ اترفع — مستني تصحيح المعلم', ok: '✅ المعلم صحّحه: تمام', redo: '✏️ المعلم طلب تعديل', open: '— لسه ماترفعش' };
+  el.innerHTML = `<div class="card item"><b>📸 حل الواجب</b>${rows.map(x => { const h = subs.find(y => y.session_id === x.id);
+    return `<div class="item-head mt" style="align-items:center"><div class="small">${rows.length > 1 ? `<b>${esc(byId(state.students, x.student_id)?.name || '')}</b> · ` : ''}${h ? lbl[h.status] || h.status : '— لسه ماترفعش'}${h?.via === 'supervisor' ? ' <span class="sub">(رفعه الإشراف)</span>' : ''}${h?.tutor_note ? ` <span class="sub">«${esc(h.tutor_note)}»</span>` : ''}${h && (h.files || []).length ? ` <a href="#" onclick="repHwView(${jsq(h.id)});return false">👀 ${(h.files || []).length}</a>` : ''}</div>
+      ${h?.status === 'ok' ? '' : `<button class="btn btn-ghost sm" onclick="repHwAdd(${jsq(x.id)})">📲 جه على الواتساب؟ ارفعه</button>`}</div>`; }).join('')}
+    <div class="sub small mt">الطالب بيرفعه من بوابته، ولو بعته على الواتساب ارفعه انت من هنا — يوصل للمعلم يصحّحه في بوابته من غير ما تبعته ليه.</div></div>`;
+  window._repHw = subs;
+}
+function repHwAdd(sessionId) {
+  let inp = document.getElementById('rep-hw-file');
+  if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.id = 'rep-hw-file'; inp.accept = 'image/*,application/pdf,audio/*'; inp.multiple = true; inp.style.display = 'none'; document.body.appendChild(inp); }
+  inp.value = ''; inp.onchange = async () => {
+    const files = [...(inp.files || [])].slice(0, 10); if (!files.length) return;
+    showToast('⏳ بيرفع…');
+    try {
+      const paths = [];
+      // بنعمل التسليم الأول عشان الملفات تتحط في فولدره
+      const sid = (await sb.rpc('sup_hw_add', { p_session: sessionId, p_files: [], p_note: null })).data;
+      if (!sid) throw new Error('مش قادر أعمل التسليم');
+      for (let i = 0; i < files.length; i++) { const f = files[i], ext = (f.name.split('.').pop() || 'bin').toLowerCase();
+        const path = `${sid}/${Date.now()}_${i}.${ext}`; const up = await sb.storage.from('homework').upload(path, f, { contentType: f.type || 'application/octet-stream' }); if (up.error) throw up.error; paths.push(path); }
+      const r = await sb.rpc('sup_hw_add', { p_session: sessionId, p_files: paths, p_note: 'وصل على الواتساب' }); if (r.error) throw r.error;
+      showToast(`اترفع ✓ (${paths.length}) — المعلم هيلاقيه في بوابته يصحّحه`);
+      document.querySelector('#rep-hw') && repHwLoad(window._repHwRowsCur || []);
+    } catch (e) { showToast(dbError(e), true); }
+  };
+  inp.click();
+}
+async function repHwView(id) {
+  const h = (window._repHw || []).find(x => x.id === id); if (!h) return;
+  try { const { data, error } = await sb.storage.from('homework').createSignedUrls(h.files || [], 3600); if (error) throw error;
+    (data || []).forEach(f => f.signedUrl && window.open(f.signedUrl, '_blank', 'noopener'));
+  } catch (e) { showToast(dbError(e), true); }
 }
 async function holdReport(id, held) {
   try { await q(sb.from('session_reports').update({ held }).eq('id', id));

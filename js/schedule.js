@@ -656,7 +656,19 @@ async function openReminderBoard(day) {
 function rbSent(r) { return (RB.board?.sent || []).find(x => x.kind === r.kind && x.target === r.id); }
 function rbPush(r) { return ((r.kind === 'family' ? RB.board?.fam_push : RB.board?.tut_push) || []).includes(r.id); }
 function rbAcked(r) { return r.list.every(s => RB.acks.has(s.id + '|' + (r.kind === 'family' ? 'parent' : 'tutor'))); }
+// 📝 تذكير بالواجب اللي لسه ماترفعش (للأسرة بس)
+function rbHwLine(r) {
+  if (r.kind !== 'family') return '';
+  const P = (RB.board?.hw_pending || []).filter(h => r.list.some(s => s.student_id === h.student_id && s.tutor_id === h.tutor_id));
+  if (!P.length) return '';
+  const who = [...new Set(P.map(h => { const st = byId(state.students, h.student_id); return `${h.subject || 'الواجب'}${r.list.length > 1 || P.length > 1 ? ` لـ${st?.name || ''}` : ''}`; }))].join('، ');
+  return `\n\n📝 ومتنسوش واجب الحصة اللي فاتت (${who}) — ممكن ${P.length > 1 ? 'يصوّروه ويرفعوه' : 'يصوّره ويرفعه'} من بوابة الطالب 📸 قبل الحصة`;
+}
 function rbText(r) {
+  const t = rbText0(r), h = rbHwLine(r); if (!h) return t;
+  const i = t.lastIndexOf('\nفريق الإشراف'); return i > 0 ? t.slice(0, i).replace(/\s+$/, '') + h + '\n\n' + t.slice(i + 1) : t + h;
+}
+function rbText0(r) {
   if (r.list.length === 1) return buildReminder(r.list[0], r.kind === 'family' ? 'parent' : 'tutor');
   const first = r.list[0], links = [...new Set(r.list.map(s => s.meeting_link).filter(Boolean))], oneLink = links.length === 1 && r.list.every(s => s.meeting_link);
   if (r.kind === 'family') {
