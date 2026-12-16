@@ -262,6 +262,7 @@ async function loadAttention() {
     state.drifting = Object.entries(last).map(([fid, at]) => ({ f: byId(state.families, fid), days: Math.floor((now - new Date(at)) / 864e5) }))
       .filter(x => x.f && x.days >= 10 && !hasUp.has(x.f.id) && !(snooze[x.f.id] && now - new Date(snooze[x.f.id]) < 14 * 864e5)).sort((a, b) => a.days - b.days);
   } catch (e) { state.drifting = []; }
+  try { state.leaks = isAdmin ? (await q(sb.rpc('leak_risk'))) || [] : []; } catch (e) { state.leaks = []; }
   state.pendingTrials = await q(sb.from('sessions').select('*').eq('kind', 'trial').eq('status', 'done')
     .or('trial_outcome.is.null,trial_outcome.eq.thinking,and(trial_outcome.eq.switched,trial_outcome_reason.is.null)').gte('scheduled_at', new Date(now.getTime() - 45 * 864e5).toISOString()).order('scheduled_at'));
   try { // قرروا يكملوا بعد التجريبية ولسه مالهمش ولا حصة عادية (المواعيد لسه بتتنسق) — بعد يوم من التجربة
@@ -321,6 +322,8 @@ function renderAttention() {
   if (pt) items.push(`<button class="att att-warn" onclick="openPendingTrials()">🧪 <b>${pt}</b> ${pt - ptWhy ? 'تجريبية مستنية نتيجة' : ''}${pt - ptWhy && ptWhy ? ' — منهم ' : ''}${ptWhy ? `${ptWhy} كمّل مع معلم تاني ومحتاجين السبب` : ''}</button>`);
   const ns2 = (state.noScheduleTrials || []).length;
   if (ns2) items.push(`<button class="att att-warn" onclick="openNoScheduleTrials()">📅 <b>${ns2}</b> ${ns2 === 1 ? 'طالب قرر يكمل ولسه مالوش' : 'طلاب قرروا يكملوا ولسه مالهمش'} مواعيد</button>`);
+  const lk = (state.leaks || []).length;
+  if (lk) items.push(`<button class="att att-warn" onclick="openLeaks()">🕵️ <b>${lk}</b> ${lk === 1 ? 'إشارة' : 'إشارات'} تسرّب محتمل — حصص وقفت مع معلم بشكل يستاهل تبص عليه</button>`);
   const dr = (state.drifting || []).length;
   if (dr) items.push(`<button class="att" onclick="openDrifting()">🌫️ <b>${dr}</b> ${dr === 1 ? 'أسرة حصصها وقفت' : 'أسر حصصها وقفت'} ومفيش مواعيد جاية — اطمن عليهم</button>`);
   const relay = state.relay.filter(r => r.status !== 'done').length;
@@ -1235,4 +1238,37 @@ async function openBackups() {
     if (error || data?.error) throw new Error(data?.error || error.message);
     showToast(`اتعملت نسخة ✓ (${data.kb} KB)`); openBackups();
   });
+}
+
+/* 🕵️ إشارات تسرّب محتمل: طالب وقف مع معلم معيّن ومحدش كمّل المادة، والمعلم نفسه ساعاته قلّت، والأسرة كانت مبسوطة… */
+const LEAK_V = { ok: '✓ عادي — فيه سبب معروف', watch: '👀 تحت المراقبة', leak: '🚩 تسرّب مؤكد' };
+async function openLeaks() {
+  try { state.leaks = (await q(sb.rpc('leak_risk'))) || []; } catch (e) {}
+  renderAttention();
+  const L = state.leaks || [];
+  openModal(`🕵️ إشارات تسرّب محتمل (${L.length})`, `<p class="sub">دي مش اتهام — دي حالات النظام شايف فيها النمط اللي بيحصل لما معلم وأسرة يتفقوا برا: الحصص مع المعلم ده وقفت ومحدش كمّل المادة مع حد تاني، وغالباً ساعات المعلم كله قلّت في نفس الوقت. اطمن على الأسرة الأول، وبعدها اختار الحكم — الحالة بتختفي ومش بترجع غير لو حاجة اتغيرت.</p>
+    <div class="list">${L.map((x, i) => { const f = byId(state.families, x.family_id) || {}, tu = byId(state.tutors, x.tutor_id) || {};
+      const fam = String(x.family || '').replace(/^(أسرة|عائلة)\s+/, '').replace(/\s*\(.*\)\s*/g, '').trim();
+      const t = `السلام عليكم ورحمة الله يا ${fam} 🌷\nإزيكم وإزي ${x.students}؟\nحابين نطمن عليكم — لاحظنا إن حصص ${x.subjects || 'المادة'} وقفت من حوالي ${x.days} يوم.\nهل فيه أي ملاحظة على الحصص أو المعلم، أو حابين نغيّر المواعيد أو نرشّح معلم تاني؟ رأيكم يهمنا جداً 🙏\nفريق الإشراف – أكاديمية أستاذ أونلاين`;
+      return `<div class="card item"><div class="item-head"><div><b>${esc(x.students)}</b> <span class="sub">· ${esc(x.family || '')}</span>
+          <div class="small">${esc(x.subjects || '')} مع <b>${esc(x.tutor || '')}</b> · آخر حصة من ${x.days} يوم · كان ${x.base_wk}/أسبوع ← ${x.recent_wk}</div></div>
+          <span class="badge ${x.score >= 5 ? 'b-cancel' : 'b-pending'}">${x.score >= 5 ? 'قوية' : 'متوسطة'}</span></div>
+        <ul class="small" style="margin:6px 0;padding-inline-start:18px">${(x.reasons || []).map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+        ${x.review_note ? `<div class="sub small">📝 آخر مراجعة: ${esc(LEAK_V[x.verdict] || '')} — ${esc(x.review_note)}</div>` : ''}
+        <details class="mt"><summary class="small">💬 رسالة اطمئنان للأسرة (من غير ذكر المعلم)</summary>${msgActionsHtml(t, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}</details>
+        <div class="row-gap mt" style="flex-wrap:wrap">
+          <button class="btn btn-ghost sm" onclick="openTutorNudge({tutor_id:${jsq(x.tutor_id)}})">🔔 اسأل المعلم</button>
+          <input id="lk-n${i}" class="input" style="flex:1;min-width:140px" placeholder="ملاحظة (السبب / اللي عرفته)">
+        </div>
+        <div class="row-gap mt" style="flex-wrap:wrap">${Object.entries(LEAK_V).map(([k, l]) => `<button class="btn ${k === 'leak' ? 'btn-danger' : 'btn-ghost'} sm" onclick="leakReview(${i}, '${k}')">${l}</button>`).join('')}</div></div>`; }).join('') || '<div class="empty">مفيش إشارات دلوقتي 👌</div>'}</div>
+    <p class="sub small">💡 "عادي" بيخفيها 45 يوم، "تحت المراقبة" أسبوعين، وأي حصة جديدة مع نفس المعلم بتلغي الإشارة لوحدها. نصيحة: مكالمة اطمئنان لولي الأمر كل شهرين بسؤال بسيط «حد كلّمكم برا الأكاديمية؟» بتكشف وبتردع.</p>`);
+}
+async function leakReview(i, verdict) {
+  const x = (state.leaks || [])[i]; if (!x) return;
+  const note = document.getElementById('lk-n' + i)?.value?.trim() || null;
+  if (verdict !== 'ok' && !note) return showToast('اكتب ملاحظة صغيرة باللي عرفته', true);
+  try {
+    await q(sb.from('leak_reviews').upsert((x.student_ids || []).map(sid => ({ student_id: sid, tutor_id: x.tutor_id, reviewed_at: new Date().toISOString(), reviewed_by: currentUser.id, verdict, note }))));
+    showToast(verdict === 'leak' ? '🚩 اتسجل — راجع عقد المعلم والخطوة الجاية' : 'اتسجل ✓'); openLeaks();
+  } catch (e) { showToast(dbError(e), true); }
 }
