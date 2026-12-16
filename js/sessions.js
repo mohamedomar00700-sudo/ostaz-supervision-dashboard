@@ -775,7 +775,7 @@ function reportLine(s) {
   }
   const planned = s.duration_minutes || 60;
   return `<div class="rep-line mt">📝 تقرير المعلمة: ${r.attended ? `<b>${durLabel(r.minutes)}</b>${r.minutes !== planned ? ` <span class="${r.minutes > planned ? 'pos' : 'neg'}">(المخطط ${durLabel(planned)})</span>` : ''}${r.absent_ids?.length ? ` · غاب ${r.absent_ids.length}` : ''}${r.present_ids?.length ? ` · 👨‍👩‍👧 حضر: <b>${esc(r.present_ids.map(id => byId(state.students, id)?.name).filter(Boolean).join('، '))}</b>` : ''}` : '<b class="neg">الطالب ماحضرش</b>'}
-    · ${r.sent_at ? `<span class="pos">${r.sent_by ? 'اتعتمد للأسرة ✓' : 'ظهر للأسرة تلقائياً ✓'}</span>` : r.held ? '<span class="warn-txt">⏸ موقوف عن الأسرة</span>' : r.attended ? '<span class="sub">⏱ هيظهر للأسرة تلقائياً</span>' : '<span class="warn-txt">لسه ماتعتمدش للأسرة</span>'}</div>`;
+    · ${r.sent_at ? `<span class="pos">${r.sent_by ? 'اتعتمد للأسرة ✓' : 'ظهر للأسرة تلقائياً ✓'}</span>` : r.contact_flag ? '<span class="warn-txt">🔒 موقوف — شبهة بيانات تواصل</span>' : r.held ? '<span class="warn-txt">⏸ موقوف عن الأسرة</span>' : r.attended ? '<span class="sub">⏱ هيظهر للأسرة تلقائياً</span>' : '<span class="warn-txt">لسه ماتعتمدش للأسرة</span>'}</div>`;
 }
 function reportBtn(s) {
   const r = repFor(s); if (!r) return '';
@@ -834,6 +834,7 @@ async function openReport(id) {
   const absentNames = (r.absent_ids || []).map(sid => byId(state.students, sid)?.name).filter(Boolean);
   openModal(`📝 تقرير حصة ${who}`, `
     <div class="sub small mb">${esc(tu?.name || '')} · ${esc(s0.subject || '')} · ${fmtDate(s0.scheduled_at)} ${timeStr(new Date(s0.scheduled_at))} · اتكتب ${ago(r.updated_at || r.created_at)}</div>
+    ${r.contact_flag ? `<div class="card item mb" style="background:var(--bad-soft,#fde8e8)">🔒 <b>التقرير اتوقف تلقائياً:</b> فيه ${esc(r.contact_flag)}. راجعه — ولو فعلاً فيه بيانات تواصل عدّله أو كلّم المعلمة قبل ما تعتمده.</div>` : ''}
     ${r.attended && r.minutes !== planned ? `<div class="pill bad mb" style="display:inline-block">⚠️ المدة اتغيرت: ${durLabel(planned)} ← ${durLabel(r.minutes)} — اتأكد قبل التسجيل</div>` : ''}
     <div class="card item rep-card">
       ${r.attended ? `<div class="meta" style="margin:0"><span>المدة حسب المعلمة: <b>${durLabel(r.minutes)}</b>${r.minutes !== planned ? ` <span class="${r.minutes > planned ? 'pos' : 'neg'}">(المخطط ${durLabel(planned)})</span>` : ''}</span>
@@ -865,7 +866,7 @@ async function repHwLoad(rows) {
   try { subs = await q(sb.from('homework_submissions').select('*').in('session_id', rows.map(x => x.id))); } catch (e) {}
   const lbl = { submitted: '⏳ اترفع — مستني تصحيح المعلم', ok: '✅ المعلم صحّحه: تمام', redo: '✏️ المعلم طلب تعديل', open: '— لسه ماترفعش' };
   el.innerHTML = `<div class="card item"><b>📸 حل الواجب</b>${rows.map(x => { const h = subs.find(y => y.session_id === x.id);
-    return `<div class="item-head mt" style="align-items:center"><div class="small">${rows.length > 1 ? `<b>${esc(byId(state.students, x.student_id)?.name || '')}</b> · ` : ''}${h ? lbl[h.status] || h.status : '— لسه ماترفعش'}${h?.via === 'supervisor' ? ' <span class="sub">(رفعه الإشراف)</span>' : ''}${h?.tutor_note ? ` <span class="sub">«${esc(h.tutor_note)}»</span>` : ''}${h && (h.files || []).length ? ` <a href="#" onclick="repHwView(${jsq(h.id)});return false">👀 ${(h.files || []).length}</a>` : ''}</div>
+    return `<div class="item-head mt" style="align-items:center"><div class="small">${rows.length > 1 ? `<b>${esc(byId(state.students, x.student_id)?.name || '')}</b> · ` : ''}${h ? lbl[h.status] || h.status : '— لسه ماترفعش'}${h && h.status === 'submitted' ? { pending: ' <span class="sub">(🔍 بيتفحص)</span>', flagged: ` <span class="neg">🔒 اتوقف: ${esc(h.scan_note || '')}</span>`, removed: ' <span class="neg">(اتمسح)</span>' }[h.scan_status] || '' : ''}${h?.via === 'supervisor' ? ' <span class="sub">(رفعه الإشراف)</span>' : ''}${h?.tutor_note ? ` <span class="sub">«${esc(h.tutor_note)}»</span>` : ''}${h && (h.files || []).length ? ` <a href="#" onclick="repHwView(${jsq(h.id)});return false">👀 ${(h.files || []).length}</a>` : ''}</div>
       ${h?.status === 'ok' ? '' : `<button class="btn btn-ghost sm" onclick="repHwAdd(${jsq(x.id)})">📲 جه على الواتساب؟ ارفعه</button>`}</div>`; }).join('')}
     <div class="sub small mt">الطالب بيرفعه من بوابته، ولو بعته على الواتساب ارفعه انت من هنا — يوصل للمعلم يصحّحه في بوابته من غير ما تبعته ليه.</div></div>`;
   window._repHw = subs;
@@ -1408,4 +1409,38 @@ function trialReportHtml(rows) {
       </tbody></table></div>
       <div class="card item"><h3>ليه بنخسر بعد التجربة؟</h3>${rs.length ? bars(rs, Math.max(...rs.map(x => x[1])), 'fill-fam') : '<div class="sub small">مفيش لسه</div>'}</div>
     </div>`;
+}
+
+/* 🔒 الواجبات اللي الفحص التلقائي وقّفها (شبهة رقم/حساب/لينك) — المشرف يعدّيها أو يمسحها */
+async function openHwReview() {
+  try { state.hwFlagged = await q(sb.from('homework_submissions').select('*').eq('scan_status', 'flagged').order('submitted_at')); } catch (e) {}
+  const L = state.hwFlagged || []; renderAttention();
+  if (!L.length) return openModal('🔒 مراجعة الواجبات', '<div class="empty">مفيش واجبات موقوفة ✓</div><div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">تمام</button></div>');
+  const sess = {}; try { (await q(sb.from('sessions').select('id,subject,scheduled_at,tutor_id,student_id').in('id', L.map(h => h.session_id)))).forEach(s => sess[s.id] = s); } catch (e) {}
+  openModal('🔒 واجبات اتوقفت', `<div class="sub small mb">الفحص التلقائي لقى في الواجبات دي حاجة شبه رقم تليفون / حساب / لينك / طلب تواصل. مش هتوصل للمعلم غير لما تعدّيها انت.</div>
+    ${L.map(h => { const s = sess[h.session_id] || {}, st = byId(state.students, h.student_id), tu = byId(state.tutors, h.tutor_id);
+      return `<div class="card item mb"><div class="item-head"><div><b>${esc(st?.name || '')}</b> → ${esc(tu?.name || '')} <span class="sub small">· ${esc(s.subject || '')} · ${s.scheduled_at ? fmtDate(s.scheduled_at) : ''}${h.via === 'supervisor' ? ' · رفعه الإشراف' : ''}</span>
+        <div class="neg small mt">🔒 ${esc(h.scan_note || '')}</div>${h.note ? `<div class="small">💬 ${esc(h.note)}</div>` : ''}</div></div>
+        <div id="hwr-${h.id}" class="t-hw-files mt"><button class="btn btn-ghost sm" onclick="hwReviewFiles(${jsq(h.id)})">👀 افتح الملفات (${(h.files || []).length})</button></div>
+        <div class="row-gap mt" style="flex-wrap:wrap"><button class="btn btn-ok sm" onclick="hwReviewDecide(${jsq(h.id)}, 'approve')">✓ سليم — وصّله للمعلم</button>
+          <button class="btn btn-ghost sm" onclick="hwReviewDecide(${jsq(h.id)}, 'remove')">🗑 امسحه (الطالب يرفع تاني)</button></div></div>`; }).join('')}
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">إغلاق</button></div>`);
+}
+async function hwReviewFiles(id) {
+  const h = (state.hwFlagged || []).find(x => x.id === id), el = document.getElementById('hwr-' + id); if (!h || !el) return;
+  try { const { data, error } = await sb.storage.from('homework').createSignedUrls(h.files || [], 3600); if (error) throw error;
+    el.innerHTML = (data || []).map(f => !f.signedUrl ? '' : /\.(mp3|m4a|aac|webm|ogg|wav|mp4)$/i.test(f.path || '') ? `<audio controls src="${esc(f.signedUrl)}" style="width:100%"></audio>`
+      : /\.pdf$/i.test(f.path || '') ? `<a class="btn btn-ghost sm" target="_blank" rel="noopener" href="${esc(f.signedUrl)}">📄 افتح الملف</a>` : `<a href="${esc(f.signedUrl)}" target="_blank" rel="noopener"><img src="${esc(f.signedUrl)}" alt="واجب"></a>`).join('');
+  } catch (e) { showToast(dbError(e), true); }
+}
+async function hwReviewDecide(id, act) {
+  const h = (state.hwFlagged || []).find(x => x.id === id); if (!h) return;
+  if (act === 'remove' && !confirm('هيتمسح الملف نهائي والطالب هيقدر يرفع تاني. تمام؟')) return;
+  try {
+    if (act === 'approve') await q(sb.from('homework_submissions').update({ scan_status: 'approved', scan_note: (h.scan_note || '') + ' · عدّاه الإشراف' }).eq('id', id));
+    else { if ((h.files || []).length) await sb.storage.from('homework').remove(h.files);
+      await q(sb.from('homework_submissions').update({ scan_status: 'removed', files: [], status: 'open', scan_note: (h.scan_note || '') + ' · اتمسح' }).eq('id', id)); }
+    state.hwFlagged = (state.hwFlagged || []).filter(x => x.id !== id);
+    showToast(act === 'approve' ? 'اتعدّى ✓ — وصل للمعلم' : 'اتمسح ✓'); openHwReview();
+  } catch (e) { showToast(dbError(e), true); }
 }

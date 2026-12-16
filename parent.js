@@ -698,7 +698,7 @@ function sHwHtml(last) {
       <div class="s-hw-btns">
         <button class="s-btn s-btn-go" onclick="sHwPick(${jsq(x.session_id)}); sChime('tap')">📸 صوّر الحل</button>
         <button class="s-btn ${voice(x.homework) ? 's-btn-go' : 's-btn-soft'}" onclick="sHwRec(${jsq(x.session_id)}); sChime('tap')">🎙️ سجّل صوتك</button>
-      </div><div class="sub small mt">ابعته للمعلم من هنا وخد <b>+3 ⚡</b></div></div>`).join('')}
+      </div><div class="sub small mt">ابعته للمعلم من هنا وخد <b>+3 ⚡</b> · 🔒 بيعدّي على الإشراف الأول</div></div>`).join('')}
     ${sent.length ? `<div class="s-card"><b>📬 واجباتي</b>${sent.map(x => `<div class="s-row"><span class="s-chip">${esc(x.subject || '')}</span><span style="flex:1" class="small">${esc(day(x))}${x.tutor_note && x.status === 'ok' ? ` — <i>«${esc(x.tutor_note)}»</i>` : ''}</span><b class="small">${x.status === 'ok' ? '✅ اتصحّح' : x.status === 'redo' ? '✏️ تعديل' : '⏳ وصل للمعلم'}</b></div>`).join('')}</div>` : ''}`;
 }
 function sHwPick(sid) {

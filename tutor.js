@@ -784,6 +784,7 @@ function tutorReport(sessionId) {
         ${R.durChanged ? `<div class="field"><label>المدة الفعلية</label><div class="chips" style="margin:0">${opts.filter(m => m !== planned).map(m => `<button type="button" class="chip ${R.mins === m ? 'active' : ''}" onclick="_tr.mins=${m}; _trRender()">${durLabel(m)}</button>`).join('')}</div></div>
         ${hmHtml('tr_hm', R.mins)}` : ''}
         <div class="field"><label>اتشرح إيه في الحصة؟</label><textarea id="tr-topics" class="input" rows="3" placeholder="مثال: الدرس التاني في الوحدة الأولى — حل تمارين صفحة 20" oninput="_tr.topics=this.value">${esc(R.topics)}</textarea></div>
+        <div class="hint mb">🔒 التقرير بيوصل للأسرة عن طريق الإشراف — أي رقم تليفون أو حساب أو لينك فيه بيوقّفه تلقائياً</div>
         <div class="field"><label>الواجب (اختياري)</label><textarea id="tr-hw" class="input" rows="2" placeholder="مثال: تمارين 1 لـ 5 صفحة 22" oninput="_tr.homework=this.value">${esc(R.homework)}</textarea></div>
         <div class="field"><label>الطالب عمل واجب الحصة اللي فاتت؟${R.prevHw ? ' *' : ''}</label>${R.prevHw ? `<div class="hint" style="margin:-2px 0 6px">الواجب كان: ${esc(R.prevHw.slice(0, 120))}${R.prevSub ? ` · ${{ submitted: '📸 الطالب رفعه على البوابة — لسه ماصحّحتيهوش', ok: '📸 رفعه وصحّحتيه ✅', redo: '📸 رفعه وطلبتي تعديل ✏️', open: '' }[R.prevSub] || ''}` : ''}</div>` : ''}<div class="seg-wrap">${Object.entries(T_HW).map(([k, l]) => `<button type="button" class="chip ${R.hw === k ? 'active' : ''}" onclick="_tr.hw=_tr.hw==='${k}'?'':'${k}'; _trRender()">${l}</button>`).join('')}</div>
           <div class="hint">بيظهر لولي الأمر وبيدي الطالب ⭐ في صفحة إنجازاته</div></div>
@@ -997,7 +998,7 @@ async function tHwOpen(id) {
     ${x.homework ? `<div class="card mb" style="padding:10px"><b class="small">✍️ الواجب كان:</b><div class="small">${esc(x.homework)}</div></div>` : ''}
     ${x.note ? `<div class="card mb" style="padding:10px"><b class="small">💬 ${x.via === 'supervisor' ? 'ملاحظة الإشراف' : 'الطالب كتب'}:</b><div class="small">${esc(x.note)}</div></div>` : ''}
     <div id="thw-files" class="t-hw-files"><div class="sub small">⏳ بيحمّل الملفات…</div></div>
-    <div class="field mt"><label>${tG('ردّك')} (${tG('اختياري — بيظهر للطالب والأسرة')})</label><textarea id="thw-note" class="input" rows="2" placeholder="مثال: شاطر جداً 👏 — بس راجع مسألة 3">${esc(x.tutor_note || '')}</textarea></div>
+    <div class="field mt"><label>${tG('ردّك')} (${tG('اختياري — بيظهر للطالب والأسرة')})</label><div class="hint" style="margin:-2px 0 6px">🔒 ممنوع أي أرقام تليفون أو حسابات أو لينكات — الرد بيعدّي على الإشراف، والنظام بيرفضه تلقائياً</div><textarea id="thw-note" class="input" rows="2" placeholder="مثال: شاطر جداً 👏 — بس راجع مسألة 3">${esc(x.tutor_note || '')}</textarea></div>
     <div class="modal-foot" style="flex-wrap:wrap">
       <button class="btn btn-brand" onclick="tHwReview('ok')">✅ تمام</button>
       <button class="btn btn-ghost" onclick="tHwReview('redo')">✏️ محتاج تعديل</button>

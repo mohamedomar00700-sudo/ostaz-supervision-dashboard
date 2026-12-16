@@ -243,6 +243,7 @@ async function loadAttention() {
   try { const fu = await sb.rpc('students_need_followup'); state.followup = fu.data || []; } catch (e) { state.followup = []; }
   try { state.claims = await q(sb.from('payment_claims').select('*').eq('status', 'pending').order('created_at')); } catch (e) { state.claims = []; }
   try { state.selfAdded = await q(sb.from('sessions').select('*').eq('tutor_added', true).is('reviewed_at', null).order('scheduled_at')); } catch (e) { state.selfAdded = []; }
+  try { state.hwFlagged = await q(sb.from('homework_submissions').select('*').eq('scan_status', 'flagged').order('submitted_at')); } catch (e) { state.hwFlagged = []; }
   try { state.nudgeReplies = await q(sb.from('tutor_nudges').select('*').not('reply', 'is', null).is('reply_seen_at', null).order('replied_at', { ascending: false })); } catch (e) { state.nudgeReplies = []; }
   try { state.reports = await q(sb.from('session_reports').select('*').gte('created_at', new Date(now.getTime() - 40 * 864e5).toISOString()).order('created_at', { ascending: false })); } catch (e) { state.reports = []; }
   try { // حصص خلصت من أكتر من ساعة ومعلمتها على البوابة ولسه مالهاش تقرير
@@ -298,6 +299,10 @@ function renderAttention() {
   if (nrp) items.push(`<button class="att att-next" onclick="openNudgeReplies()">💬 <b>${nrp}</b> ${nrp === 1 ? 'رد جديد' : 'ردود جديدة'} من المعلمات على أسئلتك</button>`);
   const fu = (state.followup || []).length;
   if (fu) items.push(`<button class="att att-warn" onclick="openFollowup()">⚠️ <b>${fu}</b> ${fu === 1 ? 'طالب' : 'طلاب'} "محتاج متابعة" حصتين ورا بعض</button>`);
+  const hf = (state.hwFlagged || []).length;
+  if (hf) items.push(`<button class="att att-warn" onclick="openHwReview()">🔒 <b>${hf}</b> ${hf === 1 ? 'واجب اتوقف' : 'واجبات اتوقفت'} — فيه شبهة بيانات تواصل، راجعها</button>`);
+  const cf = (state.reports || []).filter(r => r.contact_flag && !r.sent_at).length;
+  if (cf) items.push(`<button class="att att-warn" onclick="openReports()">🔒 <b>${cf}</b> ${cf === 1 ? 'تقرير اتوقف' : 'تقارير اتوقفت'} — فيه شبهة بيانات تواصل</button>`);
   const pc = (state.claims || []).length;
   const sa = (state.selfAdded || []).length;
   if (sa) items.push(`<button class="att" onclick="openSelfAdded()">📌 <b>${sa}</b> ${sa === 1 ? 'حصة سجلها معلم' : 'حصص سجلها المعلمين'} بنفسهم — راجعها</button>`);

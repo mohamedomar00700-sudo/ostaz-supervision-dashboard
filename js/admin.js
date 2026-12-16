@@ -102,6 +102,7 @@ async function enterApp() {
   const openReq = new URLSearchParams(location.search).get('req');
   if (openReq) setTimeout(() => openTutorRequests(), 1500);
   if (new URLSearchParams(location.search).get('reports')) setTimeout(() => openReports(), 1500);
+  if (new URLSearchParams(location.search).get('hwreview')) setTimeout(() => openHwReview(), 1500);
   if (new URLSearchParams(location.search).get('missing')) setTimeout(() => openMissingReports(), 1500);
   if (new URLSearchParams(location.search).get('relay')) setTimeout(() => switchTab('relay'), 800);
   const qDay = new URLSearchParams(location.search).get('day');
