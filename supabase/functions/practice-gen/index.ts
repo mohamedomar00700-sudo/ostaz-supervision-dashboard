@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
   const body = await req.json().catch(() => ({}));
   // بنرد على طول ونكمّل الشغل في الخلفية (Gemini ممكن ياخد دقيقة)
   // @ts-ignore EdgeRuntime
-  EdgeRuntime.waitUntil(work(cfg, String(body.session_id || '')));
+  EdgeRuntime.waitUntil(body.stage === 'verify' ? verify(cfg, String(body.session_id || '')) : work(cfg, String(body.session_id || '')));
   return json({ ok: true, queued: true }, 202);
 });
 
@@ -103,8 +103,23 @@ ${rep.homework ? `الواجب: """${String(rep.homework).slice(0, 500)}"""` : '
       return;
     }
 
-    // ✅ تحقق: نسأل Gemini يحل الأسئلة من غير ما يشوف الإجابات — ونسيب بس اللي اتفق فيه الحلّين
-    await mark(`بيتأكد من ${clean.length} أسئلة`);
+    // المرحلة التانية (التحقق) في نداء لوحده عشان الوقت — Gemini ساعات بيبقى بطيء
+    await db.from('practice_sets').update({ questions: clean, title: String(gen.title || '').slice(0, 80), topic: String(gen.topic || '').slice(0, 200), subject, grade, student_ids: ids,
+      note: `🧪 بيتأكد من ${clean.length} أسئلة (${Math.round((Date.now() - t0) / 1000)}ث)` }).eq('session_id', sid);
+    await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/practice-gen`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-cron-secret': cfg.cron_secret }, body: JSON.stringify({ session_id: sid, stage: 'verify' }) });
+  } catch (e) {
+    const msg = String((e as Error)?.message || e); console.error('practice-gen', sid, msg);
+    if (sid) await db.from('practice_sets').update({ status: 'failed', note: 'خطأ: ' + msg.slice(0, 300) }).eq('session_id', sid);
+  }
+}
+
+// ✅ تحقق: نسأل Gemini يحل الأسئلة من غير ما يشوف الإجابات — ونسيب بس اللي اتفق فيه الحلّين
+async function verify(cfg: Record<string, string>, session_id: string) {
+  const sid = session_id, t0 = Date.now();
+  try {
+    const { data: row } = await db.from('practice_sets').select('questions,note').eq('session_id', sid).maybeSingle();
+    const clean = (row?.questions || []) as any[];
+    if (clean.length < 3) throw new Error('مفيش أسئلة للتحقق');
     const solve = await gemini(cfg, `حل الأسئلة دي بدقة (فكّر خطوة بخطوة جواك) ورجّع رقم الاختيار الصح لكل سؤال بالترتيب (من 0 لـ 3).
 ${clean.map((q: any, i: number) => `${i + 1}) ${q.q}\n${q.options.map((o: string, k: number) => `   ${k}. ${o}`).join('\n')}`).join('\n')}`, SOLVE_SCHEMA, 0);
     const verified = clean.filter((q: any, i: number) => (solve.answers || [])[i] === q.answer).slice(0, 5);
@@ -114,8 +129,7 @@ ${clean.map((q: any, i: number) => `${i + 1}) ${q.q}\n${q.options.map((o: string
     }
     const questions = verified.map((q: any) => { const right = q.options[q.answer]; const opts = shuffle([...q.options]);
       return { q: String(q.q).trim(), options: opts.map((o: string) => String(o).trim()), answer: opts.indexOf(right), explain: String(q.explain || '').trim() }; });
-    await db.from('practice_sets').update({ status: 'draft', questions, title: String(gen.title || '').slice(0, 80), topic: String(gen.topic || '').slice(0, 200),
-      subject, grade, student_ids: ids, note: `اتولّد ${clean.length} واتأكد ${verified.length} — ${Math.round((Date.now() - t0) / 1000)}ث` }).eq('session_id', session_id);
+    await db.from('practice_sets').update({ status: 'draft', questions, note: `اتولّد ${clean.length} واتأكد ${verified.length} — التحقق ${Math.round((Date.now() - t0) / 1000)}ث` }).eq('session_id', session_id);
   } catch (e) {
     const msg = String((e as Error)?.message || e); console.error('practice-gen', sid, msg);
     if (sid) await db.from('practice_sets').update({ status: 'failed', note: 'خطأ: ' + msg.slice(0, 300) }).eq('session_id', sid);
