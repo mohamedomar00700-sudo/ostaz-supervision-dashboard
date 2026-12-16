@@ -193,7 +193,7 @@ async function tutorRefresh() {
       T.acks = new Set(soonIds.length ? (await q(sb.from('session_acks').select('session_id').eq('party', 'tutor').in('session_id', soonIds))).map(a => a.session_id) : []); } catch (e) { T.acks = new Set(); }
     try { const nn = await sb.rpc('tutor_nudges_mine'); T.nudges = nn.data || []; } catch (e) { T.nudges = []; }
     try { const ac = await sb.rpc('tutor_achievements'); T.ach = ac.data || null; } catch (e) { T.ach = null; }
-    try { const th = await sb.rpc('tutor_thanks_mine'); T.thanks = th.data || []; } catch (e) { T.thanks = []; }
+    try { const th = await sb.rpc('tutor_thanks_list'); T.thanks = th.data || []; } catch (e) { T.thanks = []; }
     try { const pr = await sb.rpc('tutor_practice_mine'); T.practice = pr.data || []; } catch (e) { T.practice = []; }
     try { const hw = await sb.rpc('tutor_hw_mine'); T.hw = hw.data || []; } catch (e) { T.hw = []; }
     try { T.monthAcks = await q(sb.from('tutor_month_acks').select('*').eq('tutor_id', T.me.id)); } catch (e) { T.monthAcks = []; }
@@ -960,7 +960,7 @@ function tAchHtml() {
 function tThanksHtml() {
   const all = T.thanks || [], nw = all.filter(x => !x.seen);
   if (!nw.length) return all.length ? `<button class="card item t-thx-wall-btn" onclick="tThanksWall()">💌 <b>حائط الشكر</b> <span class="sub small">— ${all.length} شكر${all.some(x => x.message) ? ` · ${all.filter(x => x.message).length} كلمة من الأهالي` : ''} · اقر${tG('ي')} تاني</span></button>` : '';
-  const line = x => `<div class="small mt">💐 ولي أمر <b>${esc(x.student)}</b> بيشكرك على حصة ${esc(x.subject || '')} يوم ${esc(new Date(x.session_at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }))}${x.message ? `<div class="t-thx-msg">💌 «${esc(x.message)}»</div>` : ''}</div>`;
+  const line = x => `<div class="small mt">💐 ولي أمر <b>${esc(x.student)}</b> بيشكرك على حصة ${esc(x.subject || '')} يوم ${esc(new Date(x.session_at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }))}${x.message ? `<div class="t-thx-msg">💌 «${esc(x.message)}»</div>` : ''}${tThxReplyHtml(x)}</div>`;
   return `<div class="card item t-thx"><div class="item-head"><div><b>${nw.length === 1 ? 'وصلك شكر 💐' : `وصلك ${nw.length} شكر 💐`}</b>${nw.slice(0, 5).map(line).join('')}
     <div class="sub small mt">تعبك باين وبيفرق مع الطلاب وأهاليهم 🌷 — هتلاقيه دايماً في «💌 حائط الشكر»</div></div>
     <button class="btn btn-ghost sm" onclick="tThanksSeen()">تمام 🤍</button></div></div>`;
@@ -970,8 +970,26 @@ function tThanksWall() {
   const L = T.thanks || [], msgs = L.filter(x => x.message), by = {};
   L.forEach(x => { const k = new Date(x.created_at).toLocaleDateString('ar-EG', { month: 'long', year: 'numeric', timeZone: CAIRO_TZ }); (by[k] = by[k] || []).push(x); });
   openModal('💌 حائط الشكر', `<div class="kpis mb"><div class="kpi"><div class="kpi-l">شكر</div><div class="kpi-v">${L.length}</div></div><div class="kpi"><div class="kpi-l">كلمة من الأهالي</div><div class="kpi-v">${msgs.length}</div></div><div class="kpi"><div class="kpi-l">طلاب</div><div class="kpi-v">${new Set(L.map(x => x.student)).size}</div></div></div>
-    ${Object.entries(by).map(([m, xs]) => `<div class="section-title"><h2>${esc(m)}</h2></div><div class="list">${xs.map(x => `<div class="card item ${x.message ? 't-thx' : ''}"><div class="small">💐 ولي أمر <b>${esc(x.student)}</b> · ${esc(x.subject || '')} · ${esc(new Date(x.session_at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }))}</div>${x.message ? `<div class="t-thx-msg">💌 «${esc(x.message)}»</div>` : ''}</div>`).join('')}</div>`).join('')}
+    ${Object.entries(by).map(([m, xs]) => `<div class="section-title"><h2>${esc(m)}</h2></div><div class="list">${xs.map(x => `<div class="card item ${x.message ? 't-thx' : ''}"><div class="small">💐 ولي أمر <b>${esc(x.student)}</b> · ${esc(x.subject || '')} · ${esc(new Date(x.session_at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }))}</div>${x.message ? `<div class="t-thx-msg">💌 «${esc(x.message)}»</div>` : ''}${tThxReplyHtml(x)}</div>`).join('')}</div>`).join('')}
     <p class="sub small mt">آخر 3 شهور. الكلام ده من قلب الأهالي — شكراً على تعبك 🌷</p>`);
+}
+// 🤍 رد واحد على الشكر — من جمل جاهزة بس (مفيش كتابة حرة)
+function tThxReplyHtml(x) {
+  if (x.reply) return `<div class="sub small mt">🤍 ردّك: «${esc(x.reply)}»</div>`;
+  return x.options ? `<button class="btn btn-ghost sm mt" onclick="tThxReply(${jsq(x.session_id)})">🤍 ${tG('ردّي على الشكر')}</button>` : '';
+}
+function tThxReply(sid) {
+  const x = (T.thanks || []).find(t => t.session_id === sid); if (!x?.options) return;
+  openModal('🤍 ' + tG('ردّي على الشكر'), `<div class="sub small mb">${tG('اختاري')} رد — هيوصل لولي أمر <b>${esc(x.student)}</b> تحت تقرير الحصة. رد واحد بس لكل شكر.</div>
+    <div class="list">${x.options.map(o => `<button class="card item t-thx-opt" onclick="tThxReplySend(${jsq(sid)}, '${o.code}')">${esc(o.text)}</button>`).join('')}</div>
+    <p class="sub small mt">🔒 الردود جاهزة عشان الخصوصية — التواصل كله عن طريق الإشراف.</p>`);
+}
+async function tThxReplySend(sid, code) {
+  if (T.preview) return showToast('ده عرض معاينة — المعلم هو اللي بيرد من حسابه');
+  try { const { data, error } = await sb.rpc('tutor_thanks_reply', { p_session: sid, p_code: code }); if (error) throw error;
+    const x = (T.thanks || []).find(t => t.session_id === sid); if (x) { x.reply = data; x.options = null; x.seen = true; }
+    closeModal(); tutorRender(); showToast('ردّك وصل لولي الأمر 🤍');
+  } catch (e) { showToast(dbError(e), true); }
 }
 async function tThanksSeen() {
   (T.thanks || []).forEach(x => x.seen = true); tutorRender();

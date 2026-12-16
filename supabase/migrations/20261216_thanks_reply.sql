@@ -1,0 +1,5 @@
+-- 🤍 رد المعلم على الشكر (اتنفذ على السيرفر): report_thanks.reply/reply_at
+-- _thx_reply_options(session): 5 جمل جاهزة بصيغة المعلم/ة واسم الطالب وجنسه (داخلية)
+-- tutor_thanks_list(): قايمة الشكر للمعلم + الرد + الاختيارات (بدل tutor_thanks_mine في الواجهة)
+-- tutor_thanks_reply(session, code): رد واحد بس، من الاختيارات بس — مفيش كتابة حرة
+-- parent_thank_replies(token): الردود لولي الأمر (بتظهر تحت التقرير)

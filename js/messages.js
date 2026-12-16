@@ -243,7 +243,7 @@ async function loadAttention() {
   try { const fu = await sb.rpc('students_need_followup'); state.followup = fu.data || []; } catch (e) { state.followup = []; }
   try { state.claims = await q(sb.from('payment_claims').select('*').eq('status', 'pending').order('created_at')); } catch (e) { state.claims = []; }
   try { state.selfAdded = await q(sb.from('sessions').select('*').eq('tutor_added', true).is('reviewed_at', null).order('scheduled_at')); } catch (e) { state.selfAdded = []; }
-  try { state.thanksAll = await q(sb.from('report_thanks').select('session_id,family_id,tutor_id,message,message_at,created_at').gte('created_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('created_at', { ascending: false })); } catch (e) { state.thanksAll = []; }
+  try { state.thanksAll = await q(sb.from('report_thanks').select('session_id,family_id,tutor_id,message,message_at,created_at,reply,reply_at').gte('created_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('created_at', { ascending: false })); } catch (e) { state.thanksAll = []; }
   state.thxMsgs = (state.thanksAll || []).filter(x => x.message && x.message_at && Date.now() - new Date(x.message_at) < 7 * 864e5).sort((a, b) => (b.message_at > a.message_at ? 1 : -1));
   try { state.hwFlagged = await q(sb.from('homework_submissions').select('*').eq('scan_status', 'flagged').order('submitted_at')); } catch (e) { state.hwFlagged = []; }
   try { state.nudgeReplies = await q(sb.from('tutor_nudges').select('*').not('reply', 'is', null).is('reply_seen_at', null).order('replied_at', { ascending: false })); } catch (e) { state.nudgeReplies = []; }
@@ -1299,5 +1299,5 @@ function thxRender() {
   const nMsg = L.filter(x => x.message).length;
   el.innerHTML = `<div class="sub small mb">${L.length} ${L.length === 1 ? 'شكر' : 'شكر'}${nMsg ? ` · ${nMsg} فيها كلام` : ''}</div><div class="list">${L.map(x => { const f = byId(state.families, x.family_id), t = byId(state.tutors, x.tutor_id), se = byId(allLoadedSessions(), x.session_id), st = se ? byId(state.students, se.student_id) : null;
     return `<div class="card item"><div class="small"><b>${esc(f?.name || '')}</b>${st ? ` · ${esc(st.name)}` : ''} → <b>${esc(t?.name || '')}</b>${se ? ` <span class="sub">· ${esc(se.subject || '')} ${fmtShortDate(se.scheduled_at)}</span>` : ''} <span class="sub">· ${ago(x.message_at || x.created_at)}</span></div>
-      ${x.message ? `<div class="mt" style="white-space:pre-wrap">💌 «${esc(x.message)}»</div>` : '<div class="sub small mt">💐 شكر من غير كلام</div>'}</div>`; }).join('') || '<div class="empty">مفيش</div>'}</div>`;
+      ${x.message ? `<div class="mt" style="white-space:pre-wrap">💌 «${esc(x.message)}»</div>` : '<div class="sub small mt">💐 شكر من غير كلام</div>'}${x.reply ? `<div class="sub small mt">🤍 رد المعلم: «${esc(x.reply)}» · ${ago(x.reply_at)}</div>` : ''}</div>`; }).join('') || '<div class="empty">مفيش</div>'}</div>`;
 }

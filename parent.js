@@ -28,7 +28,7 @@ function parentManifest(token) {
 }
 
 /* 👁 وضع المعاينة (?pv=1 من لوحة الإشراف): نفس التجربة بالظبط، بس مفيش أي حاجة بتتسجل ولا "آخر فتح" بيتغير */
-const PV_READ = new Set(['student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework']);
+const PV_READ = new Set(['parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework']);
 function portalPreviewGuard() {
   if (!PORTAL_PREVIEW || window._pvOn) return; window._pvOn = true;
   const rpc = sb.rpc.bind(sb);
@@ -95,6 +95,7 @@ async function parentRefresh() {
     try { const an = await sb.rpc('parent_announcements', { p_token: P.token }); P.ann = an.data || []; } catch (e) { P.ann = []; }
     if (data.finance) { try { const c = await sb.rpc('parent_claims', { p_token: P.token }); P.claims = c.data || []; } catch (e) { P.claims = []; } }
     if (data.finance) { try { const pm = await sb.rpc('parent_payment_methods', { p_token: P.token }); P.payMethods = pm.data || []; } catch (e) { P.payMethods = []; } }
+    try { const tr = await sb.rpc('parent_thank_replies', { p_token: P.token }); P.thxRep = {}; (tr.data || []).forEach(x => { P.thxRep[x.session_id] = x; if (x.has_message) (P.thankMsg ||= new Set()).add(x.session_id); }); } catch (e) { P.thxRep = {}; }
     try { const th = await sb.rpc('parent_thanked', { p_token: P.token }); P.thanked = new Set((th.data || []).map(x => typeof x === 'string' ? x : x.parent_thanked || Object.values(x)[0])); } catch (e) { P.thanked = new Set(); }
     P.tz = (typeof COUNTRIES !== 'undefined' && COUNTRIES[data.family.country]?.tz) || 'Asia/Dubai';
     if (typeof CURRICULA === 'undefined') window.CURRICULA = {};
@@ -202,7 +203,8 @@ function pThanksBtn(s) {
 function pThanksBtn0(s) {
   if (Date.now() - new Date(s.scheduled_at) > 60 * 864e5) return '';
   const done = P.thanked?.has(s.id);
-  return `<div class="mt row-gap" style="flex-wrap:wrap">${done ? `<button class="btn btn-ghost sm p-thx" disabled>💐 وصل شكركم للمعلم/ة</button>${P.thankMsg?.has(s.id) ? '' : `<button class="btn btn-ghost sm" onclick="parentThankForm(${jsq(s.id)})">💌 أضيفوا كلمة</button>`}`
+  const rp = P.thxRep?.[s.id]?.reply;
+  return `${rp ? `<div class="p-hw mt ok">🤍 <b>رد المعلم/ة على شكركم:</b> «${esc(rp)}»</div>` : ''}<div class="mt row-gap" style="flex-wrap:wrap">${done ? `<button class="btn btn-ghost sm p-thx" disabled>💐 وصل شكركم للمعلم/ة</button>${P.thankMsg?.has(s.id) ? '' : `<button class="btn btn-ghost sm" onclick="parentThankForm(${jsq(s.id)})">💌 أضيفوا كلمة</button>`}`
     : `<button class="btn btn-brand sm p-thx" onclick="parentThankForm(${jsq(s.id)})">💐 شكراً للمعلم/ة</button>`}</div>`;
 }
 // 💐 الشكر + كلمة اختيارية للمعلم (بتوصله في بوابته على طول — من غير أرقام أو حسابات)
