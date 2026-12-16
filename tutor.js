@@ -6,7 +6,7 @@ const T_URL_TAB = new URLSearchParams(location.search).get('t'); // ?t=avail م�
 const T = { me: null, tab: 'today', sessions: [], week: [], students: [], payouts: [], month: 0, monthRows: [] };
 
 /* ===== صيغة الكلام: البوابة مكتوبة بصيغة المؤنث، ولو المعلم راجل بنحوّل الكلمات دي لصيغة المذكر ===== */
-const T_MASC = [['كمّلي', 'كمّل'], ['سجلتيها', 'سجلتها'], ['شيليها', 'شيلها'], ['تشيلي', 'تشيل'], ['بتسجلي', 'بتسجل'], ['ماتنسيش', 'ماتنساش'], ['بتأكدي', 'بتأكد'], ['حدّثي', 'حدّث'], ['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
+const T_MASC = [['راجعيها', 'راجعها'], ['راجعيه', 'راجعه'], ['اعتمديه', 'اعتمده'], ['شيلي', 'شيل'], ['بعتيه', 'بعته'], ['كتبتيه', 'كتبته'], ['كمّلي', 'كمّل'], ['سجلتيها', 'سجلتها'], ['شيليها', 'شيلها'], ['تشيلي', 'تشيل'], ['بتسجلي', 'بتسجل'], ['ماتنسيش', 'ماتنساش'], ['بتأكدي', 'بتأكد'], ['حدّثي', 'حدّث'], ['مش محتاجة', 'مش محتاج'], ['مشغولة فيه', 'مشغول فيه'], ['عايزة', 'عايز'], ['معاكي', 'معاك'], ['عليكي', 'عليك'], ['ليكي', 'ليك'], ['بيكي', 'بيك'], ['انتي', 'انت'], ['إنتي', 'إنت'],
   ['اكتبيه', 'اكتبه'], ['واكتبي', 'واكتب'], ['اكتبي', 'اكتب'], ['تكتبي', 'تكتب'], ['بتكتبيها', 'بتكتبها'], ['اختاري', 'اختار'], ['وسجّلي', 'وسجّل'], ['سجّليها', 'سجّلها'], ['سجّلي', 'سجّل'], ['ماسجلتيش', 'ماسجلتش'],
   ['وابعتيه', 'وابعته'], ['ابعتيه', 'ابعته'], ['تبعتيه', 'تبعته'], ['ابعتي', 'ابعت'], ['انسخيه', 'انسخه'], ['انسخي', 'انسخ'], ['فعّليها', 'فعّلها'], ['فعّلي', 'فعّل'], ['تبلّغي', 'تبلّغ'], ['بلّغي', 'بلّغ'],
   ['ودوسي', 'ودوس'], ['دوسي', 'دوس'], ['وتقدري', 'وتقدر'], ['تقدري', 'تقدر'], ['وافتحي', 'وافتح'], ['افتحي', 'افتح'], ['أكدتي', 'أكدت'], ['أكّدي', 'أكّد'], ['أكدي', 'أكد'], ['ضيفي', 'ضيف'], ['اطلبي', 'اطلب'], ['طلبتي', 'طلبت'],
@@ -158,6 +158,7 @@ async function tutorRefresh() {
     try { const nn = await sb.rpc('tutor_nudges_mine'); T.nudges = nn.data || []; } catch (e) { T.nudges = []; }
     try { const ac = await sb.rpc('tutor_achievements'); T.ach = ac.data || null; } catch (e) { T.ach = null; }
     try { const th = await sb.rpc('tutor_thanks_mine'); T.thanks = th.data || []; } catch (e) { T.thanks = []; }
+    try { const pr = await sb.rpc('tutor_practice_mine'); T.practice = pr.data || []; } catch (e) { T.practice = []; }
     try { T.monthAcks = await q(sb.from('tutor_month_acks').select('*').eq('tutor_id', T.me.id)); } catch (e) { T.monthAcks = []; }
     await tAvailLoad();
     tutorRender();
@@ -269,6 +270,7 @@ function tutorRender() {
     el.innerHTML = `${(T.ann || []).filter(a => !(a.cta === 'link' && (T.students || []).length && T.students.every(r => r.meeting_link))).map(a => annCardHtml(a, 'tutor')).join('')}${(T.occ || []).map(o => o.kind === 'feature_avail' || o.kind === 'feature_newstu' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
       ${tNudgesHtml()}
       ${tThanksHtml()}
+      ${tPracticeHtml()}
       ${tQuestsHtml()}
       <div class="stats">
         <div class="card stat"><div class="v num">${fmtU(todayList.reduce((a, s) => a + tDur(s), 0) / 60)}</div><div class="l">حصص النهارده${todayList.length ? ` <span class="small">(${todayList.length} ${todayList.length === 1 ? 'لقاء' : 'لقاءات'})</span>` : ''}</div></div>
@@ -926,6 +928,54 @@ async function tThanksSeen() {
   (T.thanks || []).forEach(x => x.seen = true); tutorRender();
   try { await sb.rpc('tutor_thanks_seen'); } catch (e) {}
 }
+/* ===== 🎯 تمرين بعد الحصة: صقّور بيعمل أسئلة من تقريرك → تراجعيها بضغطة → توصل للطالب في البوابة ===== */
+function tPracticeHtml() {
+  const pr = T.practice || [], drafts = pr.filter(x => x.status === 'draft'), res = pr.filter(x => x.status === 'approved' && (x.results || []).length).slice(0, 4);
+  if (!drafts.length && !res.length) return '';
+  const when = x => x.session_at ? new Date(x.session_at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }) : '';
+  return `<div class="card item t-prac">
+    ${drafts.length ? `<div class="item-head"><div><b>🎯 ${drafts.length === 1 ? 'تمرين جاهز لطالبك' : `${drafts.length} تمارين جاهزة لطلابك`}</b>
+      <div class="sub small">صقّور عمل أسئلة من تقريرك واتأكد من إجاباتها — راجعيها بضغطة وتوصل للطالب يحلها في البوابة 🧠</div>
+      ${drafts.slice(0, 4).map(x => `<div class="small mt">📘 <b>${esc(x.students || '')}</b> — ${esc(x.title || x.subject || '')} <span class="sub">(${esc(when(x))})</span></div>`).join('')}</div>
+      <button class="btn btn-brand sm" onclick="tPracticeReview(${jsq(drafts[0].id)})">راجعيه 👀</button></div>` : ''}
+    ${res.length ? `<div class="${drafts.length ? 'mt' : ''}"><b class="small">🧠 نتايج التمارين</b>${res.map(x => (x.results || []).map(r => `<div class="small">${r.done >= r.total ? (r.score === r.total ? '🌟' : r.score >= r.total * 0.6 ? '👍' : '💪') : '⏳'} <b>${esc(r.name)}</b> — ${esc(x.title || '')}: <b class="num">${r.score}/${r.total}</b>${r.done < r.total ? ` <span class="sub">(لسه بيحل)</span>` : ''}</div>`).join('')).join('')}</div>` : ''}
+  </div>`;
+}
+function tPracticeReview(id) {
+  const x = (T.practice || []).find(p => p.id === id); if (!x) return;
+  window._prx = { id, keep: (x.questions || []).map(() => true) };
+  const L = ['أ', 'ب', 'ج', 'د'], en = /[A-Za-z]{3}/.test((x.questions || [])[0]?.q || '');
+  const qHtml = (q, i) => `<div class="card mb t-pq" id="pq${i}" style="padding:10px" dir="${en ? 'ltr' : 'rtl'}">
+    <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-start"><b>${i + 1}. ${esc(q.q)}</b>
+      <button class="btn btn-ghost sm" dir="rtl" onclick="tPracticeToggle(${i})" title="شيلي السؤال ده">🗑</button></div>
+    ${(q.options || []).map((o, k) => `<div class="small" style="margin:3px 0;padding:4px 8px;border-radius:8px;${k === q.answer ? 'background:rgba(16,185,129,.15);font-weight:700' : ''}">${en ? 'ABCD'[k] : L[k]}) ${esc(o)} ${k === q.answer ? '✅' : ''}</div>`).join('')}
+    ${q.explain ? `<div class="sub small mt">💡 ${esc(q.explain)}</div>` : ''}</div>`;
+  openModal('🎯 تمرين بعد الحصة', tG(`<div class="mb"><b>${esc(x.title || '')}</b><div class="sub small">${esc(x.students || '')} · ${esc(x.subject || '')}${x.topic ? ' · ' + esc(x.topic) : ''}</div></div>
+    <div class="sub small mb">✅ صقّور عمل الأسئلة دي من تقريرك وحلّها تاني لوحده عشان يتأكد إن كل إجابة صح. راجعيها بسرعة: لو سؤال مش مناسب دوسي 🗑 يتشال.</div>
+    ${(x.questions || []).map(qHtml).join('')}
+    <div class="modal-foot" style="flex-wrap:wrap">
+      <button class="btn btn-brand" onclick="tPracticeDecide('approve')">✅ تمام — ابعتيه للطالب</button>
+      <button class="btn btn-ghost" onclick="tPracticeDecide('regen')">🔄 أسئلة تانية</button>
+      <button class="btn btn-ghost" onclick="tPracticeDecide('reject')">مش محتاجين تمرين للحصة دي</button>
+    </div>`));
+}
+function tPracticeToggle(i) {
+  const st = window._prx; st.keep[i] = !st.keep[i];
+  const el = document.getElementById('pq' + i); if (el) { el.style.opacity = st.keep[i] ? '' : '.35'; el.style.textDecoration = st.keep[i] ? '' : 'line-through'; }
+}
+async function tPracticeDecide(action) {
+  const st = window._prx, x = (T.practice || []).find(p => p.id === st.id); if (!x) return;
+  const kept = (x.questions || []).filter((_, i) => st.keep[i]);
+  if (action === 'approve' && kept.length < 2) return showToast(tG('سيبي سؤالين على الأقل'), true);
+  try {
+    const { error } = await sb.rpc('tutor_practice_decide', { p_set: st.id, p_action: action, p_questions: action === 'approve' && kept.length !== (x.questions || []).length ? kept : null });
+    if (error) throw error;
+    closeModal(); await tutorRefresh();
+    if (action === 'approve') tCelebrate({ big: '🎯', title: 'التمرين وصل للطالب ✓', sub: `${x.students || 'الطالب'} هيلاقيه في البوابة بتاعته — وهتشوفي نتيجته هنا 🌷` });
+    else if (action === 'regen') showToast('⏳ صقّور بيعمل أسئلة جديدة — هتلاقيها هنا كمان دقيقة');
+    else showToast('تمام ✓');
+  } catch (e) { showToast(dbError(e), true); }
+}
 /* ===== لحظات الإنجاز (زي ديولينجو): 🔥 السلسلة فوق + 🎯 مهام النهارده + 🎉 احتفال ===== */
 function tStreakPill() {
   const n = T.ach?.streak || 0, host = document.querySelector('#view-tutor .top-actions'); if (!host) return;
@@ -945,6 +995,8 @@ function tQuests() {
   const wk = dateStr(new Date(Date.now() - 6 * 864e5)), lastW = occ.filter(x => dateStr(new Date(x.scheduled_at)) === wk).length;
   let skip = false; try { skip = localStorage.getItem('tq_none_' + tmr) === '1'; } catch (e) {}
   if (!tmrS.length && lastW && !T.preview) q.push({ i: '📌', t: `سجّلي حصص بكرة (الأسبوع اللي فات كان عندك ${lastW})`, d: skip ? 1 : 0, n: 1, go: 'tutorPickForAdd()', none: tmr });
+  const prD = (T.practice || []).filter(x => x.status === 'draft');
+  if (prD.length) q.push({ i: '🎯', t: `راجعي تمارين الطلاب (${prD.length})`, d: 0, n: 1, go: `tPracticeReview(${jsq(prD[0].id)})` });
   if (T.ach?.month && !T.ach.month.avail_fresh) q.push({ i: '📅', t: 'حدّثي مواعيدك المتاحة', d: 0, n: 1, go: "T.tab='avail'; tutorRender()" });
   return q;
 }

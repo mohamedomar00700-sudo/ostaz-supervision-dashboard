@@ -28,7 +28,7 @@ function parentManifest(token) {
 }
 
 /* 👁 وضع المعاينة (?pv=1 من لوحة الإشراف): نفس التجربة بالظبط، بس مفيش أي حاجة بتتسجل ولا "آخر فتح" بيتغير */
-const PV_READ = new Set(['parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework']);
+const PV_READ = new Set(['student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework']);
 function portalPreviewGuard() {
   if (!PORTAL_PREVIEW || window._pvOn) return; window._pvOn = true;
   const rpc = sb.rpc.bind(sb);
@@ -90,6 +90,7 @@ async function parentRefresh() {
     }
     P.data = data;
     try { const oc = await sb.rpc('parent_occasions', { p_token: P.token }); P.occ = oc.data || []; } catch (e) { P.occ = []; }
+    try { const pp = await sb.rpc('parent_practice', { p_token: P.token }); P.pprac = pp.data || []; } catch (e) { P.pprac = []; }
     try { const an = await sb.rpc('parent_announcements', { p_token: P.token }); P.ann = an.data || []; } catch (e) { P.ann = []; }
     if (data.finance) { try { const c = await sb.rpc('parent_claims', { p_token: P.token }); P.claims = c.data || []; } catch (e) { P.claims = []; } }
     if (data.finance) { try { const pm = await sb.rpc('parent_payment_methods', { p_token: P.token }); P.payMethods = pm.data || []; } catch (e) { P.payMethods = []; } }
@@ -178,8 +179,18 @@ function pReportHtml(r) {
   return `${r.topics ? `<div class="small mt">📚 <b>تم شرح:</b> ${esc(r.topics)}</div>` : ''}${r.homework ? `<div class="small">✏️ <b>الواجب:</b> ${esc(r.homework)}</div>` : ''}${r.level ? `<div class="small">⭐ <b>مستوى الطالب:</b> ${esc(P_LEVEL[r.level] || r.level)}</div>` : ''}${r.focus ? `<div class="small">🎯 <b>يحتاج التركيز على:</b> ${esc(r.focus)}</div>` : ''}${r.hw_done && P_HW[r.hw_done] ? `<div class="small">${P_HW[r.hw_done]}</div>` : ''}`;
 }
 /* 💐 شكراً للمعلم/ة — بتوصله في البوابة بتاعته من غير أي تواصل مباشر */
+// 🎯 تمرين الحصة (لو المعلم اعتمده): نتيجة الطالب أو إنه لسه مستني يتحل
+function pPracLine(s) {
+  const x = (P.pprac || []).find(p => p.session_id === s.id && p.student_id === s.student_id) || (P.pprac || []).find(p => p.session_id === s.id);
+  if (!x) return '';
+  const st = x.score === x.total ? '⭐⭐⭐' : x.score >= x.total * 0.6 ? '⭐⭐' : '⭐';
+  return `<div class="p-prac mt">🎯 <b>تمرين الحصة</b>${x.title ? ` · ${esc(x.title)}` : ''}: ${x.done >= x.total ? `حلّ <b class="num">${x.score}/${x.total}</b> ${st}` : x.done ? `بدأ يحل (${x.done}/${x.total})` : '<span class="sub">مستني يتحل في بوابة الطالب 📲</span>'}</div>`;
+}
 function pThanksBtn(s) {
   if (!s.report || s.report.attended === false || s.status !== 'done') return '';
+  return pPracLine(s) + pThanksBtn0(s);
+}
+function pThanksBtn0(s) {
   if (Date.now() - new Date(s.scheduled_at) > 60 * 864e5) return '';
   const done = P.thanked?.has(s.id);
   return `<div class="mt"><button class="btn ${done ? 'btn-ghost' : 'btn-brand'} sm p-thx" ${done ? 'disabled' : `onclick="parentThank(${jsq(s.id)}, this)"`}>${done ? '💐 وصل شكركم للمعلم/ة' : '💐 شكراً للمعلم/ة'}</button></div>`;
@@ -474,7 +485,16 @@ function parentExit() {
 const P_LEVEL = { excellent: 'ممتاز 🌟', good: 'جيد 👍', average: 'متوسط', needs: 'يحتاج متابعة' };
 const P_HW = { done: '✅ أنجز الواجب السابق', partial: '🟡 أنجز جزءاً من الواجب', not: '❌ لم يُنجز الواجب السابق' };
 const G_LEVELS = [[0, 'مبتدئ', '🌱'], [100, 'مجتهد', '📘'], [300, 'متميز', '⭐'], [600, 'نجم', '🌟'], [1000, 'بطل', '🏆'], [1600, 'أسطورة', '👑'], [2500, 'عبقري', '💎']];
+// 🎯 إحصائيات التمارين للطالب ده: pq = إجابات صح، ps = تمارين خلّصها
+function pPracStats(kidId) {
+  let pq = 0, ps = 0;
+  if (P.mode === 'student') (P.practice || []).forEach(x => { const a = x.answers || []; pq += a.filter(y => y.correct).length; if (a.length && a.length >= (x.questions || []).length) ps++; });
+  else (P.pprac || []).filter(x => x.student_id === kidId).forEach(x => { pq += x.score || 0; if (x.done && x.done >= x.total) ps++; });
+  return { pq, ps };
+}
 const G_BADGES = [
+  { id: 'q1', icon: '🧠', name: 'أول تمرين', desc: 'خلّص أول تمرين بعد الحصة', test: g => g.ps >= 1 },
+  { id: 'q30', icon: '🎯', name: 'قنّاص', desc: '30 إجابة صح في التمارين', test: g => g.pq >= 30, prog: g => [g.pq, 30] },
   { id: 's1', icon: '🌱', name: 'أول خطوة', desc: 'أول حصة مع الأكاديمية', test: g => g.units >= 0.5 },
   { id: 's10', icon: '🔟', name: '10 حصص', desc: 'أكمل 10 حصص', test: g => g.units >= 10, prog: g => [g.units, 10] },
   { id: 's25', icon: '🥉', name: '25 حصة', desc: 'أكمل 25 حصة', test: g => g.units >= 25, prog: g => [g.units, 25] },
@@ -491,7 +511,8 @@ const G_BADGES = [
 ];
 function pGame(kidId, until) {
   const H = (P.data.history || []).filter(h => h[1] === kidId && (!until || h[0] < until));
-  const g = { units: 0, n: 0, streak: 0, best: 0, stars: 0, xp: 0, subj: {}, months: {}, goldMonths: 0, topSubj: 0, earned: {} };
+  const g = { units: 0, n: 0, streak: 0, best: 0, stars: 0, xp: 0, subj: {}, months: {}, goldMonths: 0, topSubj: 0, earned: {}, ...pPracStats(kidId) };
+  g.xp += g.pq * 2; // 🎯 كل إجابة صح في تمرين = 2 نقطة
   const curK = pMonthKey(new Date().toISOString());
   for (const [at, , subj, min, att, hw] of H) {
     const u = (Number(min) || 60) / 60, mk = pMonthKey(at), m = g.months[mk] ||= { units: 0, n: 0, abs: 0, stars: 0 };
@@ -550,6 +571,7 @@ async function studentRefresh() {
     const { data, error } = await sb.rpc('student_portal', { p_token: P.token }); if (error) throw error;
     if (!data) { try { localStorage.removeItem('ostaz_student_token'); } catch (e) {} el.innerHTML = '<div class="card empty">الرابط ده مبقاش شغال — اطلب من بابا أو ماما رابط جديد 🙏</div>'; return; }
     P.data = data; P.tz = (typeof COUNTRIES !== 'undefined' && COUNTRIES[data.family.country]?.tz) || 'Asia/Dubai';
+    try { const pr = await sb.rpc('student_practice', { p_token: P.token }); P.practice = pr.data || []; } catch (e) { P.practice = []; }
     document.getElementById('parent-family').textContent = data.kids[0]?.name || '';
     parentRender();
   } catch (e) { el.innerHTML = `<div class="card empty">تعذر التحميل — اتأكد من الإنترنت وحدّث الصفحة.<br><span class="sub small">${esc(e.message || String(e))}</span></div>`; }
@@ -620,6 +642,7 @@ function sHome() {
       <div class="s-stat badge"><span>🏅</span><b>${earned.length}</b><small>وسام</small></div>
     </div>
     ${hero}
+    ${sPracticeHtml()}
     <div class="s-card s-level"><div class="s-lv-head"><span class="s-lv-ic">${L.icon}</span><div><small>المستوى ${L.i + 1}</small><b>${esc(L.name)}</b></div>
       <span class="s-lv-next">${L.to ? `${G_LEVELS[L.i + 1][2]} ${esc(G_LEVELS[L.i + 1][1])}` : '👑 القمة!'}</span></div>
       <div class="s-bar"><span style="width:${pct}%"></span></div>
@@ -633,6 +656,83 @@ function sHome() {
       <button class="s-btn s-btn-sm" onclick="parentCertificate(${jsq(k.id)}); sChime('tap')">📜 شهادة الشهر</button></div>` : ''}
     <div class="s-card">${pJourneyHtml(k)}</div>
     ${rest.length ? `<div class="s-card"><b>📅 الحصص الجاية</b>${rest.map(s => `<div class="s-row"><span class="s-chip">${esc(s.subject || 'حصة')}</span><span>${esc(pDayLabel(s.scheduled_at))}</span><b>${esc(fmtTime(s.scheduled_at, P.tz))}</b></div>`).join('')}</div>` : ''}`;
+}
+/* ---------- 🎯 تمرين بعد الحصة (زي ديولينجو): سؤال سؤال + تصحيح فوري + نجوم ---------- */
+const sPracDone = x => (x.answers || []).length >= (x.questions || []).length;
+function sPracticeHtml() {
+  const L = P.practice || [], open = L.filter(x => !sPracDone(x)), done = L.filter(sPracDone).slice(0, 5);
+  if (!L.length) return '';
+  const stars = x => { const c = (x.answers || []).filter(a => a.correct).length, n = (x.questions || []).length; return c === n ? 3 : c >= n * 0.6 ? 2 : 1; };
+  return `${open.map(x => { const a = (x.answers || []).length, n = (x.questions || []).length;
+      return `<div class="s-card s-prac"><div class="s-prac-ic">🎯</div><div style="flex:1"><small>${a ? 'كمّل التمرين' : 'تمرين جديد!'} · ${esc(x.subject || '')}</small><b>${esc(x.title || 'تمرين الحصة')}</b>
+        <div class="sub small">${n} أسئلة على حصة ${esc(pDate(x.session_at, { weekday: 'long' }))} مع ${esc(x.tutor_name || '')} · كل إجابة صح = ⚡2</div>
+        ${a ? `<div class="s-bar thin"><span style="width:${Math.round(a / n * 100)}%"></span></div>` : ''}
+        <button class="s-btn s-btn-go" style="margin-top:8px" onclick="sQuizStart(${jsq(x.id)}); sChime('tap')">${a ? 'كمّل 🚀' : 'يلا نحل! 🚀'}</button></div></div>`; }).join('')}
+    ${done.length ? `<div class="s-card"><b>🧠 تمارينك</b>${done.map(x => { const c = (x.answers || []).filter(a => a.correct).length;
+      return `<div class="s-row" style="cursor:pointer" onclick="sQuizReview(${jsq(x.id)})"><span class="s-chip">${esc(x.subject || '')}</span><span style="flex:1">${esc(x.title || '')}</span><b>${'⭐'.repeat(stars(x))}<span class="sub small"> ${c}/${(x.questions || []).length}</span></b></div>`; }).join('')}</div>` : ''}`;
+}
+function sQuizStart(id) {
+  const x = (P.practice || []).find(p => p.id === id); if (!x) return;
+  const answered = new Set((x.answers || []).map(a => a.qi)), i = (x.questions || []).findIndex((_, k) => !answered.has(k));
+  window._sq = { id, i: i < 0 ? 0 : i, busy: false };
+  let el = document.getElementById('s-quiz'); if (!el) { el = document.createElement('div'); el.id = 's-quiz'; el.className = 's-quiz'; document.body.appendChild(el); }
+  el.classList.remove('hidden'); document.body.style.overflow = 'hidden'; sQuizRender();
+}
+function sQuizClose() { const el = document.getElementById('s-quiz'); if (el) el.classList.add('hidden'); document.body.style.overflow = ''; window._sq = null; parentRender(); }
+function sQuizRender(fb) {
+  const st = window._sq, x = (P.practice || []).find(p => p.id === st?.id), el = document.getElementById('s-quiz'); if (!x || !el) return;
+  const Q = x.questions || [], n = Q.length, q = Q[st.i], en = /[A-Za-z]{3}/.test(q?.q || ''), ans = (x.answers || []).find(a => a.qi === st.i);
+  const doneN = (x.answers || []).length;
+  el.innerHTML = `<div class="s-quiz-in" dir="rtl">
+    <div class="s-quiz-top"><button class="s-quiz-x" onclick="sQuizClose()" aria-label="إغلاق">✕</button>
+      <div class="s-bar" style="flex:1;margin:0"><span style="width:${Math.round(doneN / n * 100)}%"></span></div><b class="num">${Math.min(st.i + 1, n)}/${n}</b></div>
+    <div class="s-quiz-q" dir="${en ? 'ltr' : 'rtl'}">${esc(q.q)}</div>
+    <div class="s-quiz-opts" dir="${en ? 'ltr' : 'rtl'}">${(q.options || []).map((o, k) => { const cls = ans ? (k === ans.answer ? 'ok' : k === ans.choice ? 'bad' : 'dim') : '';
+      return `<button class="s-opt ${cls}" ${ans ? 'disabled' : ''} onclick="sQuizPick(${k})"><span class="s-opt-k">${en ? 'ABCD'[k] : ['أ', 'ب', 'ج', 'د'][k]}</span><span>${esc(o)}</span></button>`; }).join('')}</div>
+    ${ans ? `<div class="s-quiz-fb ${ans.correct ? 'ok' : 'bad'}"><b>${ans.correct ? ['👏 برافو!', '🌟 ممتاز!', '🎉 صح كده!', '💯 تمام التمام!'][st.i % 4] : '💪 ولا يهمك — الإجابة الصح متعلّمة بالأخضر'}</b>
+      ${ans.explain ? `<div class="small" dir="${en ? 'ltr' : 'rtl'}">${esc(ans.explain)}</div>` : ''}
+      <button class="s-btn s-btn-go" onclick="sQuizNext()">${doneN >= n ? 'شوف نتيجتك 🏆' : 'كمّل ➜'}</button></div>` : ''}
+  </div>`;
+}
+async function sQuizPick(k) {
+  const st = window._sq; if (!st || st.busy) return; st.busy = true;
+  const x = (P.practice || []).find(p => p.id === st.id);
+  document.querySelectorAll('#s-quiz .s-opt').forEach((b, j) => { b.disabled = true; if (j === k) b.classList.add('picked'); });
+  try {
+    const { data, error } = await sb.rpc('student_practice_answer', { p_token: P.token, p_set: st.id, p_qi: st.i, p_choice: k });
+    if (error) throw error;
+    const d = data || { answer: k, correct: true, explain: '' }; // معاينة
+    (x.answers ||= []).push({ qi: st.i, choice: k, correct: !!d.correct, answer: d.answer, explain: d.explain });
+    sChime(d.correct ? 'win' : 'tap'); if (!d.correct && navigator.vibrate) try { navigator.vibrate(120); } catch (e) {}
+    sQuizRender();
+  } catch (e) { showToast('مش قادر أوصل — اتأكد من النت وجرّب تاني', true); document.querySelectorAll('#s-quiz .s-opt').forEach(b => b.disabled = false); }
+  st.busy = false;
+}
+function sQuizNext() {
+  const st = window._sq, x = (P.practice || []).find(p => p.id === st.id), n = (x.questions || []).length;
+  const answered = new Set((x.answers || []).map(a => a.qi)), nx = (x.questions || []).findIndex((_, k) => !answered.has(k));
+  if (nx >= 0) { st.i = nx; return sQuizRender(); }
+  const c = (x.answers || []).filter(a => a.correct).length, stars = c === n ? 3 : c >= n * 0.6 ? 2 : 1;
+  const el = document.getElementById('s-quiz');
+  el.innerHTML = `<div class="s-quiz-in s-quiz-end" dir="rtl">
+    <div>${sMascot(130, 'sq-happy')}</div>
+    <div class="s-quiz-stars">${[1, 2, 3].map(i => `<span class="${i <= stars ? 'on' : ''}" style="animation-delay:${i * 0.25}s">⭐</span>`).join('')}</div>
+    <h2>${stars === 3 ? 'كله صح! إنت بطل 🏆' : stars === 2 ? 'شغل حلو جداً 👏' : 'كويس إنك جرّبت 💪'}</h2>
+    <div class="s-quiz-score"><b class="num">${c}</b> من <b class="num">${n}</b> إجابات صح · <span class="s-xp">+${c * 2} ⚡</span></div>
+    <div class="sub">${stars === 3 ? 'المعلم وبابا وماما هيشوفوا نتيجتك 😎' : 'راجع الإجابات اللي اتلونت بالأخضر — المرة الجاية هتجيبها كلها 🌟'}</div>
+    <button class="s-btn s-btn-go" style="margin-top:16px" onclick="sQuizClose()">تمام 🎉</button></div>`;
+  sChime(stars === 3 ? 'level' : 'win');
+  if (stars >= 2) { const cf = document.createElement('div'); cf.className = 't-cel-conf'; const colors = ['#ff9600', '#58cc02', '#1cb0f6', '#ff4b4b', '#ce82ff', '#ffc800'];
+    cf.innerHTML = Array.from({ length: stars === 3 ? 48 : 24 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 6]};animation-delay:${(Math.random() * .6).toFixed(2)}s;animation-duration:${(1.8 + Math.random()).toFixed(2)}s"></i>`).join(''); el.prepend(cf); }
+  try { navigator.vibrate?.([30, 40, 60]); } catch (e) {}
+}
+function sQuizReview(id) {
+  const x = (P.practice || []).find(p => p.id === id); if (!x) return;
+  window._sq = { id, i: 0, busy: false };
+  let el = document.getElementById('s-quiz'); if (!el) { el = document.createElement('div'); el.id = 's-quiz'; el.className = 's-quiz'; document.body.appendChild(el); }
+  el.classList.remove('hidden'); document.body.style.overflow = 'hidden';
+  const nav = () => { sQuizRender(); const fb = el.querySelector('.s-quiz-fb .s-btn'); if (fb) { const n = (x.questions || []).length; fb.textContent = window._sq.i + 1 < n ? 'السؤال اللي بعده ➜' : 'خلاص ✓'; fb.onclick = () => { if (window._sq.i + 1 < n) { window._sq.i++; nav(); } else sQuizClose(); }; } };
+  nav();
 }
 function sCelebrate({ title, sub, kind }) {
   if (typeof tCelebrate !== 'function') return;

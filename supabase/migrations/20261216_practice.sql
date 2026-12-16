@@ -1,0 +1,7 @@
+-- 🎯 تمرين بعد الحصة (practice_sets / practice_answers) — اتطبق على قاعدة البيانات بالـ MCP:
+--  practice_sets(session_id unique, tutor_id, student_ids[], subject, grade, title, topic, questions jsonb, status pending|draft|approved|rejected|failed, note, attempts, queued_at)
+--  practice_answers(set_id, student_id, qi, choice, correct) — الإجابة الأولى بس هي اللي بتتحسب
+--  trg_practice_request على session_reports → practice-gen (edge) يعمل 7 أسئلة ويتحقق منها بحل تاني ويسيب 5 → draft
+--  tutor_practice_mine / tutor_practice_decide(approve|reject|regen) — المعلم يراجع
+--  student_practice(token) من غير الإجابات / student_practice_answer(token,set,qi,choice) تصحيح فوري من السيرفر
+--  parent_practice(token) نتايج ولي الأمر · practice_retry() + cron practice-retry كل 10 دقايق لو Gemini زحمة

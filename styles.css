@@ -627,3 +627,38 @@ body.kid .btn-ghost{color:#1a1d21;border-color:#d7dde6;background:#fff}
 body.kid .topbar .b-title,body.kid .topbar .sub{color:#1a1d21}
 body.kid .g-card{background:linear-gradient(135deg,#fff8e8,#eef4ff)!important;border-color:#ffe2a3!important}
 body.kid .modal-box,body.kid .modal .card{color:#1a1d21}
+/* 🎯 تمرين بعد الحصة — بوابة الطالب (ديولينجو) + كارت المعلم */
+.t-prac{border-inline-start:4px solid #1cb0f6}
+.s-prac{display:flex;gap:12px;align-items:flex-start;border:2px solid #1cb0f6;background:linear-gradient(135deg,#eaf7ff,#fff)}
+.s-prac-ic{font-size:40px;line-height:1;animation:sqbob 2s ease-in-out infinite}
+.s-prac small{display:block;color:#1899d6;font-weight:800}.s-prac b{font-size:18px}
+@keyframes sqbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.s-quiz{position:fixed;inset:0;z-index:9000;background:#fff;color:#3c3c3c;overflow:auto;display:flex;justify-content:center}
+.s-quiz.hidden{display:none}
+.s-quiz-in{width:min(560px,100%);padding:14px 16px 28px;display:flex;flex-direction:column;gap:14px;position:relative}
+.s-quiz-top{display:flex;align-items:center;gap:12px}
+.s-quiz-x{border:0;background:none;font-size:22px;color:#afafaf;cursor:pointer;padding:4px 8px}
+.s-quiz-q{font-family:Cairo,inherit;font-weight:800;font-size:22px;line-height:1.5;margin-top:8px}
+.s-quiz-opts{display:flex;flex-direction:column;gap:10px}
+.s-opt{display:flex;align-items:center;gap:12px;width:100%;text-align:start;font:inherit;font-size:17px;font-weight:700;color:#3c3c3c;background:#fff;border:2px solid #e5e5e5;border-bottom-width:4px;border-radius:16px;padding:14px;cursor:pointer;transition:transform .08s}
+.s-opt:active{transform:translateY(2px);border-bottom-width:2px}
+.s-opt-k{flex:none;width:30px;height:30px;border-radius:9px;border:2px solid #e5e5e5;display:flex;align-items:center;justify-content:center;font-size:14px;color:#afafaf}
+.s-opt.picked{border-color:#84d8ff;background:#ddf4ff}
+.s-opt.ok{border-color:#58cc02;background:#d7ffb8;color:#58a700}.s-opt.ok .s-opt-k{border-color:#58cc02;color:#58a700}
+.s-opt.bad{border-color:#ff4b4b;background:#ffdfe0;color:#ea2b2b;animation:sqshake .35s}.s-opt.bad .s-opt-k{border-color:#ff4b4b;color:#ea2b2b}
+.s-opt.dim{opacity:.5}.s-opt:disabled{cursor:default}
+@keyframes sqshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.s-quiz-fb{border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:8px;animation:tcp .35s cubic-bezier(.2,1.6,.4,1)}
+.s-quiz-fb.ok{background:#d7ffb8;color:#58a700}.s-quiz-fb.bad{background:#ffdfe0;color:#ea2b2b}
+.s-quiz-fb b{font-family:Cairo,inherit;font-size:20px}
+.s-quiz-fb .small{color:#3c3c3c}
+.s-quiz-fb.bad .s-btn-go{background:#ff4b4b;box-shadow:0 5px 0 #ea2b2b}.s-quiz-fb .s-btn-go{animation:none;margin-top:4px}
+.s-quiz-end{align-items:center;text-align:center;justify-content:center;min-height:90vh;overflow:hidden}
+.s-quiz-end h2{font-family:Cairo,inherit;font-weight:800;margin:4px 0}
+.s-quiz-stars{display:flex;gap:6px;font-size:52px}
+.s-quiz-stars span{filter:grayscale(1) opacity(.3);transform:scale(.6)}
+.s-quiz-stars span.on{filter:none;animation:sqstar .5s cubic-bezier(.2,1.8,.4,1) forwards}
+@keyframes sqstar{from{transform:scale(.2) rotate(-30deg)}to{transform:scale(1) rotate(0)}}
+.s-quiz-score{font-size:18px}.s-quiz-score b{font-size:26px;color:#58cc02}
+.s-xp{color:#ff9600;font-weight:800}
+.p-prac{background:rgba(28,176,246,.08);border-radius:10px;padding:6px 10px;font-size:13.5px}
