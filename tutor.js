@@ -1072,7 +1072,7 @@ async function tHwOpen(id) {
     el.innerHTML = (data || []).map(f => { const k = tHwKind(f.path || ''); if (!f.signedUrl) return '';
       return k === 'audio' ? `<audio controls preload="metadata" src="${esc(f.signedUrl)}" style="width:100%;margin:4px 0"></audio>`
         : k === 'pdf' ? `<a class="btn btn-ghost sm" target="_blank" rel="noopener" href="${esc(f.signedUrl)}">📄 افتح الملف</a>`
-        : `<a href="${esc(f.signedUrl)}" target="_blank" rel="noopener"><img src="${esc(f.signedUrl)}" alt="حل الواجب" loading="lazy"></a>`; }).join('') || '<div class="sub small">مفيش ملفات</div>';
+        : `<a href="${esc(f.signedUrl)}" target="_blank" rel="noopener"><img src="${esc(f.signedUrl)}" alt="حل الواجب" loading="lazy"></a>`; }).join('') || ((x.files || []).length ? '<div class="neg small">⚠️ الملف موجود بس مش قادر يفتح دلوقتي — اقفلي وافتحي تاني، ولو فضل كده بلّغي الإشراف</div>' : '<div class="sub small">مفيش ملفات</div>');
   } catch (e) { const el = document.getElementById('thw-files'); if (el) el.innerHTML = `<div class="neg small">مش قادر أفتح الملفات: ${esc(e.message || String(e))}</div>`; }
 }
 async function tHwReview(st) {
