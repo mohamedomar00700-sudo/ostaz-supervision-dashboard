@@ -117,7 +117,7 @@ async function tAttachFamily(rows, from, to) {
 async function tPreviewExtraStudents() {
   try {
     const rows = await q(sb.from('sessions').select('student_id,subject,meeting_link,tutor_cost_egp,scheduled_at,status,kind').eq('tutor_id', T.preview)
-      .gte('scheduled_at', new Date(Date.now() - 60 * 864e5).toISOString()).order('scheduled_at', { ascending: false }));
+      .gte('scheduled_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('scheduled_at', { ascending: false }));
     const seen = new Set(), out = [];
     rows.filter(r => !String(r.status).startsWith('cancelled') && r.kind !== 'trial' && !state.plans.some(p => p.tutor_id === T.preview && p.student_id === r.student_id)).forEach(r => {
       const k = r.student_id + '|' + (r.subject || ''); if (seen.has(k)) return; seen.add(k);
@@ -156,7 +156,8 @@ async function tutorRefresh() {
       T.payouts = po.map(p => ({ ...p, paid_at: p.paid_at || p.created_at }));
       try { const nowI = new Date().toISOString(); T.occ = await q(sb.from('occasions').select('*').eq('target', 'tutor').eq('tutor_id', T.preview).is('seen_at', null).lte('show_from', nowI).gte('show_until', nowI).order('created_at', { ascending: false }).limit(3)); } catch (e) { T.occ = []; }
       try { T.reports = await q(sb.from('session_reports').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString())); } catch (e) { T.reports = []; }
-      T.students = state.plans.filter(p => p.tutor_id === T.preview).map(p => { const st = byId(state.students, p.student_id) || {};
+      const _act = p => !p.ended_at && ((Date.now() - new Date(p.created_at) < 30 * 864e5) || allLoadedSessions().concat(w, m).some(x => x.student_id === p.student_id && x.tutor_id === p.tutor_id && !String(x.status).startsWith('cancelled') && Date.now() - new Date(x.scheduled_at) < 30 * 864e5));
+      T.students = state.plans.filter(p => p.tutor_id === T.preview && _act(p)).map(p => { const st = byId(state.students, p.student_id) || {};
         return { student_id: p.student_id, student_name: st.name, grade: st.grade_level, en: typeof isEN === 'function' ? isEN(p.student_id, p.subject) : (!!st.curriculum && st.curriculum !== 'arabic'), subject: p.subject, meeting_link: p.meeting_link, rate: p.tutor_rate_egp ?? byId(state.tutors, T.preview)?.default_rate_egp, weekly: p.weekly_sessions }; })
         .concat(await tPreviewExtraStudents())
         .sort((a, b) => (a.student_name || '').localeCompare(b.student_name || '', 'ar'));

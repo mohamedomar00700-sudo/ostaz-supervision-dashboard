@@ -70,7 +70,7 @@ function renderFamilies() {
         ${studs.map(s => `<button class="stu-row" onclick="openStudentProfile(${jsq(s.id)})">
           <div class="stu-top"><b>${esc(s.name)}</b><span class="num">${s.default_price != null ? `${fmt(s.default_price)} ${esc(f.currency)}<span class="sub small">/ساعة</span>${s.price_tentative ? ' <span class="warn-txt small" style="cursor:pointer" onclick="event.stopPropagation(); openPendingRates()">💰 مؤقت</span>' : ''}` : '<span class="neg">بدون سعر</span>'}</span></div>
           <div class="sub small">${esc(s.grade_level)} · ${esc(CURRICULA[s.curriculum])}</div>
-          ${plansOf(s.id).length ? `<div class="plan-lines">${plansOf(s.id).map(p => `<span class="plan ${p.tutor_id ? '' : 'no-tutor'}">${esc(planLabel(p))}${p.student_price != null ? ` · <b>${fmt(p.student_price)} ${esc(f.currency)}</b>` : ''}</span>`).join('')}</div>` : ''}
+          ${plansOf(s.id).length ? `<div class="plan-lines">${plansOf(s.id).map(p => `<span class="plan ${p.tutor_id ? '' : 'no-tutor'}${p.ended_at ? ' ended' : ''}"${p.ended_at ? ' title="مش مكمّل مع المعلم ده"' : ''}>${p.ended_at ? '⏸ ' : ''}${esc(planLabel(p))}${p.student_price != null ? ` · <b>${fmt(p.student_price)} ${esc(f.currency)}</b>` : ''}</span>`).join('')}</div>` : ''}
           ${s.notes ? `<div class="small warn-note">⚠️ ${esc(s.notes)}</div>` : ''}
         </button>`).join('')}
         <button class="stu" style="background:transparent;border:1px dashed var(--brand)" onclick="openStudentForm(${fid})">+ طالب</button>
@@ -189,6 +189,7 @@ function openStudentForm(familyId, id) {
       tutor_rate_egp: r.querySelector('.pl-rate').value ? Number(r.querySelector('.pl-rate').value) : null,
       student_price: r.querySelector('.pl-price').value ? Number(r.querySelector('.pl-price').value) : null,
       ...(r.dataset.rc ? { rate_confirmed: r.dataset.rc === '1' } : {}),
+      meeting_link: r.dataset.link || null, ended_at: r.dataset.ended || null, ...(r.dataset.created ? { created_at: r.dataset.created } : {}),
     })).filter(x => x.subject);
     if (s) await q(sb.from('student_subjects').delete().eq('student_id', sid));
     if (rows.length) await q(sb.from('student_subjects').insert(rows));
@@ -196,14 +197,22 @@ function openStudentForm(familyId, id) {
   });
 }
 function planRowHtml(p = {}) {
-  return `<div class="plan-row"${p.id ? ` data-rc="${p.rate_confirmed === false ? '0' : '1'}"` : ''}>
+  return `<div class="plan-row${p.ended_at ? ' ended' : ''}"${p.id ? ` data-rc="${p.rate_confirmed === false ? '0' : '1'}"` : ''} data-link="${esc(p.meeting_link || '')}" data-ended="${esc(p.ended_at || '')}" data-created="${esc(p.created_at || '')}">
     <input class="input pl-subject" placeholder="المادة" value="${esc(p.subject || '')}" list="subj-list2">
     <input class="input pl-weekly" type="number" min="1" max="14" inputmode="numeric" placeholder="×أسبوع" value="${esc(p.weekly_sessions ?? '')}">
     <select class="input pl-tutor"><option value="">— بدون —</option>${state.tutors.map(t => `<option value="${esc(t.id)}" ${t.id === p.tutor_id ? 'selected' : ''}>${esc(tutLabel(t))}</option>`).join('')}</select>
     <input class="input pl-rate" type="number" min="0" step="5" inputmode="numeric" placeholder="أجر/س" title="أجر المعلم في الساعة للطالب ده (لو مختلف عن أجره الافتراضي)" value="${esc(p.tutor_rate_egp ?? '')}">
     <input class="input pl-price" type="number" min="0" step="0.5" inputmode="decimal" placeholder="سعر الأسرة" title="سعر الساعة للأسرة في المادة دي — سيبه فاضي لو زي سعر الطالب العام" value="${esc(p.student_price ?? '')}">
-    <button type="button" class="btn btn-ghost icon" onclick="this.parentElement.remove()">✕</button>
+    <span class="pl-btns"><button type="button" class="btn btn-ghost icon pl-end" title="${p.ended_at ? 'رجّعه — هيظهر للمعلم تاني' : 'الطالب خلاص مش مكمّل مع المعلم ده — يختفي من «طلابي» عنده'}" onclick="planToggleEnd(this)">${p.ended_at ? '▶' : '⏸'}</button><button type="button" class="btn btn-ghost icon" onclick="this.closest('.plan-row').remove()">✕</button></span>
+    ${p.ended_at ? `<div class="pl-ended-note small sub">⏸ مش مكمّل مع المعلم ده من ${esc(fmtDate(p.ended_at))} — مش ظاهر عنده في «طلابي»</div>` : ''}
   </div>`;
+}
+function planToggleEnd(btn) {
+  const r = btn.closest('.plan-row'), on = !r.dataset.ended;
+  r.dataset.ended = on ? new Date().toISOString() : ''; r.classList.toggle('ended', on);
+  btn.textContent = on ? '▶' : '⏸';
+  r.querySelector('.pl-ended-note')?.remove();
+  if (on) r.insertAdjacentHTML('beforeend', '<div class="pl-ended-note small sub">⏸ هيختفي من «طلابي» عند المعلم بعد الحفظ (ولو حجزتله حصة جديدة معاه بيرجع لوحده)</div>');
 }
 async function openFamilyStatement(familyId) {
   const f = byId(state.families, familyId);

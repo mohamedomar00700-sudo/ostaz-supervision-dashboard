@@ -676,3 +676,6 @@ body.kid .modal-box,body.kid .modal .card{color:#1a1d21}
 .t-hw{border-inline-start:4px solid #58cc02}
 .t-hw-files{display:flex;flex-direction:column;gap:8px}.t-hw-files img{width:100%;border-radius:10px;border:1px solid var(--line,#e5e7eb)}
 .p-hw{background:rgba(88,204,2,.08);border-radius:10px;padding:6px 10px;font-size:13.5px}.p-hw.redo{background:rgba(255,200,0,.14)}.p-hw.submitted{background:rgba(28,176,246,.08)}
+.pl-btns{display:flex;gap:2px}.plan-row.ended{opacity:.6}.plan-row.ended .pl-subject{text-decoration:line-through}
+.pl-ended-note{grid-column:1/-1}.plan.ended{opacity:.55;text-decoration:line-through}
+@media (max-width:700px){.plan-row{grid-template-columns:1fr 64px 78px}.plan-row .pl-btns{grid-area:x}}
