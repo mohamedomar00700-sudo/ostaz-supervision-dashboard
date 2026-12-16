@@ -681,3 +681,4 @@ body.kid .modal-box,body.kid .modal .card{color:#1a1d21}
 @media (max-width:700px){.plan-row{grid-template-columns:1fr 64px 78px}.plan-row .pl-btns{grid-area:x}}
 .t-prac .btn,.t-hw .btn{white-space:nowrap;flex-shrink:0}
 .t-thx-msg{background:rgba(255,255,255,.6);border-radius:10px;padding:6px 10px;margin-top:4px;font-weight:600;white-space:pre-wrap}
+.t-thx-wall-btn{display:block;width:100%;text-align:start;cursor:pointer;border:1px dashed #f3b6c9;background:#fff7fa;font:inherit}

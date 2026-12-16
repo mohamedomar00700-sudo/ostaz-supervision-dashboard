@@ -1132,6 +1132,18 @@ async function openTutorNudge(o) {
   });
 }
 // ردود المعلمات على التذكيرات — بتفضل في الشريط لحد ما المشرف يدوس "تمام"
+// 💬 سجل الأسئلة اللي اتبعتت للمعلم وردوده (الشريط فوق للجديد بس — ده المكان الثابت)
+async function openNudgeHistory(tutorId) {
+  const t = byId(state.tutors, tutorId);
+  openModal('💬 أسئلتك لـ' + (t?.name || 'المعلم') + ' وردودها', '<div class="empty">جاري التحميل…</div>');
+  try {
+    const L = await q(sb.from('tutor_nudges').select('*').eq('tutor_id', tutorId).order('created_at', { ascending: false }).limit(60));
+    document.getElementById('modal-body').innerHTML = `<div class="list">${L.map(n => `<div class="card item"><div class="sub small">${fmtShortDate(n.created_at)} · ${ago(n.created_at)}</div>
+      <div class="small mt">🔔 ${esc(n.message || '')}</div>
+      ${n.reply ? `<div class="mt" style="white-space:pre-line">💬 <b>${esc(n.reply)}</b> <span class="sub small">· ${ago(n.replied_at)}</span></div>` : '<div class="sub small mt">⏳ لسه مارديتش</div>'}</div>`).join('') || '<div class="empty">مفيش أسئلة اتبعتت</div>'}</div>
+      <div class="modal-foot"><button class="btn btn-brand" onclick="openTutorNudge({tutor_id:${jsq(tutorId)}})">🔔 سؤال جديد</button></div>`;
+  } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(dbError(e))}</div>`; }
+}
 async function openNudgeReplies() {
   const list = state.nudgeReplies || [];
   if (!list.length) return showToast('مفيش ردود جديدة');

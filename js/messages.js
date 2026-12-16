@@ -243,7 +243,8 @@ async function loadAttention() {
   try { const fu = await sb.rpc('students_need_followup'); state.followup = fu.data || []; } catch (e) { state.followup = []; }
   try { state.claims = await q(sb.from('payment_claims').select('*').eq('status', 'pending').order('created_at')); } catch (e) { state.claims = []; }
   try { state.selfAdded = await q(sb.from('sessions').select('*').eq('tutor_added', true).is('reviewed_at', null).order('scheduled_at')); } catch (e) { state.selfAdded = []; }
-  try { state.thxMsgs = await q(sb.from('report_thanks').select('session_id,family_id,tutor_id,message,message_at').not('message', 'is', null).gte('message_at', new Date(Date.now() - 7 * 864e5).toISOString()).order('message_at', { ascending: false })); } catch (e) { state.thxMsgs = []; }
+  try { state.thanksAll = await q(sb.from('report_thanks').select('session_id,family_id,tutor_id,message,message_at,created_at').gte('created_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('created_at', { ascending: false })); } catch (e) { state.thanksAll = []; }
+  state.thxMsgs = (state.thanksAll || []).filter(x => x.message && x.message_at && Date.now() - new Date(x.message_at) < 7 * 864e5).sort((a, b) => (b.message_at > a.message_at ? 1 : -1));
   try { state.hwFlagged = await q(sb.from('homework_submissions').select('*').eq('scan_status', 'flagged').order('submitted_at')); } catch (e) { state.hwFlagged = []; }
   try { state.nudgeReplies = await q(sb.from('tutor_nudges').select('*').not('reply', 'is', null).is('reply_seen_at', null).order('replied_at', { ascending: false })); } catch (e) { state.nudgeReplies = []; }
   try { state.reports = await q(sb.from('session_reports').select('*').gte('created_at', new Date(now.getTime() - 40 * 864e5).toISOString()).order('created_at', { ascending: false })); } catch (e) { state.reports = []; }
@@ -1277,13 +1278,26 @@ async function leakReview(i, verdict) {
   } catch (e) { showToast(dbError(e), true); }
 }
 
-/* 💌 رسايل الشكر اللي الأسر كتبتها للمعلمين (بتوصلهم على طول في البوابة — هنا للمتابعة) */
-function openThanksMsgs() {
-  const L = state.thxMsgs || [];
-  try { localStorage.setItem('thxSeen', L[0]?.message_at || new Date().toISOString()); } catch (e) {}
-  renderAttention();
-  openModal('💌 رسايل شكر الأسر', `<p class="sub small">وصلت للمعلمين في بوابتهم (بعد فلتر الأرقام والحسابات). آخر 7 أيام.</p>
-    <div class="list">${L.map(x => { const f = byId(state.families, x.family_id), t = byId(state.tutors, x.tutor_id), se = byId(allLoadedSessions(), x.session_id), st = se ? byId(state.students, se.student_id) : null;
-      return `<div class="card item"><div class="small"><b>${esc(f?.name || '')}</b>${st ? ` · ${esc(st.name)}` : ''} → <b>${esc(t?.name || '')}</b>${se ? ` <span class="sub">· ${esc(se.subject || '')} ${fmtShortDate(se.scheduled_at)}</span>` : ''} <span class="sub">· ${ago(x.message_at)}</span></div>
-        <div class="mt" style="white-space:pre-wrap">💌 «${esc(x.message)}»</div></div>`; }).join('') || '<div class="empty">مفيش رسايل</div>'}</div>`);
+/* 💌 رسايل الشكر: الشريط فوق للجديد بس — والمكان الثابت هنا (كل المعلمين أو معلم واحد، بفلتر الشهر) */
+function openThanksMsgs(tutorId) {
+  const L0 = state.thanksAll || [];
+  if (!tutorId) { try { localStorage.setItem('thxSeen', state.thxMsgs?.[0]?.message_at || new Date().toISOString()); } catch (e) {} renderAttention(); }
+  const months = [...new Set(L0.map(x => (x.message_at || x.created_at).slice(0, 7)))];
+  window._thxF = { tutor: tutorId || '', month: '', onlyMsg: !tutorId };
+  const tids = [...new Set(L0.map(x => x.tutor_id))].map(id => byId(state.tutors, id)).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  openModal(tutorId ? '💌 شكر ' + (byId(state.tutors, tutorId)?.name || '') : '💌 كل رسايل الشكر', `
+    <div class="row-gap mb" style="flex-wrap:wrap">
+      <select class="input" style="flex:1;min-width:140px" onchange="_thxF.tutor=this.value;thxRender()"><option value="">كل المعلمين</option>${tids.map(t => `<option value="${t.id}" ${t.id === tutorId ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
+      <select class="input" style="flex:1;min-width:120px" onchange="_thxF.month=this.value;thxRender()"><option value="">كل الشهور</option>${months.map(m => `<option value="${m}">${esc(new Date(m + '-01').toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' }))}</option>`).join('')}</select>
+      <label class="small row-gap" style="align-items:center"><input type="checkbox" ${!tutorId ? 'checked' : ''} onchange="_thxF.onlyMsg=this.checked;thxRender()"> اللي فيها كلام بس</label>
+    </div><div id="thx-list"></div>`);
+  thxRender();
+}
+function thxRender() {
+  const F = window._thxF || {}, el = document.getElementById('thx-list'); if (!el) return;
+  const L = (state.thanksAll || []).filter(x => (!F.tutor || x.tutor_id === F.tutor) && (!F.month || (x.message_at || x.created_at).startsWith(F.month)) && (!F.onlyMsg || x.message));
+  const nMsg = L.filter(x => x.message).length;
+  el.innerHTML = `<div class="sub small mb">${L.length} ${L.length === 1 ? 'شكر' : 'شكر'}${nMsg ? ` · ${nMsg} فيها كلام` : ''}</div><div class="list">${L.map(x => { const f = byId(state.families, x.family_id), t = byId(state.tutors, x.tutor_id), se = byId(allLoadedSessions(), x.session_id), st = se ? byId(state.students, se.student_id) : null;
+    return `<div class="card item"><div class="small"><b>${esc(f?.name || '')}</b>${st ? ` · ${esc(st.name)}` : ''} → <b>${esc(t?.name || '')}</b>${se ? ` <span class="sub">· ${esc(se.subject || '')} ${fmtShortDate(se.scheduled_at)}</span>` : ''} <span class="sub">· ${ago(x.message_at || x.created_at)}</span></div>
+      ${x.message ? `<div class="mt" style="white-space:pre-wrap">💌 «${esc(x.message)}»</div>` : '<div class="sub small mt">💐 شكر من غير كلام</div>'}</div>`; }).join('') || '<div class="empty">مفيش</div>'}</div>`;
 }

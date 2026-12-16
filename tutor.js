@@ -958,11 +958,20 @@ function tAchHtml() {
 }
 /* 💐 شكر أولياء الأمور — بيظهر لحد ما المعلم يشوفه */
 function tThanksHtml() {
-  const nw = (T.thanks || []).filter(x => !x.seen); if (!nw.length) return '';
+  const all = T.thanks || [], nw = all.filter(x => !x.seen);
+  if (!nw.length) return all.length ? `<button class="card item t-thx-wall-btn" onclick="tThanksWall()">💌 <b>حائط الشكر</b> <span class="sub small">— ${all.length} شكر${all.some(x => x.message) ? ` · ${all.filter(x => x.message).length} كلمة من الأهالي` : ''} · اقر${tG('ي')} تاني</span></button>` : '';
   const line = x => `<div class="small mt">💐 ولي أمر <b>${esc(x.student)}</b> بيشكرك على حصة ${esc(x.subject || '')} يوم ${esc(new Date(x.session_at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }))}${x.message ? `<div class="t-thx-msg">💌 «${esc(x.message)}»</div>` : ''}</div>`;
   return `<div class="card item t-thx"><div class="item-head"><div><b>${nw.length === 1 ? 'وصلك شكر 💐' : `وصلك ${nw.length} شكر 💐`}</b>${nw.slice(0, 5).map(line).join('')}
-    <div class="sub small mt">تعبك باين وبيفرق مع الطلاب وأهاليهم 🌷</div></div>
+    <div class="sub small mt">تعبك باين وبيفرق مع الطلاب وأهاليهم 🌷 — هتلاقيه دايماً في «💌 حائط الشكر»</div></div>
     <button class="btn btn-ghost sm" onclick="tThanksSeen()">تمام 🤍</button></div></div>`;
+}
+// 💌 حائط الشكر: كل الشكر والكلام اللي الأهالي كتبوه (آخر 90 يوم) — يترجعله في أي وقت
+function tThanksWall() {
+  const L = T.thanks || [], msgs = L.filter(x => x.message), by = {};
+  L.forEach(x => { const k = new Date(x.created_at).toLocaleDateString('ar-EG', { month: 'long', year: 'numeric', timeZone: CAIRO_TZ }); (by[k] = by[k] || []).push(x); });
+  openModal('💌 حائط الشكر', `<div class="kpis mb"><div class="kpi"><div class="kpi-l">شكر</div><div class="kpi-v">${L.length}</div></div><div class="kpi"><div class="kpi-l">كلمة من الأهالي</div><div class="kpi-v">${msgs.length}</div></div><div class="kpi"><div class="kpi-l">طلاب</div><div class="kpi-v">${new Set(L.map(x => x.student)).size}</div></div></div>
+    ${Object.entries(by).map(([m, xs]) => `<div class="section-title"><h2>${esc(m)}</h2></div><div class="list">${xs.map(x => `<div class="card item ${x.message ? 't-thx' : ''}"><div class="small">💐 ولي أمر <b>${esc(x.student)}</b> · ${esc(x.subject || '')} · ${esc(new Date(x.session_at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }))}</div>${x.message ? `<div class="t-thx-msg">💌 «${esc(x.message)}»</div>` : ''}</div>`).join('')}</div>`).join('')}
+    <p class="sub small mt">آخر 3 شهور. الكلام ده من قلب الأهالي — شكراً على تعبك 🌷</p>`);
 }
 async function tThanksSeen() {
   (T.thanks || []).forEach(x => x.seen = true); tutorRender();

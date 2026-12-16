@@ -685,6 +685,7 @@ function renderTutors() {
         <div class="students">${ps.map(p => { const st = byId(state.students, p.student_id); const fam = st && byId(state.families, st.family_id);
           return `<button class="stu" onclick="openStudentForm(${jsq(st?.family_id)}, ${jsq(p.student_id)})" title="${esc(fam?.name || '')}">${esc(st?.name || '')} · ${esc(p.subject)}${p.weekly_sessions ? ' ×' + p.weekly_sessions : ''}</button>`; }).join('')}</div>`; })()}
       ${t.notes ? `<div class="sub small mt">📝 ${esc(t.notes)}</div>` : ''}
+      ${(() => { const mk = new Date().toISOString().slice(0, 7), th = (state.thanksAll || []).filter(x => x.tutor_id === t.id), m = th.filter(x => (x.created_at || '').startsWith(mk)).length; return th.length ? `<div class="small mt"><a href="#" onclick="openThanksMsgs(${tid});return false">💐 ${m ? `${m} شكر الشهر ده` : 'مفيش شكر الشهر ده'} · ${th.length} من أول السنة${th.some(x => x.message) ? ` · 💌 ${th.filter(x => x.message).length} كلمة` : ''}</a></div>` : ''; })()}
       <div class="actions">
         ${b.due > 0 ? `<button class="btn btn-brand sm" onclick="openPayoutForm(${tid})">صرف مستحقات</button>
         <button class="btn btn-wa sm" onclick="openTutorStatementMessage(${tid})">📲 ${g('كشف للمعلم', 'كشف للمعلمة')}</button>` : ''}
@@ -702,6 +703,8 @@ function tutorMore(id) {
     { i: '📋', l: 'الجدول', sub: 'حصصه الجاية ورسالة المواعيد', fn: () => openSchedule('tutor', id) },
     { i: '🔔', l: g('فكّره بحاجة', 'فكّرها بحاجة'), sub: 'كارت في بوابته + إشعار', fn: () => openTutorNudge({ tutor_id: id }) },
     { i: '👁', l: g('شوف بوابته', 'شوف بوابتها'), fn: () => tutorPreview(id) },
+    { i: '💬', l: g('أسئلتك وردوده', 'أسئلتك وردودها'), sub: g('كل اللي سألته فيه وردوده', 'كل اللي سألتها فيه وردودها'), fn: () => openNudgeHistory(id) },
+    { i: '💌', l: 'رسايل الشكر', sub: 'كل الشكر والكلام اللي الأهالي كتبوه', fn: () => openThanksMsgs(id) },
     { i: '💵', l: g('أسعاره', 'أسعارها'), sub: 'بياخد كام في كل صف ومنهج — من الحصص الفعلية', fn: () => openTutorRateBook(id) },
     t.user_id ? null : { i: '📲', l: 'دعوة للبوابة', fn: () => openTutorInvite(id) },
     { i: '🏷', l: 'انسخ اسم الجروب', fn: () => copyText(tutGroupName(t), 'اتنسخ اسم الجروب ✓') },
