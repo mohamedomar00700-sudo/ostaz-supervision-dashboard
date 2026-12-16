@@ -117,7 +117,7 @@ async function parentPushOn() {
 async function parentAlertIcon() { const on = await parentPushOn(); const b = document.getElementById('p-btn-alerts'); if (b) b.textContent = on ? '🔔' : '🔕'; P.pushOn = on; return on; }
 
 const P_CUR = { AED: 'درهم', SAR: 'ريال', EGP: 'جنيه' };
-const P_CAT = { postpone: '🗓️ تأجيل / تغيير موعد', cancel: '✖ إلغاء حصة', material: '📎 رسالة أو مواد للمعلم/ة', level: '📈 سؤال عن مستوى الطالب', billing: '💳 استفسار عن الحساب', complaint: '⚠️ ملاحظة أو شكوى', other: '💬 أخرى' };
+const P_CAT = { thanks: '💐 شكر أو كلمة للمعلم/ة', postpone: '🗓️ تأجيل / تغيير موعد', cancel: '✖ إلغاء حصة', material: '📎 رسالة أو مواد للمعلم/ة', level: '📈 سؤال عن مستوى الطالب', billing: '💳 استفسار عن الحساب', complaint: '⚠️ ملاحظة أو شكوى', other: '💬 أخرى' };
 const P_CAT_DB = { postpone: 'schedule', cancel: 'schedule', material: 'material', level: 'level', billing: 'other', complaint: 'complaint', other: 'other' };
 const P_DB_LBL = { schedule: '🗓️ مواعيد', material: '📎 للمعلم/ة', level: '📈 المستوى', complaint: '⚠️ ملاحظة', other: '💬 استفسار' };
 P.tab = 'home'; P.kid = 'all'; P.sessView = 'up';
@@ -202,15 +202,25 @@ function pThanksBtn(s) {
 function pThanksBtn0(s) {
   if (Date.now() - new Date(s.scheduled_at) > 60 * 864e5) return '';
   const done = P.thanked?.has(s.id);
-  return `<div class="mt"><button class="btn ${done ? 'btn-ghost' : 'btn-brand'} sm p-thx" ${done ? 'disabled' : `onclick="parentThank(${jsq(s.id)}, this)"`}>${done ? '💐 وصل شكركم للمعلم/ة' : '💐 شكراً للمعلم/ة'}</button></div>`;
+  return `<div class="mt row-gap" style="flex-wrap:wrap">${done ? `<button class="btn btn-ghost sm p-thx" disabled>💐 وصل شكركم للمعلم/ة</button>${P.thankMsg?.has(s.id) ? '' : `<button class="btn btn-ghost sm" onclick="parentThankForm(${jsq(s.id)})">💌 أضيفوا كلمة</button>`}`
+    : `<button class="btn btn-brand sm p-thx" onclick="parentThankForm(${jsq(s.id)})">💐 شكراً للمعلم/ة</button>`}</div>`;
 }
-async function parentThank(id, btn) {
-  try { if (btn) btn.disabled = true;
-    const { error } = await sb.rpc('parent_thank', { p_token: P.token, p_session: id }); if (error) throw error;
-    (P.thanked ||= new Set()).add(id);
-    document.querySelectorAll(`.p-thx[onclick*="${id}"]`).forEach(b => { b.outerHTML = '<button class="btn btn-ghost sm p-thx" disabled>💐 وصل شكركم للمعلم/ة</button>'; });
-    showToast('وصل شكركم 💐 شكراً لتشجيعكم');
-  } catch (e) { if (btn) btn.disabled = false; showToast('حصلت مشكلة، جرّبوا تاني', true); }
+// 💐 الشكر + كلمة اختيارية للمعلم (بتوصله في بوابته على طول — من غير أرقام أو حسابات)
+function parentThankForm(id) {
+  const s = (P.data?.past || []).find(x => x.id === id);
+  openModal('💐 شكراً للمعلم/ة', `${s ? `<div class="sub small mb">${esc(s.student_name || '')} · ${esc(s.subject || '')} · ${esc(pDate(s.scheduled_at))} · مع ${esc(s.tutor_name || '')}</div>` : ''}
+    <div class="field"><label>اكتبوا كلمة للمعلم/ة (اختياري)</label><textarea id="pt-msg" class="input" rows="3" maxlength="600" placeholder="مثال: شكراً جزيلاً، لاحظنا تحسّن كبير في تفاعل ابننا 🌷"></textarea>
+      <div class="sub small mt">🔒 تصل الكلمة للمعلم/ة عن طريق الإشراف — بدون أرقام هواتف أو حسابات أو روابط.</div></div>
+    <div class="modal-foot"><button class="btn btn-brand" id="pt-send" onclick="parentThank(${jsq(id)})">💐 إرسال الشكر</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>`);
+}
+async function parentThank(id) {
+  const msg = (document.getElementById('pt-msg')?.value || '').trim(), b = document.getElementById('pt-send');
+  try { if (b) b.disabled = true;
+    const { error } = await sb.rpc('parent_thank', { p_token: P.token, p_session: id, p_message: msg || null }); if (error) throw error;
+    (P.thanked ||= new Set()).add(id); if (msg) (P.thankMsg ||= new Set()).add(id);
+    closeModal(); parentRender();
+    showToast(msg ? 'وصل شكركم وكلمتكم للمعلم/ة 💐' : 'وصل شكركم 💐 شكراً لتشجيعكم');
+  } catch (e) { if (b) b.disabled = false; showToast(/خصوصية|أرقام/.test(e.message || '') ? e.message : 'حصلت مشكلة، جرّبوا تاني', true); }
 }
 function pPastCard(s) {
   const cancelled = s.status !== 'done';
@@ -403,25 +413,47 @@ function pRequests() {
 }
 function parentRequestForm(o = {}) {
   const d = P.data, kids = d.kids || [], ses = o.session ? (d.upcoming || []).find(s => s.id === o.session) : null;
-  const kid = ses?.student_id || (P.kid !== 'all' ? P.kid : kids[0]?.id);
+  const kid = ses?.student_id || (P.kid !== 'all' ? P.kid : kids.length === 1 ? kids[0]?.id : '');
   const upOpts = k => pUpcoming().filter(s => s.student_id === k).slice(0, 25).map(s => `<option value="${s.id}" ${ses && s.id === ses.id ? 'selected' : ''}>${esc(pDayLabel(s.scheduled_at))} ${esc(fmtTime(s.scheduled_at, P.tz))} — ${esc(s.subject || '')}</option>`).join('');
-  window._pUpOpts = upOpts;
+  const pastOpts = k => (d.past || []).filter(s => s.student_id === k && s.status === 'done' && Date.now() - new Date(s.scheduled_at) < 60 * 864e5).slice(0, 25)
+    .map(s => `<option value="${s.id}">${esc(pDayLabel(s.scheduled_at))} — ${esc(s.subject || '')} مع ${esc(s.tutor_name || '')}</option>`).join('');
+  window._pUpOpts = upOpts; window._pPastOpts = pastOpts;
+  window._prSync = () => { const c = document.getElementById('pr-cat').value, k = document.getElementById('pr-kid').value;
+    document.getElementById('pr-sesswrap').classList.toggle('hidden', !['postpone', 'cancel'].includes(c));
+    document.getElementById('pr-pastwrap').classList.toggle('hidden', c !== 'thanks');
+    document.getElementById('pr-sess').innerHTML = '<option value="">— بدون تحديد —</option>' + (k ? upOpts(k) : '');
+    document.getElementById('pr-past').innerHTML = k ? (pastOpts(k) || '<option value="">لا توجد حصص في آخر شهرين</option>') : '<option value="">اختاروا الطالب أولاً</option>';
+    document.getElementById('pr-text').placeholder = c === 'thanks' ? 'اكتبوا كلمتكم للمعلم/ة 🌷' : c === 'postpone' ? 'مثال: نرجو تأجيل الحصة إلى يوم الأحد بعد العصر' : c === 'material' ? 'اكتبوا الرسالة، ويمكنكم إضافة رابط لملف (Google Drive مثلاً)' : 'اكتبوا طلبكم هنا'; };
   openModal('طلب جديد للإشراف', `
-    <div class="field"><label>نوع الطلب</label><select id="pr-cat" class="input" onchange="document.getElementById('pr-sesswrap').classList.toggle('hidden', !['postpone','cancel'].includes(this.value))">
-      ${Object.entries(P_CAT).filter(([k]) => k !== 'billing' || pShowFin()).map(([k, l]) => `<option value="${k}" ${o.cat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    ${kids.length > 1 ? `<div class="field"><label>الطالب</label><select id="pr-kid" class="input" onchange="document.getElementById('pr-sess').innerHTML='<option value=\\'\\'>— بدون تحديد —</option>'+window._pUpOpts(this.value)">${kids.map(k => `<option value="${k.id}" ${k.id === kid ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>` : `<input type="hidden" id="pr-kid" value="${kid || ''}">`}
-    <div class="field ${['postpone', 'cancel'].includes(o.cat) ? '' : 'hidden'}" id="pr-sesswrap"><label>الحصة</label><select id="pr-sess" class="input"><option value="">— بدون تحديد —</option>${upOpts(kid)}</select></div>
-    <div class="field"><label>التفاصيل</label><textarea id="pr-text" class="input" rows="4" placeholder="${o.cat === 'postpone' ? 'مثال: نرجو تأجيل الحصة إلى يوم الأحد بعد العصر' : o.cat === 'material' ? 'اكتبوا الرسالة، ويمكنكم إضافة رابط لملف (Google Drive مثلاً)' : 'اكتبوا طلبكم هنا'}"></textarea></div>
+    <div class="field"><label>نوع الطلب</label><select id="pr-cat" class="input" onchange="_prSync()">
+      ${Object.entries(P_CAT).filter(([k]) => k !== 'billing' || pShowFin()).map(([k, l]) => `<option value="${k}" ${(o.cat || 'postpone') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    ${kids.length > 1 ? `<div class="field"><label>الطالب *</label><select id="pr-kid" class="input" onchange="_prSync()">${kid ? '' : '<option value="">— اختاروا الطالب —</option>'}${kids.map(k => `<option value="${k.id}" ${k.id === kid ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>` : `<input type="hidden" id="pr-kid" value="${kid || ''}">`}
+    <div class="field hidden" id="pr-sesswrap"><label>الحصة</label><select id="pr-sess" class="input"></select></div>
+    <div class="field hidden" id="pr-pastwrap"><label>أنهي حصة؟ *</label><select id="pr-past" class="input"></select><div class="sub small mt">🔒 الكلمة توصل للمعلم/ة عن طريق الإشراف — بدون أرقام أو حسابات.</div></div>
+    <div class="field"><label>التفاصيل</label><textarea id="pr-text" class="input" rows="4"></textarea></div>
     <div class="modal-foot"><button class="btn btn-brand" id="pr-send" onclick="parentSendRequest()">إرسال</button><button class="btn btn-ghost" onclick="closeModal()">إلغاء</button></div>`);
+  window._prSync();
+  if (ses) document.getElementById('pr-sess').value = ses.id;
 }
 async function parentSendRequest() {
-  const cat = document.getElementById('pr-cat').value, text = document.getElementById('pr-text').value.trim();
+  const cat = document.getElementById('pr-cat').value, text = document.getElementById('pr-text').value.trim(), kid = document.getElementById('pr-kid').value;
+  if ((P.data.kids || []).length > 1 && !kid) return showToast('اختاروا الطالب', true);
+  if (cat === 'thanks') {
+    const sid = document.getElementById('pr-past').value; if (!sid) return showToast('اختاروا الحصة', true);
+    document.getElementById('pt-msg')?.remove();
+    const b = document.getElementById('pr-send'); b.disabled = true;
+    try { const { error } = await sb.rpc('parent_thank', { p_token: P.token, p_session: sid, p_message: text || null }); if (error) throw error;
+      (P.thanked ||= new Set()).add(sid); if (text) (P.thankMsg ||= new Set()).add(sid);
+      closeModal(); parentRender(); showToast(text ? 'وصل شكركم وكلمتكم للمعلم/ة 💐' : 'وصل شكركم 💐');
+    } catch (e) { b.disabled = false; showToast(/خصوصية|أرقام/.test(e.message || '') ? e.message : 'حصلت مشكلة، جرّبوا تاني', true); }
+    return;
+  }
   if (!text) return showToast('اكتبوا تفاصيل الطلب', true);
   const sess = ['postpone', 'cancel'].includes(cat) ? document.getElementById('pr-sess').value || null : null;
   const prefix = { postpone: '[طلب تأجيل / تغيير موعد]', cancel: '[طلب إلغاء حصة]', billing: '[استفسار عن الحساب]' }[cat];
   const b = document.getElementById('pr-send'); b.disabled = true;
   try {
-    const { data, error } = await sb.rpc('parent_request', { p_token: P.token, p_student: document.getElementById('pr-kid').value || null, p_session: sess, p_category: P_CAT_DB[cat], p_text: (prefix ? prefix + '\n' : '') + text });
+    const { data, error } = await sb.rpc('parent_request', { p_token: P.token, p_student: kid || null, p_session: sess, p_category: P_CAT_DB[cat], p_text: (prefix ? prefix + '\n' : '') + text });
     if (error) throw error; if (!data) throw new Error('تعذر الإرسال');
     sb.functions.invoke('parent-notify', { body: { token: P.token, id: data } }).catch(() => {});
     closeModal(); showToast('تم إرسال طلبكم ✓ — سيتواصل معكم الإشراف');

@@ -243,6 +243,7 @@ async function loadAttention() {
   try { const fu = await sb.rpc('students_need_followup'); state.followup = fu.data || []; } catch (e) { state.followup = []; }
   try { state.claims = await q(sb.from('payment_claims').select('*').eq('status', 'pending').order('created_at')); } catch (e) { state.claims = []; }
   try { state.selfAdded = await q(sb.from('sessions').select('*').eq('tutor_added', true).is('reviewed_at', null).order('scheduled_at')); } catch (e) { state.selfAdded = []; }
+  try { state.thxMsgs = await q(sb.from('report_thanks').select('session_id,family_id,tutor_id,message,message_at').not('message', 'is', null).gte('message_at', new Date(Date.now() - 7 * 864e5).toISOString()).order('message_at', { ascending: false })); } catch (e) { state.thxMsgs = []; }
   try { state.hwFlagged = await q(sb.from('homework_submissions').select('*').eq('scan_status', 'flagged').order('submitted_at')); } catch (e) { state.hwFlagged = []; }
   try { state.nudgeReplies = await q(sb.from('tutor_nudges').select('*').not('reply', 'is', null).is('reply_seen_at', null).order('replied_at', { ascending: false })); } catch (e) { state.nudgeReplies = []; }
   try { state.reports = await q(sb.from('session_reports').select('*').gte('created_at', new Date(now.getTime() - 40 * 864e5).toISOString()).order('created_at', { ascending: false })); } catch (e) { state.reports = []; }
@@ -300,6 +301,9 @@ function renderAttention() {
   if (nrp) items.push(`<button class="att att-next" onclick="openNudgeReplies()">💬 <b>${nrp}</b> ${nrp === 1 ? 'رد جديد' : 'ردود جديدة'} من المعلمات على أسئلتك</button>`);
   const fu = (state.followup || []).length;
   if (fu) items.push(`<button class="att att-warn" onclick="openFollowup()">⚠️ <b>${fu}</b> ${fu === 1 ? 'طالب' : 'طلاب'} "محتاج متابعة" حصتين ورا بعض</button>`);
+  const thxSeen = (() => { try { return localStorage.getItem('thxSeen') || ''; } catch (e) { return ''; } })();
+  const tn = (state.thxMsgs || []).filter(x => x.message_at > thxSeen).length;
+  if (tn) items.push(`<button class="att" onclick="openThanksMsgs()">💌 <b>${tn}</b> ${tn === 1 ? 'رسالة شكر' : 'رسايل شكر'} من الأسر للمعلمين — وصلت لهم في البوابة</button>`);
   const hf = (state.hwFlagged || []).length;
   if (hf) items.push(`<button class="att att-warn" onclick="openHwReview()">🔒 <b>${hf}</b> ${hf === 1 ? 'واجب اتوقف' : 'واجبات اتوقفت'} — فيه شبهة بيانات تواصل، راجعها</button>`);
   const cf = (state.reports || []).filter(r => r.contact_flag && !r.sent_at).length;
@@ -1271,4 +1275,15 @@ async function leakReview(i, verdict) {
     await q(sb.from('leak_reviews').upsert((x.student_ids || []).map(sid => ({ student_id: sid, tutor_id: x.tutor_id, reviewed_at: new Date().toISOString(), reviewed_by: currentUser.id, verdict, note }))));
     showToast(verdict === 'leak' ? '🚩 اتسجل — راجع عقد المعلم والخطوة الجاية' : 'اتسجل ✓'); openLeaks();
   } catch (e) { showToast(dbError(e), true); }
+}
+
+/* 💌 رسايل الشكر اللي الأسر كتبتها للمعلمين (بتوصلهم على طول في البوابة — هنا للمتابعة) */
+function openThanksMsgs() {
+  const L = state.thxMsgs || [];
+  try { localStorage.setItem('thxSeen', L[0]?.message_at || new Date().toISOString()); } catch (e) {}
+  renderAttention();
+  openModal('💌 رسايل شكر الأسر', `<p class="sub small">وصلت للمعلمين في بوابتهم (بعد فلتر الأرقام والحسابات). آخر 7 أيام.</p>
+    <div class="list">${L.map(x => { const f = byId(state.families, x.family_id), t = byId(state.tutors, x.tutor_id), se = byId(allLoadedSessions(), x.session_id), st = se ? byId(state.students, se.student_id) : null;
+      return `<div class="card item"><div class="small"><b>${esc(f?.name || '')}</b>${st ? ` · ${esc(st.name)}` : ''} → <b>${esc(t?.name || '')}</b>${se ? ` <span class="sub">· ${esc(se.subject || '')} ${fmtShortDate(se.scheduled_at)}</span>` : ''} <span class="sub">· ${ago(x.message_at)}</span></div>
+        <div class="mt" style="white-space:pre-wrap">💌 «${esc(x.message)}»</div></div>`; }).join('') || '<div class="empty">مفيش رسايل</div>'}</div>`);
 }

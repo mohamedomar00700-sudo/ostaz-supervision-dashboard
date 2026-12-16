@@ -680,3 +680,4 @@ body.kid .modal-box,body.kid .modal .card{color:#1a1d21}
 .pl-ended-note{grid-column:1/-1}.plan.ended{opacity:.55;text-decoration:line-through}
 @media (max-width:700px){.plan-row{grid-template-columns:1fr 64px 78px}.plan-row .pl-btns{grid-area:x}}
 .t-prac .btn,.t-hw .btn{white-space:nowrap;flex-shrink:0}
+.t-thx-msg{background:rgba(255,255,255,.6);border-radius:10px;padding:6px 10px;margin-top:4px;font-weight:600;white-space:pre-wrap}

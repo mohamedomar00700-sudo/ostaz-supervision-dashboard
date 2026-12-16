@@ -959,7 +959,7 @@ function tAchHtml() {
 /* 💐 شكر أولياء الأمور — بيظهر لحد ما المعلم يشوفه */
 function tThanksHtml() {
   const nw = (T.thanks || []).filter(x => !x.seen); if (!nw.length) return '';
-  const line = x => `<div class="small">💐 ولي أمر <b>${esc(x.student)}</b> بيشكرك على حصة ${esc(x.subject || '')} يوم ${esc(new Date(x.session_at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }))}</div>`;
+  const line = x => `<div class="small mt">💐 ولي أمر <b>${esc(x.student)}</b> بيشكرك على حصة ${esc(x.subject || '')} يوم ${esc(new Date(x.session_at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }))}${x.message ? `<div class="t-thx-msg">💌 «${esc(x.message)}»</div>` : ''}</div>`;
   return `<div class="card item t-thx"><div class="item-head"><div><b>${nw.length === 1 ? 'وصلك شكر 💐' : `وصلك ${nw.length} شكر 💐`}</b>${nw.slice(0, 5).map(line).join('')}
     <div class="sub small mt">تعبك باين وبيفرق مع الطلاب وأهاليهم 🌷</div></div>
     <button class="btn btn-ghost sm" onclick="tThanksSeen()">تمام 🤍</button></div></div>`;

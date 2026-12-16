@@ -1,0 +1,4 @@
+-- 💌 رسالة مع الشكر (اتنفذت على السيرفر): report_thanks.message/message_at
+-- parent_thank(token, session, message default null): الرسالة بتعدّي على _contact_reason، ولو اتكتبت بعد الشكر بتتضاف وترجع "جديدة" للمعلم
+-- tutor_thanks_mine(): بترجع message
+-- الواجهة: زرار 💐 بيفتح خانة كلمة اختيارية + نوع طلب "💐 شكر أو كلمة للمعلم/ة" + الطالب إجباري لو الأسرة فيها أكتر من ابن
