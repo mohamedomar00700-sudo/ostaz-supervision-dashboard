@@ -632,6 +632,106 @@ function openReminder(id, who) {
     </div>`);
 }
 
+/* ----- 📲 لوحة التذكيرات: رسالة واحدة لكل أسرة ولكل معلم بكل حصصهم في اليوم — ضغطة واحدة تفتح الواتساب ----- */
+const RB = { day: null, rows: [], board: null, acks: new Set() };
+function rbDays() { const t = todayStr(), d = parseDay(t); d.setDate(d.getDate() + 1); return [[t, 'النهارده'], [dateStr(d), 'بكرة']]; }
+async function openReminderBoard(day) {
+  const now = new Date(); RB.day = day || RB.day || (now.getHours() >= 15 ? rbDays()[1][0] : rbDays()[0][0]);
+  openModal('📲 تذكيرات الحصص', '<div class="sub">⏳ بجهّز التذكيرات…</div>');
+  try {
+    const start = parseDay(RB.day), end = new Date(start.getTime() + 864e5);
+    const [ss, board] = await Promise.all([q(sb.from('sessions').select('*').gte('scheduled_at', start.toISOString()).lt('scheduled_at', end.toISOString())
+      .in('status', ['scheduled', 'in_progress']).order('scheduled_at')), q(sb.rpc('reminder_board', { p_day: RB.day }))]);
+    const sess = ss.filter(s => !isCleanup(s)), ids = sess.map(s => s.id);
+    const acks = ids.length ? await q(sb.from('session_acks').select('session_id,party').in('session_id', ids)) : [];
+    RB.acks = new Set(acks.map(a => a.session_id + '|' + a.party)); RB.board = board || { sent: [], fam_push: [], tut_push: [] };
+    const fam = new Map(), tut = new Map();
+    sess.forEach(s => { const { st, fam: f, tu } = sessionView(s);
+      if (f) { const x = fam.get(f.id) || { kind: 'family', id: f.id, f, list: [] }; x.list.push(s); fam.set(f.id, x); }
+      if (tu) { const x = tut.get(tu.id) || { kind: 'tutor', id: tu.id, tu, list: [] }; if (!s.group_key || !x.list.some(o => o.group_key === s.group_key)) x.list.push(s); tut.set(tu.id, x); } });
+    RB.rows = [...fam.values(), ...tut.values()]; RB.rows.forEach(r => r.list.sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)));
+    rbRender();
+  } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="neg">${esc(dbError(e))}</div>`; }
+}
+function rbSent(r) { return (RB.board?.sent || []).find(x => x.kind === r.kind && x.target === r.id); }
+function rbPush(r) { return ((r.kind === 'family' ? RB.board?.fam_push : RB.board?.tut_push) || []).includes(r.id); }
+function rbAcked(r) { return r.list.every(s => RB.acks.has(s.id + '|' + (r.kind === 'family' ? 'parent' : 'tutor'))); }
+function rbText(r) {
+  if (r.list.length === 1) return buildReminder(r.list[0], r.kind === 'family' ? 'parent' : 'tutor');
+  const first = r.list[0], links = [...new Set(r.list.map(s => s.meeting_link).filter(Boolean))], oneLink = links.length === 1 && r.list.every(s => s.meeting_link);
+  if (r.kind === 'family') {
+    const c = COUNTRIES[r.f.country] || COUNTRIES['مصر'];
+    const lines = r.list.map(s => { const st = sessionView(s).st; return `• ${st?.name || ''}${s.subject ? ' — ' + s.subject : ''} — ⏰ ${fmtTime(s.scheduled_at, c.tz)} (${durLabel(s.duration_minutes || 60)})${s.kind === 'trial' ? ' 🧪 تجريبية' : s.kind === 'revision' ? ' 📝 مراجعة' : ''}${!oneLink ? `\n   🔗 ${s.meeting_link ? linkHref(s.meeting_link) : 'الرابط هيتبعت قبل الحصة'}` : ''}`; }).join('\n');
+    return `السلام عليكم ورحمة الله 🌷
+تذكير بحصص ${relDayLabel(first.scheduled_at, c.tz)} إن شاء الله (بتوقيت ${c.tzName}):
+${lines}${oneLink ? `\n🔗 رابط الحصص: ${linkHref(links[0])}` : ''}
+
+برجاء الدخول قبل الموعد بدقيقتين. لأي تعديل في المواعيد تواصلوا معنا هنا مباشرة.
+فريق الإشراف – أكاديمية أستاذ أونلاين`;
+  }
+  const tn = r.tu.name || '';
+  const lines = r.list.map(s => { const st = sessionView(s).st; return `• ${s.group_key ? '👥 ' + (s.group_name || 'جروب') : `${st?.name || ''} (${st?.grade_level || ''})`}${s.subject ? ' — ' + s.subject : ''} — ⏰ ${fmtTime(s.scheduled_at, CAIRO_TZ)} (${durLabel(s.duration_minutes || 60)})${s.kind === 'trial' ? ' 🧪 تجريبية' : s.kind === 'revision' ? ' 📝 مراجعة' : ''}${!oneLink ? `\n   🔗 ${s.meeting_link ? linkHref(s.meeting_link) : 'الرابط هيتبعت قبل الحصة'}` : ''}`; }).join('\n');
+  return `أهلاً ${/^(أ\.|أ\/|أستاذ|م\.|د\.)/.test(tn) ? tn : 'أ/ ' + tn} 👋
+تذكير بحصص ${relDayLabel(first.scheduled_at, CAIRO_TZ)} إن شاء الله (بتوقيت القاهرة):
+${lines}${oneLink ? `\n🔗 رابط الحصص: ${linkHref(links[0])}` : ''}
+
+برجاء الالتزام بالمواعيد، ولو حصة طوّلت ${tg(r.tu, 'بلّغينا', 'بلّغنا')} بالمدة الفعلية في التقرير. أي مواد أو ملاحظات ${tg(r.tu, 'ابعتيها', 'ابعتها')} لنا هنا وإحنا نوصّلها.
+فريق الإشراف – أستاذ أونلاين`;
+}
+function rbRender() {
+  const rows = RB.rows, done = rows.filter(r => rbSent(r) || rbAcked(r)).length;
+  const order = r => (rbSent(r) || rbAcked(r) ? 2 : 0) + (r.kind === 'tutor' ? 0.5 : 0);
+  const sorted = [...rows].sort((a, b) => order(a) - order(b) || new Date(a.list[0].scheduled_at) - new Date(b.list[0].scheduled_at));
+  const card = r => { const i = RB.rows.indexOf(r), sent = rbSent(r), ack = rbAcked(r), push = rbPush(r);
+    const name = r.kind === 'family' ? r.f.name : r.tu.name, grp = r.kind === 'family' ? r.f.whatsapp_group : r.tu.whatsapp_group;
+    const num = r.kind === 'family' ? waNumber(r.f.whatsapp, r.f.country) : waNumber(r.tu.phone, 'مصر');
+    const tz = r.kind === 'family' ? (COUNTRIES[r.f.country] || COUNTRIES['مصر']).tz : CAIRO_TZ;
+    const times = r.list.map(s => fmtTime(s.scheduled_at, tz)).join(' · ');
+    return `<div class="card mb" style="padding:10px;${sent || ack ? 'opacity:.6' : ''}">
+      <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-start"><div><b>${r.kind === 'family' ? '👨‍👩‍👧' : '🧑‍🏫'} ${esc(name)}</b>
+        <div class="sub small">${r.list.length} حصة · ${esc(times)}${r.kind === 'family' ? ` (${esc((COUNTRIES[r.f.country] || COUNTRIES['مصر']).tzName)})` : ''}</div>
+        <div class="small">${ack ? '<span class="pos">✓ أكّد من البوابة</span>' : sent ? `<span class="pos">✓ اتبعت ${esc(sent.by || '')} ${fmtTime(sent.at, CAIRO_TZ)}</span>` : push ? '<span class="sub">🔔 بيوصله إشعار من البوابة كمان</span>' : '<span class="warn-txt">مش على البوابة — محتاج واتساب</span>'}</div></div>
+        ${sent ? `<button class="btn btn-ghost sm" onclick="rbMark(${i}, false)">↩︎</button>` : ''}</div>
+      <div class="row-gap" style="margin-top:8px;flex-wrap:wrap">
+        ${grp ? `<button class="btn btn-wa sm" onclick="rbSend(${i}, 'group')">📋 نسخ وفتح الجروب</button>` : ''}
+        ${num ? `<button class="btn ${grp ? 'btn-ghost' : 'btn-wa'} sm" onclick="rbSend(${i}, 'num')">💬 واتساب خاص</button>` : ''}
+        <button class="btn btn-ghost sm" onclick="rbSend(${i}, 'copy')">نسخ</button>
+        <button class="btn btn-ghost sm" onclick="rbPreview(${i})">👁</button>
+        ${!sent ? `<button class="btn btn-ghost sm" onclick="rbMark(${i}, true)">✓ اتبعت</button>` : ''}
+        ${!grp && !num ? `<span class="sub small">مفيش جروب ولا رقم — <a href="javascript:void(0)" onclick="closeModal(); ${r.kind === 'family' ? `openFamilyForm(${jsq(r.id)})` : `openTutorForm(${jsq(r.id)})`}">أضفهم</a></span>` : ''}</div></div>`; };
+  const fams = sorted.filter(r => r.kind === 'family'), tuts = sorted.filter(r => r.kind === 'tutor');
+  document.getElementById('modal-body').innerHTML = `
+    <div class="seg-wrap mb">${rbDays().map(([d, l]) => `<button class="chip ${RB.day === d ? 'active' : ''}" onclick="openReminderBoard('${d}')">${l}</button>`).join('')}<input type="date" class="input" style="max-width:160px" value="${RB.day}" onchange="openReminderBoard(this.value)"></div>
+    ${rows.length ? `<div class="mb"><div class="row" style="justify-content:space-between"><b>${done} من ${rows.length} اتبعتلهم</b><span class="sub small">رسالة واحدة لكل أسرة ولكل معلم بكل حصصه</span></div>
+      <div style="height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:6px"><div style="height:100%;width:${Math.round(done / rows.length * 100)}%;background:var(--pos, #10b981)"></div></div></div>
+      ${done < rows.length ? `<button class="btn btn-wa mb" style="width:100%" onclick="rbNext()">▶️ ابعت للي عليه الدور</button>` : '<div class="card mb pos" style="padding:10px;text-align:center">🎉 كله اتبعتله — تمام كده</div>'}
+      <div class="sub small mb">💡 أسماء المعلمين مش بتظهر في رسايل الأسر، ولا أرقام أي طرف للتاني.</div>
+      ${fams.length ? `<h4 style="margin:10px 0 6px">الأسر (${fams.length})</h4>${fams.map(card).join('')}` : ''}
+      ${tuts.length ? `<h4 style="margin:10px 0 6px">المعلمين (${tuts.length})</h4>${tuts.map(card).join('')}` : ''}`
+    : '<div class="card" style="padding:14px;text-align:center">مفيش حصص مجدولة في اليوم ده 🤷 — لو فيه حصص لسه ماتسجلتش سجّلها الأول.</div>'}`;
+}
+function rbPreview(i) { const r = RB.rows[i]; window._rbText = rbText(r); openModal('👁 الرسالة', `<div class="msg-preview">${esc(window._rbText)}</div><div class="modal-foot"><button class="btn btn-ghost" onclick="openReminderBoard()">↩︎ رجوع للتذكيرات</button><button class="btn btn-ghost" onclick="copyText(window._rbText,'تم نسخ الرسالة ✓')">نسخ</button></div>`); }
+async function rbMark(i, on) {
+  const r = RB.rows[i];
+  try { if (on) await q(sb.from('reminder_sent').upsert({ day: RB.day, kind: r.kind, target: r.id }));
+    else await q(sb.from('reminder_sent').delete().eq('day', RB.day).eq('kind', r.kind).eq('target', r.id));
+    RB.board = await q(sb.rpc('reminder_board', { p_day: RB.day })); rbRender(); } catch (e) { showToast(dbError(e), true); }
+}
+function rbSend(i, how) {
+  const r = RB.rows[i], text = rbText(r);
+  const grp = r.kind === 'family' ? r.f.whatsapp_group : r.tu.whatsapp_group, num = r.kind === 'family' ? waNumber(r.f.whatsapp, r.f.country) : waNumber(r.tu.phone, 'مصر');
+  if (how === 'group') copyAndOpen(text, grp);
+  else if (how === 'num') window.open(`https://wa.me/${num}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  else copyText(text, 'تم نسخ الرسالة ✓');
+  rbMark(i, true);
+}
+function rbNext() {
+  const r = RB.rows.find(x => !rbSent(x) && !rbAcked(x) && x.kind === 'family') || RB.rows.find(x => !rbSent(x) && !rbAcked(x));
+  if (!r) return rbRender();
+  const i = RB.rows.indexOf(r), grp = r.kind === 'family' ? r.f.whatsapp_group : r.tu.whatsapp_group;
+  rbSend(i, grp ? 'group' : (r.kind === 'family' ? waNumber(r.f.whatsapp, r.f.country) : waNumber(r.tu.phone, 'مصر')) ? 'num' : 'copy');
+}
+
 /* ----- نموذج الحصة ----- */
 function studentOptions() {
   return state.families.map(f => ({
