@@ -194,7 +194,7 @@ function lQuests() {
   const td = lToday(), open = (P.practice || []).some(x => (x.answers || []).length < (x.questions || []).length), pool = lReviewPool().length;
   if (!(P.practice || []).length) return [];
   const wrong = lAnswered().some(x => !x.a.correct);
-  const can = id => id === 'prac1' ? open : id === 'rev1' ? pool >= 3 : id === 'game1' ? lGamePool().length >= 4 && (open || pool >= 3) : id === 'fix1' ? wrong : id === 'ans10' ? (open || pool >= 5) : id === 'combo5' ? (open || pool >= 5) : (open || pool >= 3);
+  const can = id => id === 'prac1' ? open : id === 'rev1' ? pool >= 3 : id === 'game1' ? lGamePool().length >= L_GAME_MIN && (open || pool >= 3) : id === 'fix1' ? wrong : id === 'ans10' ? (open || pool >= 5) : id === 'combo5' ? (open || pool >= 5) : (open || pool >= 3);
   // مهام اليوم بتتثبت أول ما تظهر (عشان ماتتغيرش لو الطالب خلّص التمرين)
   const kk = 'l_q_' + (P.data?.kids?.[0]?.id || '') + '_' + td; let ids = lLS.get(kk, null);
   if (!Array.isArray(ids) || ids.length !== 3 || ids.some(id => !L_QUESTS[id])) {
@@ -542,7 +542,7 @@ async function lQEnd() {
       if (data?.ok) { xp = data.xp; (P.act ||= { log: [], ans: [] }).log.push({ k: st.mode, n: st.ok, xp, at: new Date().toISOString() }); } } catch (e) {}
   }
   const wrongSet = st.mode === 'set' ? (st.items[0]?.set.answers || []).filter(a => !a.correct).map(a => ({ set: st.items[0].set, qi: a.qi })) : st.wrong;
-  const gameOk = lGamePool().length >= 4 && lGamesLeft() > 0;
+  const gameOk = lGamePool().length >= L_GAME_MIN && lGamesLeft() > 0;
   const head = st.mode === 'review' ? 'مراجعة خلصت! 🔁' : st.mode === 'fix' ? (st.ok === st.n ? 'صلّحت كل غلطاتك! 🩹' : 'كويس إنك رجعت لها 💪')
     : stars === 3 ? 'كله صح! إنت بطل 🏆' : stars === 2 ? 'شغل حلو جداً 👏' : 'كويس إنك جرّبت 💪';
   const fixBtn = st.mode !== 'fix' && wrongSet.length ? `<button class="s-btn s-btn-soft" onclick='lFixFromEnd()'>🩹 صحّح ${wrongSet.length === 1 ? 'غلطتك' : `${wrongSet.length} غلطات`}</button>` : '';
@@ -584,7 +584,7 @@ function lGamePool() {
     const t = lType(q);
     if (['mcq', 'fill', 'listen', 'tf'].includes(t) && q.options?.[a.answer] != null) {
       const ans = q.options[a.answer], prompt = t === 'listen' ? `🔊 ${q.say || ''}` : t === 'fill' ? String(q.q).replace(/_{2,}/, '___') : q.q;
-      if (String(prompt).length <= 90 && String(ans).length <= 40) out.push({ p: prompt, a: ans, wrong: q.options.filter((_, k) => k !== a.answer), set: set.id, tf: t === 'tf' });
+      if (String(prompt).length <= 120 && String(ans).length <= 70) out.push({ p: prompt, a: ans, wrong: q.options.filter((_, k) => k !== a.answer), set: set.id, tf: t === 'tf' });
     }
     if (t === 'match' && Array.isArray(a.answer)) (q.left || []).forEach((l, i) => { const r = q.right?.[a.answer[i]]; if (r != null) out.push({ p: l, a: r, wrong: (q.right || []).filter(x => x !== r), set: set.id, pair: true }); });
   });
@@ -592,19 +592,30 @@ function lGamePool() {
 }
 const L_GAME_MAX = 3;
 function lGamesLeft() { return Math.max(0, L_GAME_MAX - lTodayStats().games); }
-function lGamesUnlocked() { const s = lTodayStats(); return s.answered > 0 || s.reviews > 0 || s.fixes > 0; }
+const L_GAME_MIN = 4;
+// في المعاينة (👁 من لوحة الإشراف) الألعاب مفتوحة عشان تجرّبها — ومفيش حاجة بتتسجل
+function lGamesUnlocked() { if (typeof PORTAL_PREVIEW !== 'undefined' && PORTAL_PREVIEW) return true; const s = lTodayStats(); return s.answered > 0 || s.reviews > 0 || s.fixes > 0; }
+function lGamesReady() { return lGamePool().length >= L_GAME_MIN && lGamesUnlocked() && lGamesLeft() > 0; }
 function lGamesHtml() {
-  const pool = lGamePool(); if (pool.length < 4) return '';
-  const un = lGamesUnlocked(), left = lGamesLeft(), best = lLS.get('l_best_' + (P.data?.kids?.[0]?.id || ''), {});
-  const tile = (id, ic, name, desc) => `<button class="l-gtile ${un && left ? '' : 'locked'}" onclick="${un && left ? `lGameStart('${id}')` : `lGameLocked()`}">
-      <span class="l-gt-ic">${ic}</span><b>${name}</b><small>${desc}</small>${best[id] ? `<em>أحسن رقم ليك: ${best[id]}</em>` : ''}</button>`;
-  return `<div class="s-card l-games"><div class="l-card-h"><b>🎮 ألعاب الدرس</b><span class="sub small">${!un ? '🔒 حل سؤال الأول' : left ? `باقي ${left} النهارده` : 'خلصت ألعاب النهارده 😴'}</span></div>
-    <div class="l-gtiles">${tile('race', lFalconMini(), 'سباق صقّور', '60 ثانية — جاوب بسرعة وصقّور يطير')}${tile('memory', '🃏', 'كروت الذاكرة', 'اقلب الكروت ووصّل كل سؤال بإجابته')}</div>
-    <div class="sub small mt">الألعاب من أسئلة دروسك إنت، وبتتفتح بعد ما تذاكر 🔑 — بنلعب نذاكر مش نضيّع وقت</div></div>`;
+  const pool = lGamePool(), have = pool.length, enough = have >= L_GAME_MIN;
+  const un = enough && lGamesUnlocked(), left = lGamesLeft(), best = lLS.get('l_best_' + (P.data?.kids?.[0]?.id || ''), {});
+  const open = un && left > 0;
+  const tile = (id, ic, name, desc, cls) => `<button class="l-gtile ${cls || ''} ${open ? '' : 'locked'}" onclick="${open ? `lGameStart('${id}')` : `lGameLocked()`}">
+      <span class="l-gt-ic">${ic}</span><b>${name}</b><small>${desc}</small>${best[id] ? `<em>🏅 أحسن رقم ليك: ${best[id]}</em>` : ''}</button>`;
+  const state = !enough ? `🔒 محتاجين ${L_GAME_MIN - have} ${L_GAME_MIN - have === 1 ? 'سؤال' : 'أسئلة'} كمان` : !un ? '🔒 حل سؤال الأول' : left ? `باقي ${left} النهارده` : 'خلصت ألعاب النهارده 😴';
+  const keyBar = !enough ? `<div class="l-gkey"><div class="l-gkey-t">🔑 الألعاب بتتعمل من أسئلة دروسك إنت — جمعت <b>${have}</b> من <b>${L_GAME_MIN}</b></div>
+      <div class="l-gkey-bar"><span style="width:${Math.round(have / L_GAME_MIN * 100)}%"></span></div>
+      <button class="s-btn s-btn-go" style="margin-top:10px" onclick="sTab('study')">📚 روح حل تمرين وافتح الألعاب</button></div>`
+    : !un ? `<div class="l-gkey"><div class="l-gkey-t">🔑 حل سؤال واحد بس من تمرين أو مراجعة النهارده والألعاب تتفتح</div>
+      <button class="s-btn s-btn-go" style="margin-top:10px" onclick="sTab('study')">📚 يلا نذاكر الأول</button></div>` : '';
+  return `<div class="s-card l-games"><div class="l-card-h"><b>🎮 ألعاب الدرس</b><span class="sub small">${state}</span></div>
+    <div class="l-gtiles">${tile('race', lFalconMini(), 'سباق صقّور', '60 ثانية — جاوب بسرعة وصقّور يطير', 'race')}${tile('memory', '🃏', 'كروت الذاكرة', 'اقلب الكروت ووصّل كل سؤال بإجابته', 'mem')}</div>
+    ${keyBar}
+    <div class="sub small mt">بتلعب ${L_GAME_MAX} مرات في اليوم بس، وبعد ما تذاكر — بنلعب نذاكر مش نضيّع وقت ⏱️</div></div>`;
 }
-function lGameLocked() { lSfx('bad'); showToast(lGamesUnlocked() ? 'خلصت ألعاب النهارده — بكرة ترجع 😴 ممكن تعمل مراجعة سريعة' : '🔒 حل سؤال من تمرين أو مراجعة الأول وبعدين العب'); }
+function lGameLocked() { lSfx('bad'); const n = lGamePool().length; showToast(n < L_GAME_MIN ? `🔑 حل أسئلة تمرين كمان — جمعت ${n} من ${L_GAME_MIN} عشان تتفتح الألعاب` : lGamesUnlocked() ? 'خلصت ألعاب النهارده — بكرة ترجع 😴 ممكن تعمل مراجعة سريعة' : '🔒 حل سؤال من تمرين أو مراجعة الأول وبعدين العب'); }
 function lGamesMenu() {
-  if (!lGamesUnlocked() || !lGamesLeft() || lGamePool().length < 4) return;
+  if (!lGamesReady()) return;
   lOverlay(`<h2 class="l-ov-t">🎮 اختار لعبة</h2><div class="l-gtiles">
     <button class="l-gtile" onclick="lOverlayClose(); lGameStart('race')"><span class="l-gt-ic">${lFalconMini()}</span><b>سباق صقّور</b><small>60 ثانية</small></button>
     <button class="l-gtile" onclick="lOverlayClose(); lGameStart('memory')"><span class="l-gt-ic">🃏</span><b>كروت الذاكرة</b><small>6 أزواج</small></button></div>
@@ -639,7 +650,7 @@ async function lGameDone(id, score, label, extraHtml = '') {
 /* 🦅 سباق صقّور: سؤال وتلات اختيارات — كل إجابة صح صقّور بيطير قدّام، 10 صح = وصلت! */
 const L_RACE_GOAL = 10, L_RACE_SEC = 60;
 function lRaceStart() {
-  const pool = lShuffle(lGamePool()); if (pool.length < 4) return;
+  const pool = lShuffle(lGamePool()); if (pool.length < L_GAME_MIN) return;
   window._lg = { id: 'race', pool, i: 0, ok: 0, miss: 0, left: L_RACE_SEC, timer: null, lock: false };
   lGameShell(`<div class="l-g-top"><button class="s-quiz-x" onclick="lGameQuit()">✕</button><div class="l-g-time"><span id="lg-t">${L_RACE_SEC}</span>ث</div><div class="l-g-score">⭐ <b id="lg-s">0</b>/${L_RACE_GOAL}</div></div>
     <div class="l-sky"><div class="l-cloud c1"></div><div class="l-cloud c2"></div><div class="l-cloud c3"></div>
@@ -676,13 +687,13 @@ function lRaceEnd(won) {
 /* 🃏 كروت الذاكرة: 6 أزواج (سؤال ↔ إجابته) */
 function lMemStart() {
   const seen = new Set(), pairs = [];
-  for (const it of lShuffle(lGamePool())) { if (pairs.length >= 6) break; if (String(it.p).length > 48 || seen.has(lNorm(it.a)) || seen.has(lNorm(it.p))) continue; seen.add(lNorm(it.a)); seen.add(lNorm(it.p)); pairs.push(it); }
+  for (const it of lShuffle(lGamePool())) { if (pairs.length >= 6) break; if (String(it.p).length > 80 || seen.has(lNorm(it.a)) || seen.has(lNorm(it.p))) continue; seen.add(lNorm(it.a)); seen.add(lNorm(it.p)); pairs.push(it); }
   if (pairs.length < 3) { showToast('محتاجين أسئلة أكتر للعبة دي — جرّب سباق صقّور 🦅'); return lRaceStart(); }
   const cards = lShuffle(pairs.flatMap((it, i) => [{ i, txt: it.p, side: 'q' }, { i, txt: it.a, side: 'a' }]));
   window._lg = { id: 'memory', cards, open: [], done: 0, moves: 0, n: pairs.length, t0: Date.now(), timer: null, lock: false };
   lGameShell(`<div class="l-g-top"><button class="s-quiz-x" onclick="lGameQuit()">✕</button><div class="l-g-score">🃏 <b id="lg-s">0</b>/${pairs.length}</div><div class="l-g-time">🔄 <span id="lg-m">0</span></div></div>
     <div class="sub" style="text-align:center;margin:4px 0 10px">اقلب كارتين: سؤال وإجابته الصح 🧠</div>
-    <div class="l-mem c${cards.length}">${cards.map((c, k) => `<button class="l-card ${c.side}" id="lc${k}" onclick="lMemFlip(${k})" style="--d:${k * 40}ms"><span class="l-cf back">${sMascot(34, '')}</span><span class="l-cf front" dir="${lEn(c.txt) ? 'ltr' : 'rtl'}">${esc(c.txt)}</span></button>`).join('')}</div>`);
+    <div class="l-mem c${cards.length}">${cards.map((c, k) => `<button class="l-card ${c.side}" id="lc${k}" onclick="lMemFlip(${k})" style="--d:${k * 40}ms"><span class="l-cf back">${sMascot(34, '')}</span><span class="l-cf front${String(c.txt).length > 34 ? ' long' : ''}" dir="${lEn(c.txt) ? 'ltr' : 'rtl'}">${esc(c.txt)}</span></button>`).join('')}</div>`);
 }
 function lMemFlip(k) {
   const G = window._lg; if (!G || G.lock) return; const c = G.cards[k], el = document.getElementById('lc' + k);

@@ -947,3 +947,55 @@ body.kid .modal-box,body.kid .modal .card{color:#1a1d21}
   .l-over::before,.s-quiz::before,.s-quiz::after,.l-cloud,.l-rev-ic,.l-gt-ic,.l-chest-row.ready,.l-chest-row.ready .l-chest,.l-flame.lit .l-fl-body,.l-chal-m .l-medal,.l-listen .l-spk,.l-games::before{animation:none!important}
   .l-card{transition:none}
 }
+
+/* ===== 🧭 أقسام بوابة الطالب: شريط تحت زي الألعاب ===== */
+body.kid #parent-content{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+.s-tabs{position:fixed;left:0;right:0;bottom:0;z-index:45;padding:0 10px calc(8px + env(safe-area-inset-bottom,0px));pointer-events:none}
+.s-tabs-in{pointer-events:auto;max-width:560px;margin:0 auto;display:flex;gap:4px;padding:7px 6px;border-radius:26px;background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 10px 30px rgba(30,60,120,.18),0 2px 0 rgba(30,60,120,.06),inset 0 0 0 2px #fff;border:1px solid #e3ecf7}
+.s-tb{flex:1;border:0;background:transparent;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px 5px;border-radius:18px;color:#8a97a8;transition:color .2s,background .25s,transform .15s;-webkit-tap-highlight-color:transparent}
+.s-tb:active{transform:scale(.9)}
+.s-tb-ic{position:relative;font-size:24px;line-height:1;width:44px;height:34px;display:flex;align-items:center;justify-content:center;border-radius:14px;filter:grayscale(.55);opacity:.85;transition:filter .2s,opacity .2s,transform .3s cubic-bezier(.3,1.6,.5,1)}
+.s-tb-l{font-size:11.5px;font-weight:800;letter-spacing:-.2px}
+.s-tb.on{color:var(--c)}
+.s-tb.on .s-tb-ic{filter:none;opacity:1;background:color-mix(in srgb,var(--c) 18%,#fff);box-shadow:inset 0 -3px 0 color-mix(in srgb,var(--c) 35%,transparent);transform:translateY(-3px) scale(1.12);animation:sTbPop .45s cubic-bezier(.3,1.6,.5,1)}
+.s-tb.on .s-tb-l{font-weight:900}
+@keyframes sTbPop{0%{transform:translateY(0) scale(.85)}60%{transform:translateY(-6px) scale(1.2)}100%{transform:translateY(-3px) scale(1.12)}}
+.s-tdot{position:absolute;top:-4px;right:-2px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#ff4b4b;color:#fff;font-style:normal;font-size:11px;font-weight:900;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff}
+.s-tdot:empty{min-width:12px;width:12px;height:12px;top:-1px;right:4px;background:#58cc02}
+.s-tdot.pulse{animation:sDot 1.4s ease-in-out infinite}
+@keyframes sDot{0%,100%{box-shadow:0 0 0 2px #fff,0 0 0 0 rgba(88,204,2,.6)}50%{box-shadow:0 0 0 2px #fff,0 0 0 7px rgba(88,204,2,0)}}
+
+.s-tabpage.s-anim{animation:sTabIn .38s cubic-bezier(.2,.9,.3,1.15)}
+.s-tabpage.s-anim>*{animation:sTabCard .45s cubic-bezier(.2,.9,.3,1.1) both}
+.s-tabpage.s-anim>*:nth-child(2){animation-delay:.05s}.s-tabpage.s-anim>*:nth-child(3){animation-delay:.1s}.s-tabpage.s-anim>*:nth-child(4){animation-delay:.15s}.s-tabpage.s-anim>*:nth-child(5){animation-delay:.2s}.s-tabpage.s-anim>*:nth-child(n+6){animation-delay:.25s}
+@keyframes sTabIn{from{opacity:.4}to{opacity:1}}
+@keyframes sTabCard{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+
+.s-thead{display:flex;align-items:center;gap:12px;margin:4px 2px 14px;padding:12px 14px;border-radius:24px;color:#fff;position:relative;overflow:hidden;box-shadow:0 5px 0 rgba(0,0,0,.12)}
+.s-thead::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at 85% 20%,rgba(255,255,255,.28) 0 18px,transparent 19px),radial-gradient(circle at 70% 90%,rgba(255,255,255,.15) 0 30px,transparent 31px);pointer-events:none}
+.s-thead b{font-size:21px;font-weight:900;display:block}.s-thead .sub{color:rgba(255,255,255,.92)!important}
+.s-thead-m{flex:none;width:64px;height:64px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.22);border-radius:20px}
+.s-thead-ic{display:inline-block;animation:sBob 2.4s ease-in-out infinite}
+@keyframes sBob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(-6deg)}}
+.s-tp-study .s-thead{background:linear-gradient(135deg,#1cb0f6,#1899d6)}
+.s-tp-games .s-thead{background:linear-gradient(135deg,#a560f0,#ce82ff)}
+.s-tp-prizes .s-thead{background:linear-gradient(135deg,#ff9600,#ffc800)}
+.s-tp-trip .s-thead{background:linear-gradient(135deg,#ff4b8b,#ff86b0)}
+
+.s-scs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 12px}
+.s-sc{border:0;font:inherit;cursor:pointer;border-radius:22px;padding:14px 10px 12px;color:#fff;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;box-shadow:0 5px 0 rgba(0,0,0,.16);transition:transform .15s,box-shadow .15s;position:relative;overflow:hidden}
+.s-sc:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.16)}
+.s-sc span{font-size:30px;line-height:1.1;animation:sBob 2.8s ease-in-out infinite}.s-sc:nth-child(2) span{animation-delay:.4s}.s-sc:nth-child(3) span{animation-delay:.8s}.s-sc:nth-child(4) span{animation-delay:1.2s}
+.s-sc b{font-size:16px;font-weight:900}.s-sc small{font-size:12px;opacity:.95}
+.s-sc-study{background:linear-gradient(145deg,#1cb0f6,#1899d6)}.s-sc-games{background:linear-gradient(145deg,#a560f0,#ce82ff)}
+.s-sc-prizes{background:linear-gradient(145deg,#ff9600,#ffb020)}.s-sc-trip{background:linear-gradient(145deg,#ff4b8b,#ff7aa8)}
+.s-stat[onclick]{cursor:pointer}
+.s-empty{text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+
+.l-gkey{position:relative;margin-top:12px;background:rgba(255,255,255,.14);border:1px dashed rgba(255,255,255,.5);border-radius:18px;padding:12px}
+.l-gkey-t{font-weight:800;font-size:14px}
+.l-gkey-bar{height:12px;border-radius:8px;background:rgba(0,0,0,.2);margin-top:8px;overflow:hidden}
+.l-gkey-bar span{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#ffc800,#ff9600);box-shadow:inset 0 -3px 0 rgba(0,0,0,.12);transition:width .6s}
+.l-cf.front.long{font-size:11.5px;line-height:1.3}
+@media (prefers-reduced-motion:reduce){.s-tabpage.s-anim,.s-tabpage.s-anim>*,.s-tb.on .s-tb-ic,.s-tdot.pulse,.s-thead-ic,.s-sc span{animation:none!important}}
+body.kid .toast{bottom:calc(104px + env(safe-area-inset-bottom,0px))}
