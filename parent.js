@@ -633,7 +633,7 @@ async function studentJoin(id) { try { await sb.rpc('student_join', { p_token: P
 function sSoundOn(v) { try { if (v !== undefined) localStorage.setItem('s_snd', v ? '1' : '0'); return localStorage.getItem('s_snd') !== '0'; } catch (e) { return true; } }
 function sChime(kind = 'win') {
   if (!sSoundOn()) return;
-  try { const A = window._sAC ||= new (window.AudioContext || window.webkitAudioContext)(); if (A.state === 'suspended') A.resume();
+  try { const A = window._sAC ||= new (window.AudioContext || window.webkitAudioContext)(); if (A.state !== 'running') A.resume();
     const notes = kind === 'tap' ? [880] : kind === 'level' ? [523, 659, 784, 1047, 1319] : [659, 784, 1047];
     notes.forEach((f, i) => { const o = A.createOscillator(), g = A.createGain(), t = A.currentTime + i * 0.11;
       o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);

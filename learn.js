@@ -27,10 +27,20 @@ const lPick = (arr, seed) => arr[lHash(seed) % arr.length];
 function lHaptic(p) { try { navigator.vibrate?.(p); } catch (e) {} }
 
 /* أصوات (من غير ملفات — WebAudio) */
+// 🍏 الآيفون: الصوت لازم يتفتح من لمسة، وزرار الصامت بيكتم WebAudio — audioSession = playback بيخلي الأصوات تشتغل (زي الفيديو)
+function lAudioUnlock() {
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}
+  try {
+    const A = window._sAC ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (A.state !== 'running') A.resume();
+    if (!window._lAudioPrimed) { const b = A.createBuffer(1, 1, 22050), s = A.createBufferSource(); s.buffer = b; s.connect(A.destination); s.start(0); window._lAudioPrimed = true; }
+  } catch (e) {}
+}
+['touchend', 'pointerdown', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, lAudioUnlock, { capture: true, passive: true }));
 function lSfx(kind) {
   if (typeof sSoundOn === 'function' && !sSoundOn()) return;
   try {
-    const A = window._sAC ||= new (window.AudioContext || window.webkitAudioContext)(); if (A.state === 'suspended') A.resume();
+    const A = window._sAC ||= new (window.AudioContext || window.webkitAudioContext)(); if (A.state !== 'running') A.resume();
     const S = {
       ok: [[784, 0, 'triangle'], [1175, .09, 'triangle']], bad: [[330, 0, 'sine'], [262, .12, 'sine']], tap: [[660, 0, 'triangle']],
       combo: [[659, 0, 'square'], [880, .07, 'square'], [1319, .14, 'square']], chest: [[523, 0, 'triangle'], [659, .1, 'triangle'], [784, .2, 'triangle'], [1047, .3, 'triangle'], [1568, .42, 'triangle']],
