@@ -366,7 +366,31 @@
     return Array.from({ length: n }, (_, i) => `<i style="left:${(Math.random() * 100).toFixed(1)}%;background:${cols[i % cols.length]};animation-delay:${(0.5 + Math.random() * 1.2).toFixed(2)}s;animation-duration:${(2.4 + Math.random() * 1.6).toFixed(2)}s;--r:${Math.round(Math.random() * 720 - 360)}deg"></i>`).join('');
   }
   function close() { const o = document.getElementById('cert-ov'); if (!o) return; o.classList.add('out'); setTimeout(() => o.remove(), 260); CERT._cur = null; }
-  /* opts: { cv, title, fname, head, sub, chipsHtml, again(bool: بدون أنيميشن الدخول) } */
+  /* ✏️ اسم مخصّص على الشهادة: بيتغيّر في الشهادة بس (مش في الحساب)، ومتخزّن على الجهاز لكل طالب/معلم */
+  const NAME_MAX = 30;
+  function nameGet(key) { try { return key ? localStorage.getItem('certname_' + key) || '' : ''; } catch (e) { return ''; } }
+  function nameSet(key, v) { try { v ? localStorage.setItem('certname_' + key, v) : localStorage.removeItem('certname_' + key); } catch (e) {} }
+  /* حروف (عربي/إنجليزي وتشكيل) ومسافات بس، من 2 لـ 30 حرف — وإلا null */
+  function nameClean(v) {
+    const s = String(v || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+    if ([...s].length < 2 || [...s].length > NAME_MAX) return null;
+    return /^[\p{L}\p{M} ]+$/u.test(s) ? s : null;
+  }
+  function renameOpen() {
+    const o = CERT._cur, f = document.querySelector('#cert-ov .cert-name'); if (!o || !o.rename || !f) return;
+    const on = f.hidden; f.hidden = !on; document.querySelector('#cert-ov .cert-acts').hidden = on;
+    if (on) { const i = f.querySelector('input'); i.value = o.rename.name; f.querySelector('.cn-err').textContent = ''; setTimeout(() => { i.focus(); i.select(); }, 30); }
+  }
+  async function renameSave(reset) {
+    const o = CERT._cur, f = document.querySelector('#cert-ov .cert-name'); if (!o || !o.rename || !f) return;
+    const r = o.rename;
+    if (reset) { nameSet(r.key, ''); toast('رجعنا للاسم المسجّل ✓'); return r.apply(); }
+    const v = nameClean(f.querySelector('input').value);
+    if (!v) { f.querySelector('.cn-err').textContent = `اكتب الاسم بحروف ومسافات بس، من حرفين لـ ${NAME_MAX} حرف`; return; }
+    nameSet(r.key, v === r.orig ? '' : v); toast('اتغيّر الاسم على الشهادة ✓'); return r.apply();
+  }
+  /* opts: { cv, title, fname, head, sub, chipsHtml, again(bool: بدون أنيميشن الدخول),
+            rename?: { key, name (الحالي), orig (المسجّل), apply: () => إعادة رسم وعرض } } */
   function show(o) {
     const old = document.getElementById('cert-ov'); if (old) old.remove();
     CERT._cur = o;
@@ -382,7 +406,14 @@
           <button class="cert-b gold" onclick="CERT.act('share')">📤 مشاركة</button>
           <button class="cert-b" onclick="CERT.act('png')">🖼️ صورة</button>
           <button class="cert-b" onclick="CERT.act('pdf')">📄 PDF للطباعة</button>
+          ${o.rename ? `<button class="cert-b" onclick="CERT.renameOpen()">✏️ الاسم</button>` : ''}
         </div>
+        ${o.rename ? `<form class="cert-name" hidden onsubmit="event.preventDefault();CERT.renameSave()">
+          <label>الاسم اللي يظهر على الشهادة</label>
+          <input type="text" maxlength="${NAME_MAX}" dir="auto" autocomplete="off" enterkeyhint="done" aria-label="الاسم على الشهادة">
+          <div class="cn-hint">حروف ومسافات بس، لحد ${NAME_MAX} حرف. بيتغيّر في الشهادة بس، مش في الحساب.</div><div class="cn-err" role="alert"></div>
+          <div class="cn-row"><button type="submit" class="cert-b gold">حفظ ✓</button>${o.rename.name !== o.rename.orig ? `<button type="button" class="cert-b" onclick="CERT.renameSave(true)">↩️ الاسم المسجّل</button>` : ''}<button type="button" class="cert-b" onclick="CERT.renameOpen()">إلغاء</button></div>
+        </form>` : ''}
       </div>`;
     el.addEventListener('click', e => { if (e.target === el || e.target.classList.contains('cert-stage')) close(); });
     document.body.appendChild(el);
@@ -405,11 +436,11 @@
     try { navigator.vibrate?.([30, 50, 30]); } catch (e) {}
   }
   if (root.addEventListener) {
-    root.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('cert-ov')) close(); });
+    root.addEventListener('keydown', e => { if (e.key !== 'Escape' || !document.getElementById('cert-ov')) return; const f = document.querySelector('#cert-ov .cert-name'); if (f && !f.hidden) return renameOpen(); close(); });
     root.addEventListener('popstate', () => { if (document.getElementById('cert-ov')) close(); });
   }
 
-  const CERT = { drawStudent, drawTutor, toPdf, show, envelope, close, act, hash, _cur: null, loadMascot: null };
+  const CERT = { drawStudent, drawTutor, toPdf, show, envelope, close, act, hash, nameGet, nameClean, renameOpen, renameSave, _cur: null, loadMascot: null };
   root.CERT = CERT;
   if (typeof module !== 'undefined') module.exports = CERT;
 })(typeof window !== 'undefined' ? window : globalThis);

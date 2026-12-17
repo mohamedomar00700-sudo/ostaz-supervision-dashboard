@@ -1127,16 +1127,17 @@ function tomCertGood(x) {
     s.done && `${s.done} حصة خلال الشهر`,
   ].filter(Boolean).slice(0, 3);
 }
-async function tomCertificate(i, label) {
+async function tomCertificate(i, label, again) {
   const x = (window._tom || [])[i]; if (!x) return; const m = isMaleTutor(x);
   if (typeof CERT === 'undefined') return showToast('حدّث الصفحة وجرّب تاني', true);
-  const name = String(x.name).split(' (')[0].replace(/^أ\.\s*/, m ? 'أستاذ ' : 'أستاذة ').replace(/^د\.\s*/, m ? 'دكتور ' : 'دكتورة ').trim();
+  const orig = String(x.name).split(' (')[0].replace(/^أ\.\s*/, m ? 'أستاذ ' : 'أستاذة ').replace(/^د\.\s*/, m ? 'دكتور ' : 'دكتورة ').trim();
   const lat = String(label).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c));
-  showToast('بنجهّز الشهادة… ✨');
+  const nk = 't_' + x.id, name = CERT.nameGet(nk) || orig; // ✏️ اسم مخصّص للشهادة لو اتكتب
+  if (!again) showToast('بنجهّز الشهادة… ✨');
   const cv = document.createElement('canvas');
   await CERT.drawTutor(cv, { name, m, monthLabel: lat, year: (lat.match(/\d{4}/) || [''])[0], good: tomCertGood(x), key: x.id,
     issued: new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }) });
-  CERT.show({ cv, title: `شهادة تقدير — ${name}`, fname: `شهادة-${name}-${lat}`.replace(/\s+/g, '-'),
+  CERT.show({ cv, again, rename: { key: nk, name, orig, apply: () => tomCertificate(i, label, true) }, title: `شهادة تقدير — ${name}`, fname: `شهادة-${name}-${lat}`.replace(/\s+/g, '-'),
     head: `🏅 ${m ? 'معلم الشهر' : 'معلمة الشهر'}`, sub: `${name} — ${lat}` });
 }
 /* ----- 📌 حصص سجلها المعلمين بنفسهم من البوابة — مراجعة سريعة ----- */

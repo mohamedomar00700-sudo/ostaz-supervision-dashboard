@@ -958,10 +958,11 @@ async function parentCertificate(kidId, month, again) {
   const curK = pMonthKey(new Date().toISOString());
   if (!month) month = months[0] === curK && months[1] && new Date().getDate() <= 10 ? months[1] : months[0];
   closeModal();
-  const d = pCertData(k, month), cv = document.createElement('canvas');
+  const d = pCertData(k, month), cv = document.createElement('canvas'), orig = d.name, nk = 's_' + kidId;
+  d.name = CERT.nameGet(nk) || orig; // ✏️ اسم مخصّص للشهادة لو اتكتب
   await CERT.drawStudent(cv, d);
-  const me = P.mode === 'student', first = d.name.split(/\s+/)[0];
-  CERT.show({ cv, again, title: `شهادة ${d.name}`, fname: `شهادة-${d.name}-${month}`.replace(/\s+/g, '-'),
+  const me = P.mode === 'student', first = orig.split(/\s+/)[0];
+  CERT.show({ cv, again, rename: { key: nk, name: d.name, orig, apply: () => parentCertificate(kidId, month, true) }, title: `شهادة ${d.name}`, fname: `شهادة-${d.name}-${month}`.replace(/\s+/g, '-'),
     head: me ? `🎓 ${d.f ? 'شهادتك يا بطلة' : 'شهادتك يا بطل'}!` : `🎓 شهادة ${first}`,
     sub: d.inProgress ? `شهر ${d.monthLabel} — لحد النهارده، وهتكمل مع آخر الشهر` : `شهر ${d.monthLabel}`,
     chipsHtml: months.length > 1 ? months.map(m => `<button class="cert-chip ${m === month ? 'on' : ''}" onclick="parentCertificate(${jsq(kidId)}, '${m}', true)">${esc(pMonthLbl(m))}${m === curK ? ' (حتى الآن)' : ''}</button>`).join('') : '' });
