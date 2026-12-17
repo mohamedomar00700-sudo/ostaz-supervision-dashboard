@@ -1149,19 +1149,19 @@ html{scroll-padding-top:calc(var(--hdr-h,0px) + 8px);}
 .l-weed{position:absolute;bottom:-6px;width:16px;border-radius:12px 12px 0 0;background:#22c55e;transform-origin:bottom;animation:lWeed 3s ease-in-out infinite}
 .l-weed.w1{left:8%;height:70px}.l-weed.w2{left:46%;height:50px;animation-delay:-1s;background:#16a34a}.l-weed.w3{right:10%;height:84px;animation-delay:-2s}
 @keyframes lWeed{50%{transform:rotate(9deg)}}
-.l-bub{position:absolute;left:calc((100% - 118px) * var(--x) / 100);bottom:-130px;width:118px;height:118px;border-radius:50%;border:0;cursor:pointer;font:inherit;font-weight:900;font-size:15px;color:#0c4a6e;
-  background:radial-gradient(circle at 32% 28%,#fff 0 9%,rgba(255,255,255,.55) 10% 22%,hsla(var(--hue),90%,85%,.75) 45%,hsla(var(--hue),85%,65%,.85) 100%);
-  box-shadow:inset 0 -8px 16px hsla(var(--hue),80%,40%,.35),0 6px 18px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;padding:12px;
-  animation:lBubRise var(--dur) linear var(--del) forwards,lBubWob 2.2s ease-in-out infinite}
+.l-bub{--slot:calc((100% - 16px) / 3);--bw:min(116px,calc(var(--slot) - 10px));position:absolute;left:calc(8px + var(--lane) * var(--slot) + (var(--slot) - var(--bw)) / 2);bottom:-130px;
+  width:var(--bw);height:var(--bw);border-radius:50%;border:0;cursor:pointer;font:inherit;font-weight:900;font-size:clamp(12.5px,3.4vw,15px);color:#082f49;text-shadow:0 0 4px #fff,0 0 2px #fff;
+  background:radial-gradient(circle at 32% 26%,#fff 0 8%,rgba(255,255,255,.7) 9% 20%,hsla(var(--hue),90%,93%,.96) 42%,hsla(var(--hue),85%,78%,.96) 100%);
+  box-shadow:inset 0 -8px 16px hsla(var(--hue),80%,40%,.3),0 0 0 2px rgba(255,255,255,.65),0 6px 18px rgba(0,0,0,.2);display:flex;align-items:center;justify-content:center;padding:10px;
+  animation:lBubRise var(--dur) linear var(--del) forwards,lBubWob 2.4s ease-in-out infinite}
 .l-bub span{line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 @keyframes lBubRise{to{bottom:calc(100% + 20px)}}
-@keyframes lBubWob{0%,100%{margin-left:0}50%{margin-left:14px}}
+@keyframes lBubWob{0%,100%{margin-left:-4px}50%{margin-left:4px}}
 .l-bub.pop{animation:lBubPop .35s forwards!important}
 @keyframes lBubPop{60%{transform:scale(1.35);opacity:.6}100%{transform:scale(1.7);opacity:0}}
 .l-bub.nope{animation-play-state:running,paused;filter:grayscale(1) brightness(.8);opacity:.5}
 .l-bub.fade{opacity:0;transition:opacity .3s}
 .l-hearts{font-size:16px;letter-spacing:1px}.l-hearts.hit{animation:sqshake .4s}
-@media (max-width:380px){.l-bub{width:100px;height:100px;font-size:13.5px;left:calc((100% - 100px) * var(--x) / 100)}}
 
 @media (prefers-reduced-motion: reduce){
   .lp-ring,.lp-tip,.lp-mascot,.lb,.l-tf-bolt,.l-sea-fish,.l-weed,.lp-node.trophy.won .lp-ic{animation:none!important}

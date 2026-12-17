@@ -339,7 +339,7 @@ function sQuizStart(id) {
 function sQuizReview(id) {
   const x = (P.practice || []).find(p => p.id === id); if (!x) return;
   window._sq = { mode: 'look', id, items: (x.questions || []).map((_, qi) => ({ set: x, qi })), i: 0 };
-  lQuizOpen(); lQRender();
+  lQuizOpen(); lQRender(); lScene({ k: 'intro' });
 }
 function lReviewStart() {
   const due = lReviewDue(), pool = lReviewPool(), pick = (due.length >= 3 ? due : pool).slice(0, 5);
@@ -552,6 +552,11 @@ function lSceneText(sc, st) {
     if (st.mode === 'fix') return { sky: 'sky-green', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا نصلّح 🩹', sfx: 'whoosh',
       line: `يلا نصلّح اللي فاتنا${ya} 🩹<br><b>${lQn(n)}</b> ${A('غلطت', 'غلطتي')} فيهم قبل كده. المرة دي ${A('هتجيبهم', 'هتجيبيهم')} صح، أنا واثق! 💪` };
     const ttl = x?.title ? ` في «${esc(x.title)}»` : '';
+    if (st.mode === 'look') {
+      const ok = (x?.answers || []).filter(a => a.correct).length, all = n && ok >= n;
+      return { sky: all ? 'sky-fire' : 'sky-sea', move: 'mv-wave', mood: all ? 'sq-cheer' : 'sq-wave', btn: 'يلا نتفرج 👀', sfx: 'whoosh',
+        line: `أهلاً${ya}! 👋<br>${A('إنت خلّصت', 'إنتي خلّصتي')} التمرين ده${ttl}، ${A('وجبت', 'وجبتي')} <b>${ok} من ${n}</b> صح${all ? ' — كله صح! 🏆' : ' 🌟'}<br>${A('تعالى', 'تعالي')} نبص على الإجابات مع بعض.` };
+    }
     return { sky: 'sky-dawn', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا بينا 🚀', sfx: 'whoosh',
       line: st.resumed ? `${A('رجعت', 'رجعتي')}${ya}! 👋<br>فاضلك <b>${lQn(n)}</b>${ttl} ${A('وتخلّص', 'وتخلّصي')} التمرين. يلا نكمّل؟`
         : `أهلاً${ya}! 👋<br>معانا <b>${lQn(n)}</b>${ttl}، وكل إجابة صح بـ <b>2 ⚡</b>. ${A('جاهز', 'جاهزة')}؟` };
@@ -571,7 +576,7 @@ function lSceneText(sc, st) {
     line: `${A('خلّصت', 'خلّصتي')} <b>${sc.done} من ${sc.n}</b>. فاضل ${lQn(sc.n - sc.done)} ${A('وتخلّص', 'وتخلّصي')} التمرين 💪` };
 }
 function lScene(sc, done) {
-  const st = window._sq, host = document.getElementById('s-quiz'); if (!st || !host || st.mode === 'look') return done?.();
+  const st = window._sq, host = document.getElementById('s-quiz'); if (!st || !host || (st.mode === 'look' && sc.k !== 'intro')) return done?.();
   host.querySelector('.l-scene')?.remove();
   const S = lSceneText(sc, st), el = document.createElement('div');
   const talk = sc.k === 'intro';
@@ -715,17 +720,19 @@ async function lGameDone(id, score, label, extraHtml = '') {
   const G = window._lg; if (G) clearInterval(G.timer);
   const kid = P.data?.kids?.[0]?.id || '', bk = 'l_best_' + kid, best = lLS.get(bk, {}), rec = score > (best[id] || 0);
   if (rec) { best[id] = score; lLS.set(bk, best); }
-  let xp = 0;
-  if (!(typeof PORTAL_PREVIEW !== 'undefined' && PORTAL_PREVIEW)) try { const { data } = await sb.rpc('student_activity_add', { p_token: P.token, p_kind: 'game', p_ref: id, p_n: score });
+  let xp = 0; const zero = !score, gf = P.data?.kids?.[0]?.gender === 'f';
+  // صفر إجابات صح: مفيش تهنئة ولا بتتحسب من ألعاب النهارده
+  if (!zero && !(typeof PORTAL_PREVIEW !== 'undefined' && PORTAL_PREVIEW)) try { const { data } = await sb.rpc('student_activity_add', { p_token: P.token, p_kind: 'game', p_ref: id, p_n: score });
     if (data?.ok) { xp = data.xp; (P.act ||= { log: [], ans: [] }).log.push({ k: 'game', ref: id, n: score, xp, at: new Date().toISOString() }); } } catch (e) {}
   const el = document.getElementById('l-game'); if (!el) return;
-  el.querySelector('.l-game-in').innerHTML = `<div class="l-end l-gend">${sMascot(120, 'sq-cheer')}
-    <h2>${rec ? '🏅 رقم قياسي جديد ليك!' : 'برافو! 🎉'}</h2><div class="l-stats"><div class="l-sc xp"><small>${esc(label)}</small><b><span data-to="${score}">0</span></b></div>
+  el.querySelector('.l-game-in').innerHTML = `<div class="l-end l-gend">${sMascot(120, zero ? 'sq-sad' : 'sq-cheer')}
+    <h2>${zero ? 'ولا إجابة صح المرة دي 😅' : rec ? '🏅 رقم قياسي جديد ليك!' : 'برافو! 🎉'}</h2><div class="l-stats"><div class="l-sc xp"><small>${esc(label)}</small><b><span data-to="${score}">0</span></b></div>
     <div class="l-sc acc"><small>نقط</small><b>+<span data-to="${xp}">0</span>⚡</b></div></div>${extraHtml}
-    <div class="sub">${rec ? 'إنت بتتنافس مع نفسك — وكسبت 😎' : `أحسن رقم ليك: ${best[id]} — المرة الجاية تكسره!`}</div>
+    <div class="sub">${zero ? `مش مشكلة، ${gf ? 'جرّبي' : 'جرّب'} تاني ${gf ? 'واقري' : 'واقرا'} السؤال كويس قبل ما ${gf ? 'تختاري' : 'تختار'} 💪` : rec ? 'إنت بتتنافس مع نفسك — وكسبت 😎' : `أحسن رقم ليك: ${best[id]} — المرة الجاية تكسره!`}</div>
     <div class="l-end-btns">${lGamesLeft() > 0 ? `<button class="s-btn s-btn-soft" onclick="lGameStart('${lOtherGame(id)}')">🎮 جرّب ${L_GAMES.find(g => g[0] === lOtherGame(id))[1]} (باقي ${lGamesLeft()})</button>` : '<div class="sub small">كده خلصت ألعاب النهارده — نكمّل مذاكرة بكرة 🌙</div>'}
-    <button class="s-btn s-btn-go" onclick="lGameQuit()">تمام 🎉</button></div></div>`;
+    <button class="s-btn s-btn-go" onclick="lGameQuit()">${zero ? 'تمام' : 'تمام 🎉'}</button></div></div>`;
   el.querySelectorAll('[data-to]').forEach((s, i) => setTimeout(() => lCountUp(s, Number(s.dataset.to)), 300 + i * 150));
+  if (zero) { lSfx('tap'); return; }
   lSfx(rec ? 'level' : 'win'); lConfetti(el, rec ? 60 : 30); lHaptic([30, 40, 80]);
 }
 
@@ -853,13 +860,13 @@ function lBubStart() {
 function lBubNext() {
   const G = window._lg; if (!G || G.ended) return; const it = G.pool[G.i++ % G.pool.length], R = ++G.round;
   const opts = lShuffle([it.a, ...lShuffle(it.wrong.filter(w => String(w).length <= 40)).slice(0, it.tf ? 1 : 2)]); G.cur = { it, opts, R }; G.lock = false;
-  const en = lEn(it.p + it.a), sea = document.getElementById('lg-sea'), dur = Math.max(5.2, 8 - G.ok * 0.25);
+  const en = lEn(it.p + it.a), sea = document.getElementById('lg-sea'), dur = Math.max(6.2, 9 - G.ok * 0.25);
   document.getElementById('lg-q').innerHTML = `<div class="l-rq-in" dir="${en ? 'ltr' : 'rtl'}">${esc(it.p)}${it.pair ? ' ↔ ؟' : ''}</div>`;
   sea.querySelectorAll('.l-bub').forEach(b => b.remove());
-  const lanes = lShuffle([3, 50, 97]).slice(0, opts.length);
+  const lanes = lShuffle([0, 1, 2]).slice(0, opts.length);
   opts.forEach((o, k) => {
     const b = document.createElement('button'); b.className = 'l-bub'; b.setAttribute('dir', en ? 'ltr' : 'rtl');
-    b.style.cssText = `--x:${lanes[k]}%;--dur:${(dur + k * 0.6).toFixed(2)}s;--del:${(k * 0.35).toFixed(2)}s;--hue:${[200, 280, 160][k]}`;
+    b.style.cssText = `--lane:${lanes[k]};--dur:${(dur + k * 0.6).toFixed(2)}s;--del:${(k * 0.9).toFixed(2)}s;--hue:${[200, 280, 160][k]}`;
     b.innerHTML = `<span>${esc(o)}</span>`; b.onclick = () => lBubPop(k, b);
     if (o === it.a) b.addEventListener('animationend', e => { if (e.animationName === 'lBubRise' && window._lg?.cur?.R === R && !window._lg.lock) lBubMiss(true); });
     sea.appendChild(b);
