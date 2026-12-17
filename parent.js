@@ -907,6 +907,9 @@ function pJourneyHtml(k) {
 /* 🎉 وسام جديد اتفتح من آخر زيارة → شاشة احتفال (مرة واحدة لكل وسام) */
 function pBadgeCelebrate() {
   if (P.celebrating || !P.data) return;
+  if (!pBadgeFresh()) pCertAward();
+}
+function pBadgeFresh() {
   for (const k of P.data.kids || []) {
     const g = pGame(k.id), key = 'pbadges_' + k.id; let seen = null;
     try { seen = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) {}
@@ -920,73 +923,70 @@ function pBadgeCelebrate() {
       const b = fresh[fresh.length - 1]; P.celebrating = true; setTimeout(() => P.celebrating = false, 6500);
       if (P.mode === 'student') sCelebrate({ title: `وسام جديد! ${b.icon} «${b.name}»`, sub: `${b.desc} — برافو عليك 👏${fresh.length > 1 ? ` (+${fresh.length - 1} وسام تاني)` : ''}` });
       else tCelebrate({ big: b.icon, title: `وسام جديد لـ ${k.name}! «${b.name}»`, sub: `${b.desc} — برافو 👏${fresh.length > 1 ? ` (+${fresh.length - 1} وسام تاني)` : ''}`, btn: 'رائع 🎉' });
-      return;
+      return true;
     }
   }
+  return false;
 }
-/* ---------- الشهادة الشهرية (صورة يقدر ولي الأمر يحفظها أو يشاركها) ---------- */
+/* ---------- 📜 الشهادة الشهرية: شهادة تميّز بتصميم ذهبي (js/cert.js) — صورة / PDF / مشاركة ---------- */
 function pCertMonths(kidId) {
   const ms = {}; (P.data.history || []).filter(h => h[1] === kidId && h[4] !== false).forEach(h => { const k = pMonthKey(h[0]); ms[k] = (ms[k] || 0) + (Number(h[3]) || 60) / 60; });
   return Object.entries(ms).filter(([, u]) => u >= 1).map(([k]) => k).sort().reverse().slice(0, 4);
 }
-async function parentCertificate(kidId, month) {
-  const k = (P.data.kids || []).find(x => x.id === kidId); if (!k) return;
-  const months = pCertMonths(kidId);
-  if (!months.length) return showToast('لا توجد حصص كافية لإصدار شهادة بعد', true);
-  const curK = pMonthKey(new Date().toISOString());
-  if (!month) month = months[0] === curK && months[1] && new Date().getDate() <= 10 ? months[1] : months[0];
-  openModal(`📜 شهادة ${k.name}`, `<div class="chips">${months.map(m => `<button class="chip ${m === month ? 'active' : ''}" onclick="parentCertificate(${jsq(kidId)}, '${m}')">${esc(pMonthLbl(m))}${m === curK ? ' (حتى الآن)' : ''}</button>`).join('')}</div>
-    <div class="g-certwrap"><canvas id="g-cert" width="1080" height="1350"></canvas></div>
-    <div class="modal-foot"><button class="btn btn-brand" onclick="parentCertShare(${jsq(k.name)}, '${month}')">📤 حفظ / مشاركة</button><button class="btn btn-ghost" onclick="closeModal()">إغلاق</button></div>`);
-  await pDrawCert(document.getElementById('g-cert'), k, month);
-}
-async function pDrawCert(cv, k, month) {
-  try { await Promise.race([Promise.all([document.fonts.load('800 80px Cairo'), document.fonts.load('600 40px Cairo')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) {}
-  const F = (w, s) => `${w} ${s}px Cairo, Tahoma, Arial, sans-serif`;
-  const x = cv.getContext('2d'), W = cv.width, H = cv.height, cx = W / 2;
+/* بيانات الشهادة لشهر معيّن (نفس الأرقام اللي كانت في الشهادة القديمة) */
+function pCertData(k, month) {
   const [y, mo] = month.split('-').map(Number), endIso = new Date(Date.UTC(y, mo, 1)).toISOString();
   const all = pGame(k.id, endIso), before = pGame(k.id, new Date(Date.UTC(y, mo - 1, 1)).toISOString());
   const M = all.months[month] || { units: 0, n: 0, abs: 0, stars: 0 };
   const subs = {}; (P.data.history || []).filter(h => h[1] === k.id && pMonthKey(h[0]) === month && h[4] !== false).forEach(h => { subs[h[2] || 'حصة'] = (subs[h[2] || 'حصة'] || 0) + (Number(h[3]) || 60) / 60; });
-  const newBadges = G_BADGES.filter(b => all.earned[b.id] && !before.earned[b.id]);
-  // الخلفية والإطار
-  const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#FFFDF7'); bg.addColorStop(1, '#F3F7FF');
-  x.fillStyle = bg; x.fillRect(0, 0, W, H);
-  x.strokeStyle = '#16325C'; x.lineWidth = 14; x.strokeRect(36, 36, W - 72, H - 72);
-  x.strokeStyle = '#F28C28'; x.lineWidth = 4; x.strokeRect(64, 64, W - 128, H - 128);
-  for (const [px, py] of [[64, 64], [W - 64, 64], [64, H - 64], [W - 64, H - 64]]) { x.fillStyle = '#F28C28'; x.beginPath(); x.arc(px, py, 14, 0, 7); x.fill(); }
-  x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-  // اللوجو
-  await new Promise(res => { const im = new Image(); im.onload = () => { x.save(); x.beginPath(); x.arc(cx, 205, 95, 0, 7); x.fillStyle = '#fff'; x.fill(); x.clip(); x.drawImage(im, cx - 85, 120, 170, 170); x.restore(); res(); }; im.onerror = res; im.src = 'logo.png'; });
-  x.fillStyle = '#16325C'; x.font = F(700, 34); x.fillText('أكاديمية أستاذ أونلاين', cx, 345);
-  x.fillStyle = '#C9671A'; x.font = F(800, 92); x.fillText('شهادة إنجاز', cx, 470);
-  x.fillStyle = '#4A5568'; x.font = F(600, 36); x.fillText(`تُمنح بكل فخر إلى`, cx, 545);
-  x.fillStyle = '#142238'; x.font = F(800, 104); x.fillText(k.name, cx, 670);
-  x.strokeStyle = '#F28C28'; x.lineWidth = 4; x.beginPath(); x.moveTo(cx - 240, 700); x.lineTo(cx + 240, 700); x.stroke();
-  x.fillStyle = '#4A5568'; x.font = F(600, 36);
-  const isCur = month === pMonthKey(new Date().toISOString());
-  x.fillText(`تقديراً للاجتهاد والالتزام في شهر ${pMonthLbl(month)}${isCur ? ' (حتى الآن)' : ''}`, cx, 765);
-  // الأرقام
   const att = M.n ? Math.round((M.n - M.abs) / M.n * 100) : 0;
-  const stats = [[fmt(Math.round(M.units * 10) / 10, 1), 'حصة'], [att + '%', 'حضور'], ...(M.stars ? [[fmt(M.stars, 1), 'واجب ⭐']] : [[all.streak, 'سلسلة 🔥']])];
-  const bw = 250, gap = 30, sx = cx + (stats.length * bw + (stats.length - 1) * gap) / 2 - bw / 2;
-  stats.forEach(([v, l], i) => { const bx = sx - i * (bw + gap);
-    x.fillStyle = '#EEF2F8'; pRound(x, bx - bw / 2, 820, bw, 170, 26); x.fill();
-    x.fillStyle = '#16325C'; x.font = F(800, 68); x.fillText(String(v), bx, 915); x.fillStyle = '#4A5568'; x.font = F(600, 30); x.fillText(l, bx, 962); });
-  x.fillStyle = '#142238'; x.font = F(600, 32);
-  const sl = Object.entries(subs).sort((a, b) => b[1] - a[1]).map(([s]) => s).slice(0, 5).join(' · ');
-  if (sl) x.fillText('المواد: ' + sl, cx, 1055);
-  x.font = F(600, 30);
-  x.fillText(newBadges.length ? 'شارات جديدة: ' + newBadges.map(b => b.icon + ' ' + b.name).slice(0, 3).join('   ') : `${all.level.icon} المستوى ${all.level.i + 1}: ${all.level.name}`, cx, 1115);
-  x.fillStyle = '#6A7179'; x.font = F(600, 28); x.fillText('فريق الإشراف — أكاديمية أستاذ أونلاين', cx, 1225);
-  x.fillStyle = '#16325C'; x.font = F(700, 30); x.fillText('عمل رائع.. نفخر بك 🌟', cx, 1270);
+  return {
+    name: String(k.name || '').trim(), f: k.gender === 'f', month, monthLabel: pMonthLbl(month), key: k.id,
+    inProgress: month === pMonthKey(new Date().toISOString()),
+    stats: [[fmt(Math.round(M.units * 10) / 10, 1), 'حصة', '📘'], [att + '%', 'حضور', '✅'], M.stars ? [fmt(M.stars, 1), 'واجب', '⭐'] : [String(all.streak), 'سلسلة', '🔥']],
+    subjects: Object.entries(subs).sort((a, b) => b[1] - a[1]).map(([s]) => s).slice(0, 4),
+    badges: G_BADGES.filter(b => all.earned[b.id] && !before.earned[b.id]).map(b => [b.icon, b.name]).slice(-3), // أكبر 3 أوسمة اتفتحت الشهر ده
+    level: all.level,
+    issued: new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }),
+  };
 }
-function pRound(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
-async function parentCertShare(name, month) {
-  const cv = document.getElementById('g-cert'); if (!cv) return;
-  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-  const file = new File([blob], `شهادة-${name}-${month}.png`, { type: 'image/png' });
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file], title: `شهادة ${name}` }); } catch (e) { if (e.name === 'AbortError') return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-  showToast('تم حفظ الشهادة ✓');
+async function parentCertificate(kidId, month, again) {
+  const k = (P.data.kids || []).find(x => x.id === kidId); if (!k) return;
+  if (typeof CERT === 'undefined') return showToast('حدّث الصفحة وجرّب تاني', true);
+  const months = pCertMonths(kidId);
+  if (!months.length) return showToast('لا توجد حصص كافية لإصدار شهادة بعد', true);
+  const curK = pMonthKey(new Date().toISOString());
+  if (!month) month = months[0] === curK && months[1] && new Date().getDate() <= 10 ? months[1] : months[0];
+  closeModal();
+  const d = pCertData(k, month), cv = document.createElement('canvas');
+  await CERT.drawStudent(cv, d);
+  const me = P.mode === 'student', first = d.name.split(/\s+/)[0];
+  CERT.show({ cv, again, title: `شهادة ${d.name}`, fname: `شهادة-${d.name}-${month}`.replace(/\s+/g, '-'),
+    head: me ? `🎓 ${d.f ? 'شهادتك يا بطلة' : 'شهادتك يا بطل'}!` : `🎓 شهادة ${first}`,
+    sub: d.inProgress ? `شهر ${d.monthLabel} — لحد النهارده، وهتكمل مع آخر الشهر` : `شهر ${d.monthLabel}`,
+    chipsHtml: months.length > 1 ? months.map(m => `<button class="cert-chip ${m === month ? 'on' : ''}" onclick="parentCertificate(${jsq(kidId)}, '${m}', true)">${esc(pMonthLbl(m))}${m === curK ? ' (حتى الآن)' : ''}</button>`).join('') : '' });
+}
+/* 📬 أول ما شهر يخلص: شهادته بتوصل في ظرف بختم (مرة واحدة لكل ابن ولكل شهر) */
+function pCertAward() {
+  if (P.celebrating || !P.data || typeof CERT === 'undefined' || document.getElementById('cert-ov') || document.getElementById('t-cel')) return false;
+  const curK = pMonthKey(new Date().toISOString());
+  const kids = P.mode === 'student' ? (P.data.kids || []).slice(0, 1) : (P.data.kids || []);
+  for (const k of kids) {
+    const m = pCertMonths(k.id).find(x => x < curK); if (!m) continue;
+    const key = `pcert_${k.id}_${m}`; let seen = false;
+    try { seen = !!localStorage.getItem(key); localStorage.setItem(key, '1'); } catch (e) { seen = true; }
+    if (seen) continue;
+    const [y, mo] = curK.split('-').map(Number), prev = new Date(Date.UTC(y, mo - 2, 1)).toISOString().slice(0, 7);
+    if (m !== prev) continue; // بنحتفل بالشهر اللي لسه خالص بس، مش بشهادات قديمة
+    const f = k.gender === 'f', first = String(k.name || '').trim().split(/\s+/)[0];
+    P.celebrating = true; setTimeout(() => P.celebrating = false, 4000);
+    CERT.envelope({
+      head: P.mode === 'student' ? `📬 وصلتك شهادة جديدة!` : `📬 وصلت شهادة ${first}!`,
+      sub: P.mode === 'student' ? `شهادة تميّز عن شهر ${pMonthLbl(m)} — ${f ? 'افتحيها' : 'افتحها'} ✨` : `شهادة تميّز عن شهر ${pMonthLbl(m)} — مبروك 🎉`,
+      btn: P.mode === 'student' ? (f ? 'افتحي الشهادة ✨' : 'افتح الشهادة ✨') : 'افتحوا الشهادة ✨',
+      onOpen: () => parentCertificate(k.id, m),
+    });
+    return true;
+  }
+  return false;
 }

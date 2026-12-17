@@ -1248,3 +1248,63 @@ html{scroll-padding-top:calc(var(--hdr-h,0px) + 8px);}
 .l-sc-btns .s-btn{flex:1 1 140px}
 .l-sc-talk .l-sc-btns{margin-top:12px}.l-sc-btns .l-sc-go,.l-sc-talk .l-sc-btns .l-sc-go{margin:0;min-width:0}
 .l-sc-alt{position:relative;z-index:2;font-size:16px}
+
+/* ===================== 📜 الشهادات: شاشة التسليم + الظرف (js/cert.js) ===================== */
+.cert-ov{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#1d4a8a 0%,#0b1d3a 58%,#050d1d 100%);animation:certFade .35s ease-out both;font-family:Cairo,'IBM Plex Sans Arabic',sans-serif;color:#fff;-webkit-tap-highlight-color:transparent}
+.cert-ov.out{animation:certFadeOut .25s ease-in both}
+.cert-rays{position:absolute;left:50%;top:42%;width:240vmax;height:240vmax;margin:-120vmax 0 0 -120vmax;pointer-events:none;opacity:.55;background:repeating-conic-gradient(from 0deg,rgba(246,215,120,.16) 0 6deg,rgba(246,215,120,0) 6deg 18deg);animation:certSpin 40s linear infinite;-webkit-mask:radial-gradient(circle,#000 0,rgba(0,0,0,.6) 18%,transparent 48%);mask:radial-gradient(circle,#000 0,rgba(0,0,0,.6) 18%,transparent 48%)}
+.cert-conf{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.cert-conf i{position:absolute;top:-16px;width:9px;height:15px;border-radius:2px;opacity:0;animation:certConf 3s cubic-bezier(.3,.6,.5,1) forwards}
+.cert-x{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:12px;z-index:3;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;font-size:18px;cursor:pointer}
+.cert-stage{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:10px;width:100%;height:100%;padding:calc(18px + env(safe-area-inset-top,0px)) 14px calc(16px + env(safe-area-inset-bottom,0px));box-sizing:border-box;justify-content:center}
+.cert-head{font-weight:900;font-size:clamp(22px,5.4vw,32px);text-align:center;background:linear-gradient(180deg,#fff6cf,#f6d778 45%,#d9a93c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 rgba(0,0,0,.35));animation:certPop .6s .15s cubic-bezier(.2,1.6,.4,1) both}
+.cert-sub{font-weight:700;font-size:15px;color:#dbe7f7;text-align:center;opacity:.95;animation:certFade .5s .35s both}
+.cert-chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;animation:certFade .5s .45s both}
+.cert-chip{border:1px solid rgba(246,215,120,.55);background:rgba(255,255,255,.08);color:#fff6cf;border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.cert-chip.on{background:linear-gradient(180deg,#f6d778,#c8961f);color:#3b2604;border-color:transparent}
+.cert-card{position:relative;flex:0 1 auto;max-height:calc(100% - 190px);aspect-ratio:1240/1754;width:auto;height:min(68vh,calc((100vw - 28px) * 1.4145));max-width:calc(100vw - 28px);border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px rgba(246,215,120,.35),0 24px 60px rgba(0,0,0,.55),0 0 80px rgba(246,215,120,.25);transform-origin:50% 60%;animation:certIn 1.1s .2s cubic-bezier(.16,1.12,.3,1) both}
+.cert-card.land{aspect-ratio:1754/1240;height:auto;width:min(calc(100vw - 28px),calc(68vh * 1.4145))}
+.cert-card img{display:block;width:100%;height:100%;object-fit:contain;background:#0b1d3a}
+.cert-shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.75) 48%,rgba(255,244,200,.35) 52%,transparent 64%);transform:translateX(-120%);animation:certShine 1.3s 1.25s ease-in-out both}
+.cert-spark{position:absolute;color:#fff6cf;font-size:26px;text-shadow:0 0 12px #f6d778;opacity:0;pointer-events:none;animation:certSpark 1.6s ease-out both}
+.cert-spark.s1{top:8%;right:10%;animation-delay:1.4s}.cert-spark.s2{bottom:16%;left:12%;animation-delay:1.8s;font-size:20px}.cert-spark.s3{top:42%;left:6%;animation-delay:2.1s}
+.cert-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;animation:certFade .5s 1.1s both}
+.cert-b{border:none;border-radius:14px;padding:11px 16px;font:inherit;font-weight:800;font-size:15px;color:#fff;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);cursor:pointer;transition:transform .08s}
+.cert-b:active{transform:translateY(2px)}
+.cert-b.gold{color:#3b2604;background:linear-gradient(180deg,#fff0b3,#f6d778 40%,#c8961f);box-shadow:0 4px 0 #8a5a0b,0 8px 22px rgba(246,215,120,.35)}
+.cert-b.gold:active{box-shadow:0 1px 0 #8a5a0b}
+.cert-b.big{font-size:19px;padding:14px 28px;animation:certPulse 1.6s 1s infinite}
+.cert-ov.again .cert-card{animation:certSwap .45s cubic-bezier(.2,1.3,.4,1) both}
+.cert-ov.again .cert-shine,.cert-ov.again .cert-spark{display:none}
+.cert-ov.again .cert-head,.cert-ov.again .cert-sub,.cert-ov.again .cert-chips,.cert-ov.again .cert-acts{animation:none}
+/* الظرف */
+.cert-env{position:relative;width:min(300px,76vw);aspect-ratio:3/2;margin:22px 0 14px;cursor:pointer;perspective:800px;animation:certEnvIn .8s .1s cubic-bezier(.2,1.5,.4,1) both,certFloat 3s 1s ease-in-out infinite}
+.ce-back,.ce-front{position:absolute;inset:0;border-radius:10px}
+.ce-back{background:linear-gradient(160deg,#2a5694,#16325C)}
+.ce-front{background:linear-gradient(200deg,#21497f,#102a52);clip-path:polygon(0 0,50% 55%,100% 0,100% 100%,0 100%);box-shadow:0 18px 40px rgba(0,0,0,.45);z-index:2}
+.ce-front::after{content:'';position:absolute;inset:6px;border:1.5px solid rgba(246,215,120,.55);border-radius:6px;clip-path:inherit}
+.ce-flap{position:absolute;left:0;right:0;top:0;height:60%;background:linear-gradient(180deg,#2f5ea3,#16325C);clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:50% 0;z-index:3;transition:transform .5s cubic-bezier(.4,0,.2,1),z-index 0s .25s}
+.ce-seal{position:absolute;left:50%;top:52%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;z-index:4;display:flex;align-items:center;justify-content:center;font-size:28px;color:#6e4405;background:radial-gradient(circle at 35% 30%,#fff6cf,#f6d778 35%,#c8961f 70%,#8a5a0b);box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 0 0 4px rgba(110,68,5,.35);animation:certSealPulse 1.8s ease-in-out infinite}
+.ce-letter{position:absolute;left:8%;right:8%;top:8%;bottom:8%;border-radius:6px;z-index:1;background:linear-gradient(180deg,#fffdf6,#f2e6c8);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:10px;color:#7a4d07;box-shadow:0 0 0 3px #c8961f inset;transition:transform .7s .35s cubic-bezier(.2,1.2,.4,1)}
+.ce-letter b{font-family:'Aref Ruqaa',Cairo,serif;font-size:30px;line-height:1.2}.ce-letter i{font-style:normal;font-size:12px;letter-spacing:4px}
+.cert-ov.opening .ce-flap{transform:rotateX(180deg);z-index:0}
+.cert-ov.opening .ce-seal{animation:certSealOff .4s ease-in both}
+.cert-ov.opening .ce-letter{transform:translateY(-62%)}
+.cert-ov.opening .cert-env{animation:none}
+.cert-ov.opening .cert-b{animation:none;opacity:0;transition:opacity .2s}
+@keyframes certFade{from{opacity:0}to{opacity:1}}
+@keyframes certFadeOut{to{opacity:0}}
+@keyframes certSpin{to{transform:rotate(360deg)}}
+@keyframes certPop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+@keyframes certIn{0%{opacity:0;transform:perspective(1000px) translateY(40vh) rotateX(65deg) rotateZ(-8deg) scale(.4)}60%{opacity:1}100%{opacity:1;transform:none}}
+@keyframes certSwap{from{opacity:.2;transform:scale(.94) rotateY(18deg)}to{opacity:1;transform:none}}
+@keyframes certShine{to{transform:translateX(120%)}}
+@keyframes certSpark{0%{opacity:0;transform:scale(.2) rotate(0)}35%{opacity:1;transform:scale(1.3) rotate(90deg)}100%{opacity:0;transform:scale(.6) rotate(180deg)}}
+@keyframes certConf{0%{opacity:1;transform:translateY(0) rotate(0)}100%{opacity:.9;transform:translateY(110vh) rotate(var(--r,360deg))}}
+@keyframes certPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.05)}}
+@keyframes certEnvIn{from{opacity:0;transform:translateY(60px) scale(.6) rotate(-10deg)}to{opacity:1;transform:none}}
+@keyframes certFloat{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-8px) rotate(1deg)}}
+@keyframes certSealPulse{0%,100%{box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 0 0 4px rgba(110,68,5,.35),0 0 0 0 rgba(246,215,120,.6)}50%{box-shadow:0 4px 12px rgba(0,0,0,.4),inset 0 0 0 4px rgba(110,68,5,.35),0 0 0 12px rgba(246,215,120,0)}}
+@keyframes certSealOff{to{opacity:0;transform:scale(1.6) rotate(25deg)}}
+@media (prefers-reduced-motion:reduce){.cert-rays,.cert-card,.cert-shine,.cert-spark,.cert-conf i,.cert-env,.cert-b.big,.ce-seal{animation:none!important}.cert-shine,.cert-spark{display:none}}
+body:has(.cert-ov) .toast{z-index:10060}
