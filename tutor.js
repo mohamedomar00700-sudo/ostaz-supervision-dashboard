@@ -136,10 +136,11 @@ async function tPreviewStudents() {
 async function tPreviewPracticeHw() {
   try {
     const ps = await q(sb.from('practice_sets').select('*').eq('tutor_id', T.preview).neq('status', 'failed').gte('created_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('created_at', { ascending: false }));
-    let ans = []; try { if (ps.length) ans = await q(sb.from('practice_answers').select('set_id,student_id,correct').in('set_id', ps.map(p => p.id))); } catch (e) {}
+    let ans = []; try { if (ps.length) ans = await q(sb.from('practice_answers').select('set_id,student_id,qi,correct').in('set_id', ps.map(p => p.id))); } catch (e) {}
     T.practice = ps.map(p => { const by = {}; ans.filter(a => a.set_id === p.id).forEach(a => { const b = by[a.student_id] = by[a.student_id] || { n: 0, sc: 0 }; b.n++; if (a.correct) b.sc++; });
       return { ...p, students: (p.student_ids || []).map(id => byId(state.students, id)?.name).filter(Boolean).join(' و'), session_at: byId(allLoadedSessions(), p.session_id)?.scheduled_at || p.created_at,
-        results: Object.entries(by).map(([sid, b]) => ({ name: byId(state.students, sid)?.name, score: b.sc, total: (p.questions || []).length, done: b.n })) }; });
+        results: Object.entries(by).map(([sid, b]) => ({ name: byId(state.students, sid)?.name, score: b.sc, total: (p.questions || []).length, done: b.n })),
+        qstats: Object.values(ans.filter(a => a.set_id === p.id).reduce((m, a) => { const z = m[a.qi] ||= { qi: a.qi, n: 0, wrong: 0 }; z.n++; if (!a.correct) z.wrong++; return m; }, {})) }; });
   } catch (e) { T.practice = []; }
   try {
     const hw = await q(sb.from('homework_submissions').select('*').eq('tutor_id', T.preview).in('status', ['submitted', 'ok', 'redo']).in('scan_status', ['clean', 'approved']).order('submitted_at', { ascending: false }).limit(30));
@@ -1005,17 +1006,31 @@ function tPracticeHtml() {
       <div class="sub small">صقّور عمل أسئلة من تقريرك واتأكد من إجاباتها — راجعيها بضغطة وتوصل للطالب يحلها في البوابة 🧠</div>
       ${drafts.slice(0, 4).map(x => `<div class="small mt">📘 <b>${esc(x.students || '')}</b> — ${esc(x.title || x.subject || '')} <span class="sub">(${esc(when(x))})</span></div>`).join('')}</div>
       <button class="btn btn-brand sm" onclick="tPracticeReview(${jsq(drafts[0].id)})">راجعيه 👀</button></div>` : ''}
-    ${res.length ? `<div class="${drafts.length ? 'mt' : ''}"><b class="small">🧠 نتايج التمارين</b>${res.map(x => (x.results || []).map(r => `<div class="small">${r.done >= r.total ? (r.score === r.total ? '🌟' : r.score >= r.total * 0.6 ? '👍' : '💪') : '⏳'} <b>${esc(r.name)}</b> — ${esc(x.title || '')}: <b class="num">${r.score}/${r.total}</b>${r.done < r.total ? ` <span class="sub">(لسه بيحل)</span>` : ''}</div>`).join('')).join('')}</div>` : ''}
+    ${res.length ? `<div class="${drafts.length ? 'mt' : ''}"><b class="small">🧠 نتايج التمارين</b>${res.map(x => (x.results || []).map(r => `<div class="small">${r.done >= r.total ? (r.score === r.total ? '🌟' : r.score >= r.total * 0.6 ? '👍' : '💪') : '⏳'} <b>${esc(r.name)}</b> — ${esc(x.title || '')}: <b class="num">${r.score}/${r.total}</b>${r.done < r.total ? ` <span class="sub">(لسه بيحل)</span>` : ''}</div>`).join('') + tPracMissed(x)).join('')}</div>` : ''}
   </div>`;
+}
+// ❗ أكتر سؤال الطلاب غلطوا فيه — يساعد المعلم يرجع للنقطة دي في الحصة الجاية
+function tPracMissed(x) {
+  const top = (x.qstats || []).filter(z => z.wrong > 0).sort((a, b) => b.wrong / b.n - a.wrong / a.n || b.wrong - a.wrong)[0];
+  const q = top && (x.questions || [])[top.qi]; if (!q) return '';
+  return `<div class="sub small" style="margin:2px 0 6px">❗ أكتر سؤال اتغلط فيه: «${esc(String(q.q || '').slice(0, 70))}» (${top.wrong} من ${top.n}) — ممكن ترجعيله أول الحصة الجاية</div>`;
 }
 function tPracticeReview(id) {
   const x = (T.practice || []).find(p => p.id === id); if (!x) return;
   window._prx = { id, keep: (x.questions || []).map(() => true) };
   const L = ['أ', 'ب', 'ج', 'د'], en = /[A-Za-z]{3}/.test((x.questions || [])[0]?.q || '');
+  const okBox = 'margin:3px 0;padding:4px 8px;border-radius:8px;background:rgba(16,185,129,.15);font-weight:700';
+  const body = q => { const t = q.type || 'mcq';
+    if (t === 'match') return (q.left || []).map((l, k) => `<div class="small" style="${okBox}">${esc(l)} ↔ ${esc((q.right || [])[(q.answer || [])[k]] ?? '؟')} ✅</div>`).join('');
+    if (t === 'order') { const used = new Set(q.answer || []), extra = (q.tokens || []).filter((_, k) => !used.has(k));
+      return `<div class="small" style="${okBox}">${esc((q.answer || []).map(k => (q.tokens || [])[k]).join(' '))} ✅</div>${extra.length ? `<div class="sub small" dir="rtl">كلمات زيادة للتمويه: ${esc(extra.join('، '))}</div>` : ''}`; }
+    if (t === 'type') return `<div class="small" style="${okBox}">${esc((q.accept || [])[0] || '')} ✅</div>${(q.accept || []).length > 1 ? `<div class="sub small" dir="rtl">ومقبول كمان: ${esc(q.accept.slice(1).join('، '))}</div>` : ''}`;
+    return `${t === 'listen' && q.say ? `<div class="small" style="margin:3px 0">🔊 «${esc(q.say)}»</div>` : ''}${(q.options || []).map((o, k) => `<div class="small" style="margin:3px 0;padding:4px 8px;border-radius:8px;${k === q.answer ? 'background:rgba(16,185,129,.15);font-weight:700' : ''}">${en ? 'ABCD'[k] : L[k]}) ${esc(o)} ${k === q.answer ? '✅' : ''}</div>`).join('')}`; };
+  const TL = { mcq: 'اختيار', tf: 'صح/غلط', fill: 'أكمل الفراغ', match: 'توصيل', order: 'ترتيب كلمات', type: 'كتابة', listen: 'استماع' };
   const qHtml = (q, i) => `<div class="card mb t-pq" id="pq${i}" style="padding:10px" dir="${en ? 'ltr' : 'rtl'}">
     <div class="row" style="justify-content:space-between;gap:8px;align-items:flex-start"><b>${i + 1}. ${esc(q.q)}</b>
-      <button class="btn btn-ghost sm" dir="rtl" onclick="tPracticeToggle(${i})" title="شيلي السؤال ده">🗑</button></div>
-    ${(q.options || []).map((o, k) => `<div class="small" style="margin:3px 0;padding:4px 8px;border-radius:8px;${k === q.answer ? 'background:rgba(16,185,129,.15);font-weight:700' : ''}">${en ? 'ABCD'[k] : L[k]}) ${esc(o)} ${k === q.answer ? '✅' : ''}</div>`).join('')}
+      <span class="row" style="gap:6px;flex:none" dir="rtl"><span class="chip" style="font-size:11px;padding:2px 8px">${TL[q.type || 'mcq'] || ''}</span><button class="btn btn-ghost sm" onclick="tPracticeToggle(${i})" title="شيلي السؤال ده">🗑</button></span></div>
+    ${body(q)}
     ${q.explain ? `<div class="sub small mt">💡 ${esc(q.explain)}</div>` : ''}</div>`;
   openModal('🎯 تمرين بعد الحصة', tG(`<div class="mb"><b>${esc(x.title || '')}</b><div class="sub small">${esc(x.students || '')} · ${esc(x.subject || '')}${x.topic ? ' · ' + esc(x.topic) : ''}</div></div>
     <div class="sub small mb">✅ صقّور عمل الأسئلة دي من تقريرك وحلّها تاني لوحده عشان يتأكد إن كل إجابة صح. راجعيها بسرعة: لو سؤال مش مناسب دوسي 🗑 يتشال.</div>
