@@ -307,13 +307,15 @@ async function loadMasters() {
   state.famBal = Object.fromEntries(fb.map(r => [r.family_id, r]));
   state.dueAsOf = {}; // أي دفعة/حصة جديدة → نحسب "لحد آخر شهر" من جديد
   state.tutBal = Object.fromEntries(tb.map(r => [r.tutor_id, r]));
+  state.mastersReady = true;
 }
 async function loadDay() {
   const start = parseDay(state.day), end = new Date(start.getTime() + 864e5);
   state.daySessions = (await q(sb.from('sessions').select('*')
     .gte('scheduled_at', start.toISOString()).lt('scheduled_at', end.toISOString())
     .order('scheduled_at'))).filter(s => !isCleanup(s));
-  loadAcks().then(() => { if (currentTab === 'daily') renderDaily(); }).catch(() => {});
+  // ماترسمش الجدول قبل ما أسماء الطلاب والمعلمين تتحمّل، وإلا الحصص بتظهر ثانية "طالب محذوف" في أول فتح
+  loadAcks().then(() => { if (currentTab === 'daily' && state.mastersReady) renderDaily(); }).catch(() => {});
 }
 // تأكيد التذكير من ولي الأمر والمعلم/ة + مين على البوابة
 async function loadAcks() {
