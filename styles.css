@@ -1167,3 +1167,75 @@ html{scroll-padding-top:calc(var(--hdr-h,0px) + 8px);}
   .lp-ring,.lp-tip,.lp-mascot,.lb,.l-tf-bolt,.l-sea-fish,.l-weed,.lp-node.trophy.won .lp-ic{animation:none!important}
   .l-bub{animation:lBubRise calc(var(--dur) * 1.4) linear var(--del) forwards!important}
 }
+
+/* ===== u137: مشاهد صقّور جوه التمرين ===== */
+.l-scene{position:fixed;inset:0;z-index:9800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px 18px calc(30px + env(safe-area-inset-bottom,0px));overflow:hidden;cursor:pointer;color:#fff;font-family:Cairo,inherit;perspective:900px;animation:lScIn .35s ease-out both;-webkit-tap-highlight-color:transparent}
+.l-scene.out{animation:lScOut .24s ease-in forwards}
+.l-scene.sky-dawn{background:radial-gradient(130% 85% at 50% 105%,#bae6fd 0,#38bdf8 22%,#2563eb 52%,#1e1b4b 100%)}
+.l-scene.sky-fire{background:radial-gradient(130% 85% at 50% 105%,#fef08a 0,#fb923c 25%,#e11d48 55%,#4c0519 100%)}
+.l-scene.sky-sea{background:radial-gradient(130% 85% at 50% 105%,#99f6e4 0,#2dd4bf 22%,#0e7490 55%,#082f49 100%)}
+.l-scene.sky-green{background:radial-gradient(130% 85% at 50% 105%,#d9f99d 0,#4ade80 24%,#15803d 55%,#052e16 100%)}
+.l-sc-rays{position:absolute;left:50%;top:44%;width:240vmax;height:240vmax;margin:-120vmax 0 0 -120vmax;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,rgba(255,255,255,.16) 0 8deg,rgba(255,255,255,0) 8deg 16deg);
+  -webkit-mask:radial-gradient(circle,#000 0 6%,transparent 26%);mask:radial-gradient(circle,#000 0 6%,transparent 26%);animation:lScSpin 22s linear infinite}
+.l-sc-stars i{position:absolute;font-style:normal;color:#fff;opacity:.2;text-shadow:0 0 8px #fff;animation:lScTw 2.2s ease-in-out infinite;pointer-events:none}
+.l-sc-cloud{position:absolute;width:150px;height:44px;border-radius:44px;background:rgba(255,255,255,.22);pointer-events:none;animation:lScDrift 14s linear infinite}
+.l-sc-cloud::before,.l-sc-cloud::after{content:'';position:absolute;border-radius:50%;background:inherit}
+.l-sc-cloud::before{width:64px;height:64px;left:22px;top:-30px}.l-sc-cloud::after{width:48px;height:48px;left:72px;top:-20px}
+.l-sc-cloud.a{top:12%;left:-160px}.l-sc-cloud.b{top:28%;left:-160px;transform:scale(.7);animation-duration:19s;animation-delay:-8s;opacity:.7}
+.l-sc-cloud.c{bottom:16%;left:-160px;transform:scale(1.2);animation-duration:24s;animation-delay:-15s;opacity:.5}
+.l-sc-stage{position:relative;width:230px;height:220px;display:grid;place-items:center;transform-style:preserve-3d}
+.l-sc-glow{position:absolute;inset:4%;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.8),rgba(255,255,255,0) 68%);animation:lScPulse 1.6s ease-in-out infinite}
+.l-sc-floor{position:absolute;bottom:4px;left:50%;width:180px;height:44px;margin-left:-90px;border-radius:50%;
+  background:radial-gradient(ellipse at 50% 40%,rgba(255,255,255,.55),rgba(255,255,255,.12) 45%,rgba(0,0,0,.28) 70%,transparent 72%);transform:rotateX(62deg)}
+.l-sc-hero{position:relative;z-index:1;filter:drop-shadow(0 16px 14px rgba(0,0,0,.35));transform-style:preserve-3d;will-change:transform}
+.l-sc-title{position:relative;z-index:2;font-size:clamp(30px,9vw,44px);font-weight:900;line-height:1.25;text-align:center;color:#fff;
+  text-shadow:0 2px 0 #fbbf24,0 4px 0 #f59e0b,0 6px 0 #d97706,0 8px 0 #b45309,0 14px 22px rgba(0,0,0,.45);animation:lScTitle .65s cubic-bezier(.3,1.7,.5,1) .2s both}
+.l-sc-bub{position:relative;z-index:2;max-width:min(420px,92vw);background:#fff;color:#1e293b;border-radius:22px;padding:14px 18px;font-size:17px;font-weight:700;line-height:1.85;text-align:center;
+  box-shadow:0 6px 0 rgba(15,23,42,.18),0 16px 32px rgba(0,0,0,.28);animation:lScBub .5s cubic-bezier(.3,1.5,.5,1) .5s both;cursor:default}
+.l-sc-bub::before{content:'';position:absolute;top:-12px;left:50%;margin-left:-12px;border:12px solid transparent;border-top:0;border-bottom-color:#fff}
+.l-sc-bub b{color:#ea580c}
+.l-sc-go{position:relative;z-index:2;min-width:210px;font-size:18px;box-shadow:0 5px 0 rgba(0,0,0,.25);animation:lScBub .4s ease-out .85s both}
+.l-sc-timer{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(255,255,255,.2)}
+.l-sc-timer i{display:block;height:100%;width:100%;background:#fff;animation:lScBar 3.2s linear forwards;margin-inline-start:auto}
+.l-scene .t-cel-conf{z-index:1}
+/* حركات صقّور */
+.mv-fly{animation:lMvFly 1.15s cubic-bezier(.2,.9,.3,1.15) both}
+.mv-jump{animation:lMvJump .75s cubic-bezier(.3,1.6,.5,1) .1s 2 both}
+.mv-flip{animation:lMvFlip 1.25s cubic-bezier(.4,0,.2,1) .15s both}
+.mv-spin{animation:lMvSpin 1.4s ease-in-out .1s both}
+.mv-loop{animation:lMvLoop 1.9s ease-in-out .1s both}
+.mv-dance{animation:lMvDance .45s ease-in-out .1s 6 alternate both}
+.mv-wave{animation:lMvJump .8s cubic-bezier(.3,1.6,.5,1) .1s 1 both}
+@keyframes lScIn{from{opacity:0;transform:scale(1.06)}to{opacity:1;transform:none}}
+@keyframes lScOut{to{opacity:0;transform:scale(.96)}}
+@keyframes lScSpin{to{transform:rotate(360deg)}}
+@keyframes lScTw{0%,100%{opacity:.15;transform:scale(.7)}50%{opacity:.95;transform:scale(1.15)}}
+@keyframes lScDrift{to{transform:translateX(calc(100vw + 320px))}}
+@keyframes lScPulse{0%,100%{transform:scale(.9);opacity:.7}50%{transform:scale(1.08);opacity:1}}
+@keyframes lScTitle{0%{transform:scale(.2) rotate(-10deg);opacity:0}100%{transform:none;opacity:1}}
+@keyframes lScBub{0%{transform:translateY(18px) scale(.85);opacity:0}100%{transform:none;opacity:1}}
+@keyframes lScBar{from{width:100%}to{width:0}}
+@keyframes lMvFly{0%{transform:translate3d(55vw,-45vh,-420px) rotate(-28deg) scale(.3);opacity:0}15%{opacity:1}70%{transform:translate3d(-12px,12px,0) rotate(7deg) scale(1.06)}100%{transform:none}}
+@keyframes lMvJump{0%,100%{transform:translateY(0) scale(1)}30%{transform:translateY(-70px) scale(.94,1.06)}62%{transform:translateY(0) scale(1.12,.88)}}
+@keyframes lMvFlip{0%{transform:translateY(0) rotate(0)}40%{transform:translateY(-115px) rotate(-200deg)}72%{transform:translateY(-35px) rotate(-360deg)}86%{transform:translateY(0) scale(1.12,.88) rotate(-360deg)}100%{transform:rotate(-360deg)}}
+@keyframes lMvSpin{0%{transform:rotateY(0) translateY(0)}50%{transform:rotateY(540deg) translateY(-60px) scale(1.15)}100%{transform:rotateY(720deg)}}
+@keyframes lMvLoop{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(85px,-55px) rotate(40deg) scale(.9)}50%{transform:translate(0,-125px) rotate(180deg) scale(.8)}75%{transform:translate(-85px,-55px) rotate(320deg) scale(.9)}100%{transform:translate(0,0) rotate(360deg)}}
+@keyframes lMvDance{0%{transform:rotate(-12deg) translateX(-18px)}100%{transform:rotate(12deg) translateX(18px) scale(1.05,.95)}}
+@media (max-height:620px){.l-sc-stage{width:170px;height:160px}.l-sc-stage .sq-svg{width:140px;height:140px}.l-sc-title{font-size:28px}}
+@media (prefers-reduced-motion:reduce){.l-scene,.l-scene *{animation:none!important}.l-sc-timer{display:none}}
+/* صقّور بيتكلم: صندوق حوار تحت باسمه زي مشاهد القصص */
+.l-scene.is-talk{justify-content:flex-end;gap:6px}
+.l-scene.is-talk .l-sc-stage{width:260px;height:250px;margin-bottom:6px}
+.l-sc-talk{position:relative;z-index:2;width:min(640px,94vw);background:rgba(15,23,42,.84);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.2);border-radius:22px;
+  padding:28px 20px 16px;color:#fff;box-shadow:0 18px 40px rgba(0,0,0,.45);animation:lScBub .5s cubic-bezier(.3,1.5,.5,1) .55s both}
+.l-sc-name{position:absolute;top:-19px;inset-inline-start:18px;display:flex;align-items:center;gap:4px;background:linear-gradient(#fcd34d,#f59e0b);color:#1e293b;font-weight:900;font-size:16px;
+  padding:3px 14px 3px 6px;border-radius:999px;box-shadow:0 4px 0 #b45309}
+.l-sc-name .sq-svg{width:30px;height:30px;flex:none}
+.l-sc-say{font-size:18px;font-weight:700;line-height:1.95;text-align:start;min-height:3.9em}
+.l-sc-say b{color:#fcd34d}
+.l-sc-say .l-w{display:inline-block;opacity:0;animation:lScW .28s ease-out forwards}
+.l-sc-say.done .l-w{animation:none;opacity:1}
+.l-sc-talk .l-sc-go{display:block;margin:12px auto 0;animation:none}
+@keyframes lScW{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (max-height:620px){.l-scene.is-talk .l-sc-stage{width:170px;height:160px}}

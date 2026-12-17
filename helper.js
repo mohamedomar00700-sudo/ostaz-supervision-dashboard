@@ -17,32 +17,43 @@
   function mascot(size, extra = '') {
     return `<svg class="sq-svg ${extra}" width="${size}" height="${size}" viewBox="0 0 120 120" aria-hidden="true">
       <defs>
-        <linearGradient id="sqBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient>
-        <linearGradient id="sqBelly" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbeafe"/></linearGradient>
+        <radialGradient id="sqBody" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#7cb6ff"/><stop offset=".45" stop-color="#2f6fea"/><stop offset="1" stop-color="#1a3a99"/></radialGradient>
+        <radialGradient id="sqBelly" cx=".42" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#e6f0ff"/><stop offset="1" stop-color="#b9d3fb"/></radialGradient>
+        <radialGradient id="sqHood" cx=".38" cy=".25" r=".9"><stop offset="0" stop-color="#4a73d9"/><stop offset=".55" stop-color="#1e3a8a"/><stop offset="1" stop-color="#14245c"/></radialGradient>
+        <radialGradient id="sqFace" cx=".42" cy=".35" r=".75"><stop offset="0" stop-color="#ffffff"/><stop offset=".75" stop-color="#f1f6ff"/><stop offset="1" stop-color="#cddcf5"/></radialGradient>
+        <linearGradient id="sqWing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3360d1"/><stop offset="1" stop-color="#14245c"/></linearGradient>
+        <radialGradient id="sqShine" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+        <radialGradient id="sqShade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#0b1640" stop-opacity=".45"/><stop offset="1" stop-color="#0b1640" stop-opacity="0"/></radialGradient>
+        <radialGradient id="sqEye" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".8" stop-color="#f4f7fc"/><stop offset="1" stop-color="#d5dfee"/></radialGradient>
+        <radialGradient id="sqPupil" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#2b3d66"/><stop offset="1" stop-color="#060b18"/></radialGradient>
         <linearGradient id="sqGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#f59e0b"/></linearGradient>
       </defs>
       <g class="sq-all">
-        <ellipse cx="60" cy="113" rx="25" ry="4" fill="rgba(0,0,0,.13)" class="sq-shadow"/>
+        <ellipse cx="60" cy="113" rx="27" ry="4.5" fill="url(#sqShade)" class="sq-shadow"/>
         <g class="sq-bodyg">
-          <path class="sq-wing sq-wing-l" d="M31 66 C15 74 13 98 24 108 C30 96 35 80 31 66Z" fill="#1e3a8a"/>
-          <path class="sq-wing sq-wing-r" d="M89 66 C105 74 107 98 96 108 C90 96 85 80 89 66Z" fill="#1e3a8a"/>
-          <path d="M60 30 C84 30 93 50 93 72 C93 96 80 107 60 107 C40 107 27 96 27 72 C27 50 36 30 60 30Z" fill="url(#sqBody)"/>
+          <path class="sq-wing sq-wing-l" d="M31 66 C15 74 13 98 24 108 C30 96 35 80 31 66Z" fill="url(#sqWing)" stroke="#0e1b47" stroke-opacity=".35" stroke-width="1"/>
+          <path class="sq-wing sq-wing-r" d="M89 66 C105 74 107 98 96 108 C90 96 85 80 89 66Z" fill="url(#sqWing)" stroke="#0e1b47" stroke-opacity=".35" stroke-width="1"/>
+          <path d="M60 30 C84 30 93 50 93 72 C93 96 80 107 60 107 C40 107 27 96 27 72 C27 50 36 30 60 30Z" fill="url(#sqBody)" stroke="#0e1b47" stroke-opacity=".3" stroke-width="1.2"/>
+          <ellipse cx="74" cy="93" rx="13" ry="11" fill="url(#sqShade)" opacity=".6"/>
           <path d="M60 64 C75 64 79 76 79 87 C79 99 70 104 60 104 C50 104 41 99 41 87 C41 76 45 64 60 64Z" fill="url(#sqBelly)"/>
+          <ellipse cx="54" cy="74" rx="8" ry="4.5" fill="url(#sqShine)" opacity=".8"/>
           <path d="M51 80 l4 3.5 4-3.5 M61 80 l4 3.5 4-3.5 M46 90 l4 3.5 4-3.5 M56 90 l4 3.5 4-3.5 M66 90 l4 3.5 4-3.5" stroke="#93c5fd" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M33 54 C33 41 45 35 60 35 C75 35 87 41 87 54 C87 66 76 73 60 73 C44 73 33 66 33 54Z" fill="#f8fbff"/>
-          <path d="M29 56 C27 36 42 26 60 26 C78 26 93 36 91 56 C86 46 76 42 60 42 C44 42 34 46 29 56Z" fill="#1e3a8a"/>
-          <path d="M41 53 C38 61 40 68 45 72 C47 66 48 59 46 53Z" fill="#1e3a8a"/>
-          <path d="M79 53 C82 61 80 68 75 72 C73 66 72 59 74 53Z" fill="#1e3a8a"/>
+          <path d="M33 54 C33 41 45 35 60 35 C75 35 87 41 87 54 C87 66 76 73 60 73 C44 73 33 66 33 54Z" fill="url(#sqFace)"/>
+          <path d="M29 56 C27 36 42 26 60 26 C78 26 93 36 91 56 C86 46 76 42 60 42 C44 42 34 46 29 56Z" fill="url(#sqHood)" stroke="#0e1b47" stroke-opacity=".3" stroke-width="1"/>
+          <ellipse cx="47" cy="33" rx="11" ry="4.5" transform="rotate(-14 47 33)" fill="url(#sqShine)"/>
+          <path d="M41 53 C38 61 40 68 45 72 C47 66 48 59 46 53Z" fill="url(#sqHood)"/>
+          <path d="M79 53 C82 61 80 68 75 72 C73 66 72 59 74 53Z" fill="url(#sqHood)"/>
           <g class="sq-eyes">
-            <circle cx="47" cy="51" r="9.5" fill="#fff" stroke="#fbbf24" stroke-width="2.6"/><circle cx="73" cy="51" r="9.5" fill="#fff" stroke="#fbbf24" stroke-width="2.6"/>
-            <g class="sq-pupils"><circle cx="48" cy="52" r="5.6" fill="#0f172a"/><circle cx="74" cy="52" r="5.6" fill="#0f172a"/>
-              <circle cx="50" cy="49.8" r="1.9" fill="#fff"/><circle cx="76" cy="49.8" r="1.9" fill="#fff"/></g>
+            <circle cx="47" cy="51" r="9.5" fill="url(#sqEye)" stroke="#fbbf24" stroke-width="2.6"/><circle cx="73" cy="51" r="9.5" fill="url(#sqEye)" stroke="#fbbf24" stroke-width="2.6"/>
+            <g class="sq-pupils"><circle cx="48" cy="52" r="5.6" fill="url(#sqPupil)"/><circle cx="74" cy="52" r="5.6" fill="url(#sqPupil)"/>
+              <circle cx="50" cy="49.8" r="1.9" fill="#fff"/><circle cx="76" cy="49.8" r="1.9" fill="#fff"/><circle cx="46.5" cy="54.2" r=".9" fill="#fff" opacity=".7"/><circle cx="72.5" cy="54.2" r=".9" fill="#fff" opacity=".7"/></g>
             <rect class="sq-lid" x="36" y="40" width="48" height="22" fill="#1e3a8a"/>
           </g>
           <g class="sq-happy-eyes"><path d="M39 54 Q47 44 55 54" stroke="#0f172a" stroke-width="4" fill="none" stroke-linecap="round"/>
             <path d="M65 54 Q73 44 81 54" stroke="#0f172a" stroke-width="4" fill="none" stroke-linecap="round"/></g>
           <path d="M38 40 Q46 37 54 41 M66 41 Q74 37 82 40" stroke="#0f172a" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".55"/>
-          <path d="M53 59 Q60 54 67 59 Q67 65 61 71 Q60 67 57 65 Q53 63 53 59Z" fill="url(#sqGold)"/>
+          <path d="M53 59 Q60 54 67 59 Q67 65 61 71 Q60 67 57 65 Q53 63 53 59Z" fill="url(#sqGold)" stroke="#b45309" stroke-opacity=".45" stroke-width=".8"/>
+          <ellipse cx="58" cy="58.5" rx="3" ry="1.3" fill="#fff" opacity=".7"/>
           <path d="M61 71 Q60.5 67 58 65.5" stroke="#92400e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
           <ellipse cx="38" cy="64" rx="4.5" ry="3" fill="#f9a8d4" opacity=".6"/><ellipse cx="82" cy="64" rx="4.5" ry="3" fill="#f9a8d4" opacity=".6"/>
           <path d="M50 105 l-3 6 M50 105 l0 7 M50 105 l3 6 M70 105 l-3 6 M70 105 l0 7 M70 105 l3 6" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
