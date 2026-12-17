@@ -104,12 +104,17 @@ function lMedal(mk, earned = true, size = 72) {
 /* ---------- 📊 النشاط (من السيرفر) ---------- */
 function lActOf(kidId) { return P.mode === 'student' ? (P.act || { log: [], ans: [] }) : ((P.pact || {})[kidId] || { log: [], ans: [] }); }
 function lActXp(kidId) { return (lActOf(kidId).log || []).reduce((a, x) => a + (Number(x.xp) || 0), 0); }
-// الأيام اللي فيها تعلّم: إجابة تمرين، مراجعة، لعبة، أو حصة حضرها
+// الأيام اللي بتتحسب في السلسلة (قرار محمد 17 ديسمبر): يوم خلّص فيه تمرين كامل، أو عمل مراجعة سريعة لآخرها.
+// فتح تمرين وقفله، أو إجابة سؤال لوحده، أو لعبة، مش بيتحسبوا
 function lActiveDays(kidId) {
   const A = lActOf(kidId), s = new Set();
-  (A.ans || []).forEach(x => s.add(lDayOf(x.at)));
-  (A.log || []).forEach(x => s.add(lDayOf(x.at)));
-  (P.data?.history || []).filter(h => h[1] === kidId && h[4] !== false).forEach(h => { if (Date.now() - new Date(h[0]) < 70 * 864e5) s.add(lDayOf(h[0])); });
+  (A.done || []).forEach(x => x?.at && s.add(lDayOf(x.at))); // من السيرفر: يوم ما كل تمرين اتقفل
+  if (P.mode === 'student') (P.practice || []).forEach(x => {
+    const a = x.answers || [], n = (x.questions || []).length;
+    if (!n || new Set(a.map(y => y.qi)).size < n) return;
+    const last = a.map(y => y.at).filter(Boolean).sort().pop(); if (last) s.add(lDayOf(last));
+  });
+  (A.log || []).filter(x => x.k === 'review').forEach(x => s.add(lDayOf(x.at)));
   return s;
 }
 const lWeekStart = key => { const d = new Date(key + 'T12:00:00Z'), w = d.getUTCDay(); return lAddDays(key, -((w + 1) % 7)); }; // الأسبوع من السبت
@@ -288,7 +293,7 @@ function lStreakChip() {
 function lStreakShow(justNow) {
   const k = P.data?.kids?.[0]; if (!k) return; const st = lStreak(k.id);
   const msg = justNow ? (st.n === 1 ? 'أول يوم في سلسلتك! بكرة نكمّل 🌱' : `مدّيت السلسلة! ${st.n} يوم تعلّم ورا بعض 💪`)
-    : st.todayOn ? 'النهارده اتحسب ✓ — شوفك بكرة!' : st.n ? 'حل سؤال واحد النهارده عشان السلسلة تكمل 🔥' : 'ابدأ سلسلتك النهارده بسؤال واحد بس!';
+    : st.todayOn ? 'النهارده اتحسب ✓ — شوفك بكرة!' : st.n ? 'خلّص تمرين أو مراجعة سريعة النهارده عشان السلسلة تكمل 🔥' : 'ابدأ سلسلتك: خلّص تمرين أو مراجعة سريعة النهارده!';
   const ov = lOverlay(`<div class="l-st-big">${lFlame(150, st.n > 0 || st.todayOn, justNow ? 'pop' : '')}<b class="l-st-num" data-to="${st.n}">${justNow && st.n > 1 ? st.n - 1 : st.n}</b></div>
     <h2 class="l-ov-t">${st.n ? `${st.n} يوم ورا بعض!` : 'سلسلة الأيام'}</h2><div class="sub">${msg}</div>
     ${lWeekStrip(k.id, true)}
@@ -364,8 +369,10 @@ function lFixStart(items) {
 }
 function sQuizClose() {
   try { speechSynthesis?.cancel(); } catch (e) {}
+  // شاشة الحماسة مش بتظهر لو الطالب فتح التمرين وقفله من غير ما يجاوب
+  const st = window._sq, did = !!st && st.mode !== 'look' && (st.n || 0) > 0;
   const el = document.getElementById('s-quiz'); if (el) el.classList.add('hidden'); document.body.style.overflow = ''; window._sq = null; parentRender();
-  lMaybeStreak(); lClaimQuests();
+  if (did) lMaybeStreak(); lClaimQuests();
 }
 const lAnsOf = (it) => (it.set.answers || []).find(a => a.qi === it.qi);
 function lQRender() {
