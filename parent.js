@@ -693,15 +693,16 @@ function sHome() {
     <div class="s-stats">
       ${has('lStreakChip') ? lStreakChip() : `<div class="s-stat fire"><span>🔥</span><b>${g.streak}</b><small>${g.streak === 1 ? 'حصة' : 'ورا بعض'}</small></div>`}
       <div class="s-stat xp" onclick="sTab('prizes')"><span>⚡</span><b>${fmt(g.xp)}</b><small>نقطة</small></div>
-      <div class="s-stat badge" onclick="sTab('prizes')"><span>🏅</span><b>${earned.length}</b><small>وسام</small></div>
+      <div class="s-stat badge" onclick="sTab('prizes')"><span>🏅</span><b>${has('lAllBadges') ? lAllBadges(k.id, g).filter(b => b.earned).length : earned.length}</b><small>وسام</small></div>
     </div>
+    ${has('lQuestsHtml') ? lQuestsHtml() : ''}
     ${hero}
     ${sPracticeHtml('open')}
     ${sHwHtml(hw, 'todo')}
-    ${has('lQuestsHtml') ? lQuestsHtml() : ''}
+    ${has('lGoalsHtml') ? lGoalsHtml(k, g) : ''}
     ${sShortcuts()}`,
     study: () => `${sTabHead('📚', 'مذاكرة', 'تمارين حصصك، والمراجعة، والواجب — كله هنا', 'sq-think')}
-    ${sPracticeHtml('all')}
+    ${has('lPathHtml') ? lPathHtml() : sPracticeHtml('all')}
     ${has('lReviewHtml') ? lReviewHtml() : ''}
     ${sHwHtml(hw, 'all')}
     ${(P.practice || []).length || (P.hw || []).length ? '' : `<div class="s-card s-empty">${sMascot(90, 'sq-wave')}<b>لسه مفيش تمارين</b><div class="sub small">بعد كل حصة المعلم بيبعتلك تمرين على اللي اتشرح — هيظهر هنا على طول 🚀</div></div>`}`,
@@ -715,10 +716,7 @@ function sHome() {
     ${has('lChallengeHtml') ? lChallengeHtml() : ''}
     ${wg.n ? `<div class="s-card s-goal"><b>🎯 هدف الأسبوع</b><div class="s-goal-dots">${Array.from({ length: wg.n }, (_, i) => `<span class="${i < wg.done ? 'on' : ''}">${i < wg.done ? '✓' : ''}</span>`).join('')}</div>
       <div class="sub small">${wg.done >= wg.n ? 'خلّصت كل حصص الأسبوع 🎉' : `${wg.done} من ${wg.n} حصص الأسبوع ده`}</div></div>` : ''}
-    ${nextB ? `<div class="s-card s-nextb"><span class="s-nb-ic">${nextB.b.icon}</span><div style="flex:1"><b>الوسام الجاي: ${esc(nextB.b.name)}</b><div class="sub small">${esc(nextB.b.desc)}</div>
-      <div class="s-bar thin"><span style="width:${Math.round(Math.min(1, nextB.p[0] / nextB.p[1]) * 100)}%"></span></div><div class="sub small">${fmt(Math.floor(Math.min(nextB.p[0], nextB.p[1])))} من ${nextB.p[1]}</div></div></div>` : ''}
-    ${earned.length ? `<div class="s-card"><b>🏅 أوسمتك</b><div class="s-badges">${earned.map(b => `<div class="s-bd" title="${esc(b.desc)}"><span>${b.icon}</span><small>${esc(b.name)}</small></div>`).join('')}</div>
-      <button class="s-btn s-btn-sm" onclick="parentCertificate(${jsq(k.id)}); sChime('tap')">📜 شهادة الشهر</button></div>` : ''}
+    ${has('lBadgeWallHtml') ? `${lBadgeWallHtml(k, g)}<button class="s-btn s-btn-sm" style="margin:-4px 0 12px" onclick="parentCertificate(${jsq(k.id)}); sChime('tap')">📜 شهادة الشهر</button>` : `${nextB ? `<div class="s-card s-nextb"><span class="s-nb-ic">${nextB.b.icon}</span><div style="flex:1"><b>الوسام الجاي: ${esc(nextB.b.name)}</b><div class="sub small">${esc(nextB.b.desc)}</div></div></div>` : ''}`}
     ${has('lTrophiesHtml') ? lTrophiesHtml() : ''}`,
     trip: () => `${sTabHead('🗺️', 'رحلتي', 'حصصك اللي فاتت واللي جاية', 'sq-wave')}
     ${tab === 'trip' && next ? hero : ''}
@@ -726,7 +724,7 @@ function sHome() {
     <div class="s-card">${pJourneyHtml(k)}</div>`
   };
   const anim = window._sLastTab !== tab; window._sLastTab = tab;
-  setTimeout(sTabsRender, 0);
+  setTimeout(sTabsRender, 0); if (has('lBadgeCheck')) setTimeout(lBadgeCheck, 0);
   return `<div class="s-tabpage s-tp-${tab}${anim ? ' s-anim' : ''}">${(page[tab] || page.home)()}</div>`;
 }
 /* ---------- 🧭 أقسام بوابة الطالب (شريط تحت زي الألعاب) ---------- */
