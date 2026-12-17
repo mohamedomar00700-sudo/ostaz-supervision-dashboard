@@ -44,12 +44,12 @@ function lSfx(kind) {
     const S = {
       ok: [[784, 0, 'triangle'], [1175, .09, 'triangle']], bad: [[330, 0, 'sine'], [262, .12, 'sine']], tap: [[660, 0, 'triangle']],
       combo: [[659, 0, 'square'], [880, .07, 'square'], [1319, .14, 'square']], chest: [[523, 0, 'triangle'], [659, .1, 'triangle'], [784, .2, 'triangle'], [1047, .3, 'triangle'], [1568, .42, 'triangle']],
-      flip: [[1200, 0, 'sine']], pop: [[988, 0, 'triangle'], [1480, .05, 'triangle']], whoosh: [[400, 0, 'sawtooth']], tick: [[1500, 0, 'square']],
+      flip: [[1200, 0, 'sine']], pop: [[988, 0, 'triangle'], [1480, .05, 'triangle']], whoosh: [[400, 0, 'sawtooth']], chirp: [[2100, 0, 'sine'], [2700, .06, 'sine'], [2300, .13, 'sine'], [3000, .2, 'sine']], tick: [[1500, 0, 'square']],
       win: [[659, 0, 'triangle'], [784, .11, 'triangle'], [1047, .22, 'triangle']], level: [[523, 0, 'triangle'], [659, .11, 'triangle'], [784, .22, 'triangle'], [1047, .33, 'triangle'], [1319, .44, 'triangle']],
     }[kind] || [[880, 0, 'triangle']];
-    const vol = kind === 'tick' ? .05 : kind === 'whoosh' ? .06 : kind === 'combo' ? .12 : .22;
+    const vol = kind === 'tick' ? .05 : kind === 'whoosh' ? .06 : kind === 'chirp' ? .07 : kind === 'combo' ? .12 : .22;
     S.forEach(([f, d, w]) => { const o = A.createOscillator(), g = A.createGain(), t = A.currentTime + d;
-      o.type = w; o.frequency.setValueAtTime(f, t); if (kind === 'whoosh') o.frequency.exponentialRampToValueAtTime(1400, t + .25);
+      o.type = w; o.frequency.setValueAtTime(f, t); if (kind === 'whoosh') o.frequency.exponentialRampToValueAtTime(1400, t + .25); if (kind === 'chirp') o.frequency.exponentialRampToValueAtTime(f * 1.35, t + .05);
       g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + (kind === 'bad' ? .3 : .28));
       o.connect(g).connect(A.destination); o.start(t); o.stop(t + .35); });
   } catch (e) {}
@@ -333,8 +333,8 @@ function sQuizStart(id) {
   const answered = new Set((x.answers || []).map(a => a.qi));
   const order = (x.questions || []).map((_, k) => k).filter(k => !answered.has(k));
   if (!order.length) return sQuizReview(id);
-  window._sq = { mode: 'set', id, items: order.map(qi => ({ set: x, qi })), i: 0, busy: false, combo: 0, best: 0, ok: 0, n: 0, t0: Date.now(), sel: null, wrong: [] };
-  lQuizOpen(); lQRender();
+  window._sq = { mode: 'set', id, items: order.map(qi => ({ set: x, qi })), i: 0, busy: false, combo: 0, best: 0, ok: 0, n: 0, t0: Date.now(), sel: null, wrong: [], resumed: answered.size > 0 };
+  lQuizOpen(); lQRender(); lScene({ k: 'intro' });
 }
 function sQuizReview(id) {
   const x = (P.practice || []).find(p => p.id === id); if (!x) return;
@@ -345,12 +345,12 @@ function lReviewStart() {
   const due = lReviewDue(), pool = lReviewPool(), pick = (due.length >= 3 ? due : pool).slice(0, 5);
   if (pick.length < 2) return showToast('لسه مفيش أسئلة كفاية للمراجعة — حل تمرين الأول 🧠');
   window._sq = { mode: 'review', items: lShuffle(pick).map(it => ({ set: it.set, qi: it.qi, key: it.key })), i: 0, combo: 0, best: 0, ok: 0, n: 0, t0: Date.now(), sel: null, wrong: [] };
-  lQuizOpen(); lQRender(); lSfx('tap');
+  lQuizOpen(); lQRender(); lScene({ k: 'intro' });
 }
 function lFixStart(items) {
   if (!items?.length) return;
   window._sq = { mode: 'fix', items: items.map(it => ({ set: it.set, qi: it.qi, key: it.set.id + ':' + it.qi })), i: 0, combo: 0, best: 0, ok: 0, n: 0, t0: Date.now(), sel: null, wrong: [] };
-  lQuizOpen(); lQRender();
+  lQuizOpen(); lQRender(); lScene({ k: 'intro' });
 }
 function sQuizClose() {
   try { speechSynthesis?.cancel(); } catch (e) {}
@@ -460,6 +460,11 @@ async function lQCheck() {
   } catch (e) { st.busy = false; if (btn) { btn.disabled = false; btn.classList.remove('wait'); } return showToast('مش قادر أوصل — اتأكد من النت وجرّب تاني', true); }
   st.busy = false; st.fb = res; st.n++;
   if (res.correct) { st.ok++; st.combo++; st.best = Math.max(st.best, st.combo); } else { st.combo = 0; st.wrong.push(it); }
+  // 🦅 مشهد صقّور اللي هيظهر لما يدوس «كمّل»: كومبو، أو رجع يجاوب صح بعد غلطتين، أو وصل نص التمرين
+  { const n = st.items.length, last = st.i + 1 >= n;
+    st.scene = last ? null : res.correct && L_SC_COMBO.includes(st.combo) ? { k: 'combo', n: st.combo }
+      : res.correct && (st.missRun || 0) >= 2 ? { k: 'back' } : n >= 6 && st.i + 1 === Math.floor(n / 2) ? { k: 'half', done: st.i + 1, n } : null;
+    st.missRun = res.correct ? 0 : (st.missRun || 0) + 1; }
   if (st.mode === 'review' || st.mode === 'fix') lBoxUpdate(it.key, res.correct);
   const td = 'l_combo_' + lToday(); if (st.best > lLS.get(td, 0)) lLS.set(td, st.best);
   lQShowResult(q, t, resp, res.correct, res.answer, res.explain, false);
@@ -501,7 +506,7 @@ function lQShowResult(q, t, resp, ok, sol, explain, look) {
   const cb = document.querySelector('#s-quiz .l-combo'); if (cb) { cb.classList.toggle('on', st.combo >= 2); cb.innerHTML = `${lFlame(26, st.combo >= 2)}<b>${st.combo}</b>`; if (ok) { cb.classList.remove('bump'); void cb.offsetWidth; cb.classList.add('bump'); } }
   if (ok) { const from = body.querySelector('.ok, .l-line, .l-typein') || body; lSparks(from, st.combo >= 3 ? 26 : 16); if (st.mode === 'set') lFloat(from, '+2 ⚡'); }
   else { const q = document.getElementById('s-quiz'); q?.classList.remove('l-shake'); void q?.offsetWidth; q?.classList.add('l-shake'); }
-  if (comboMsg) lComboBurst(comboMsg);
+  if (comboMsg && !st.scene) lComboBurst(comboMsg);
 }
 // ✨ شرارات ملونة بتطلع من الإجابة الصح
 function lSparks(el, n = 16) {
@@ -528,8 +533,72 @@ function lLookNav() {
     <button class="s-btn s-btn-go" onclick="${st.i + 1 < n ? 'window._sq.i++; lQRender()' : 'sQuizClose()'}">${st.i + 1 < n ? 'اللي بعده ⬅' : 'خلاص ✓'}</button></div>`;
 }
 function lQNext() {
-  const st = window._sq; if (!st) return; st.i++;
-  if (st.i < st.items.length) { lQRender(); lSfx('tap'); } else lQEnd();
+  const st = window._sq; if (!st || document.querySelector('#s-quiz .l-scene')) return;
+  const go = () => { if (window._sq !== st) return; st.i++; if (st.i < st.items.length) { lQRender(); lSfx('tap'); } else lQEnd(); };
+  const sc = st.scene; st.scene = null;
+  if (sc) return lScene(sc, go);
+  go();
+}
+
+/* 🎬 مشاهد صقّور: بيكلّم الطالب قبل التمرين، وبيطلع شاشة كاملة يشجّعه فيها وسط التمرين، وبعدين يرجّعه */
+const L_SC_COMBO = [3, 5, 7, 10, 15, 20];
+const lQn = n => n === 1 ? 'سؤال واحد' : n === 2 ? 'سؤالين' : n <= 10 ? `${n} أسئلة` : `${n} سؤال`;
+function lSceneText(sc, st) {
+  const k = (P.data?.kids || [])[0], f = k?.gender === 'f', nm = k ? String(k.name || '').trim().split(/\s+/)[0] : '', ya = nm ? ` يا ${esc(nm)}` : '';
+  const n = st.items.length, x = st.items[0]?.set, A = (m, w) => f ? w : m;
+  if (sc.k === 'intro') {
+    if (st.mode === 'review') return { sky: 'sky-sea', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا نراجع 🔁', sfx: 'whoosh',
+      line: `أهلاً${ya}! 👋<br>دي مراجعة سريعة: <b>${lQn(n)}</b> من اللي ${A('حليتها', 'حليتيها')} قبل كده، عشان يثبتوا في دماغك.` };
+    if (st.mode === 'fix') return { sky: 'sky-green', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا نصلّح 🩹', sfx: 'whoosh',
+      line: `يلا نصلّح اللي فاتنا${ya} 🩹<br><b>${lQn(n)}</b> ${A('غلطت', 'غلطتي')} فيهم قبل كده. المرة دي ${A('هتجيبهم', 'هتجيبيهم')} صح، أنا واثق! 💪` };
+    const ttl = x?.title ? ` في «${esc(x.title)}»` : '';
+    return { sky: 'sky-dawn', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا بينا 🚀', sfx: 'whoosh',
+      line: st.resumed ? `${A('رجعت', 'رجعتي')}${ya}! 👋<br>فاضلك <b>${lQn(n)}</b>${ttl} ${A('وتخلّص', 'وتخلّصي')} التمرين. يلا نكمّل؟`
+        : `أهلاً${ya}! 👋<br>معانا <b>${lQn(n)}</b>${ttl}، وكل إجابة صح بـ <b>2 ⚡</b>. ${A('جاهز', 'جاهزة')}؟` };
+  }
+  if (sc.k === 'combo') {
+    const c = sc.n, move = { 3: 'mv-jump', 5: 'mv-flip', 7: 'mv-spin', 10: 'mv-loop' }[c] || 'mv-dance';
+    const line = c === 3 ? `${A('شاطر', 'شاطرة')}${ya}! تلاتة صح ورا بعض، ${A('كمّل', 'كمّلي')} كده 😎`
+      : c === 5 ? `خمسة من خمسة! ${A('إنت ماشي', 'إنتي ماشية')} زي الصاروخ 🚀`
+      : c === 7 ? `سبعة ورا بعض${ya}! ده مستوى أبطال 🏆`
+      : c === 10 ? `عشرة من غير ولا غلطة! ${A('إنت أسطورة', 'إنتي أسطورة')} 👑`
+      : `${c} ورا بعض! ${A('إنت', 'إنتي')} نار ومحدش ${A('قادرك', 'قادرلك')} 🔥`;
+    return { sky: 'sky-fire', move, mood: 'sq-cheer', title: `🔥 ${c} ورا بعض!`, line, btn: 'كمّل ➜', sfx: c >= 5 ? 'level' : 'win', auto: 3200, conf: true };
+  }
+  if (sc.k === 'back') return { sky: 'sky-green', move: 'mv-dance', mood: 'sq-cheer', title: `💪 ${A('رجعت', 'رجعتي')} تاني!`,
+    line: `الغلط بيعلّم، والمهم إنك ${A('قمت', 'قمتي')}. ${A('كمّل', 'كمّلي')} كده${ya}!`, btn: 'كمّل ➜', sfx: 'win', auto: 3200 };
+  return { sky: 'sky-sea', move: 'mv-wave', mood: 'sq-wave', title: '🎯 نص الطريق!', btn: 'كمّل ➜', sfx: 'win', auto: 3200,
+    line: `${A('خلّصت', 'خلّصتي')} <b>${sc.done} من ${sc.n}</b>. فاضل ${lQn(sc.n - sc.done)} ${A('وتخلّص', 'وتخلّصي')} التمرين 💪` };
+}
+function lScene(sc, done) {
+  const st = window._sq, host = document.getElementById('s-quiz'); if (!st || !host || st.mode === 'look') return done?.();
+  host.querySelector('.l-scene')?.remove();
+  const S = lSceneText(sc, st), el = document.createElement('div');
+  const talk = sc.k === 'intro';
+  el.className = `l-scene ${S.sky}${talk ? ' is-talk' : ''}`; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'صقّور');
+  const stars = Array.from({ length: 14 }, (_, i) => `<i style="left:${(i * 37 + 7) % 96}%;top:${(i * 23 + 5) % 62}%;animation-delay:${(i % 7) * .3}s;font-size:${10 + (i % 4) * 5}px">✦</i>`).join('');
+  el.innerHTML = `<div class="l-sc-rays"></div><div class="l-sc-stars">${stars}</div><div class="l-sc-cloud a"></div><div class="l-sc-cloud b"></div><div class="l-sc-cloud c"></div>
+    ${S.title ? `<div class="l-sc-title">${S.title}</div>` : ''}
+    <div class="l-sc-stage"><div class="l-sc-glow"></div><div class="l-sc-floor"></div><div class="l-sc-hero ${S.move}">${sMascot(190, S.mood)}</div></div>
+    ${talk ? `<div class="l-sc-talk"><span class="l-sc-name">${sMascot(30, '')}صقّور</span><div class="l-sc-say" dir="rtl">${S.line}</div><button class="s-btn s-btn-go l-sc-go">${S.btn}</button></div>`
+      : `<div class="l-sc-bub" dir="rtl">${S.line}</div><button class="s-btn s-btn-go l-sc-go">${S.btn}</button>`}${S.auto ? `<div class="l-sc-timer"><i style="animation-duration:${S.auto}ms"></i></div>` : ''}`;
+  host.appendChild(el);
+  let closed = false, tm = null, typing = 0;
+  // صندوق الحوار: الكلام بيظهر كلمة كلمة (بالكلمة مش بالحرف عشان الحروف العربي تفضل متشبكة)
+  const say = el.querySelector('.l-sc-say');
+  if (say && !lReduced()) { let i = 0; const walk = n => [...n.childNodes].forEach(c => { if (c.nodeType === 3) { const f = document.createDocumentFragment();
+      c.textContent.split(/(\s+)/).forEach(w => { if (!w) return; if (/^\s+$/.test(w)) return f.appendChild(document.createTextNode(w)); const sp = document.createElement('span'); sp.className = 'l-w'; sp.style.animationDelay = (750 + i++ * 85) + 'ms'; sp.textContent = w; f.appendChild(sp); });
+      c.replaceWith(f); } else if (c.nodeType === 1) walk(c); }); walk(say);
+    typing = setTimeout(() => { typing = 0; say.classList.add('done'); }, 750 + i * 85); }
+  const key = e => { if (['Enter', ' ', 'Escape'].includes(e.key)) { e.preventDefault(); close(); } };
+  const close = () => { if (closed) return; closed = true; clearTimeout(tm); document.removeEventListener('keydown', key); el.classList.add('out'); lSfx('tap');
+    setTimeout(() => { el.remove(); done?.(); }, lReduced() ? 0 : 240); };
+  el.addEventListener('click', e => { if (typing && !e.target.closest('.l-sc-go')) { clearTimeout(typing); typing = 0; say.classList.add('done'); return; } close(); });
+  document.addEventListener('keydown', key);
+  if (S.auto) tm = setTimeout(close, S.auto);
+  lSfx(S.sfx); setTimeout(() => { if (!closed) lSfx('chirp'); }, 380); lHaptic(sc.k === 'combo' ? [20, 40, 20, 40, 60] : 20);
+  if (S.conf) lConfetti(el, 60);
+  setTimeout(() => el.querySelector('.l-sc-go')?.focus?.({ preventScroll: true }), 50);
 }
 async function lQEnd() {
   const st = window._sq, el = document.getElementById('s-quiz'); if (!st || !el) return;
