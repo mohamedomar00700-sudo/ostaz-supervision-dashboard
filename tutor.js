@@ -18,7 +18,7 @@ const T_MASC = [['صحّحيه', 'صحّحه'], ['صحّحي', 'صحّح'], ['ب
   ['فعّليه', 'فعّله'], ['وابعتيها', 'وابعتها'], ['ابعتيها', 'ابعتها'], ['وتنفّذيه', 'وتنفّذه'], ['تنفّذي', 'تنفّذ'], ['نفّذي', 'نفّذ'], ['الزقي', 'الزق'], ['تعمليها', 'تعملها'], ['تعملي', 'تعمل'], ['عملتيها', 'عملتها'],
   ['لاقيتي', 'لاقيت'], ['تلاقي', 'تلاقي'], ['خلّي', 'خلّي'], ['قوليلي', 'قولّي'], ['قولي', 'قول'], ['استني', 'استنى'], ['متقلقيش', 'متقلقش'], ['ارجعي', 'ارجع'], ['اسمعي', 'اسمع'], ['اتكلمي', 'اتكلم'], ['بعتي', 'بعت'], ['ثبّتي', 'ثبّت'], ['انزلي', 'انزل'], ['وريني', 'وريني']];
 T_MASC.push(['سجّليه', 'سجّله'], ['ارفعي', 'ارفع'], ['محتاجاه', 'محتاجه'], ['لاقياه', 'لاقيه'], ['غيّريها', 'غيّرها'], ['اتأكدي', 'اتأكد'], ['ماصحّحتيهوش', 'ماصحّحتهوش'], ['وصحّحتيه', 'وصحّحته'], ['وطلبتي', 'وطلبت'],
-  ['سيبي', 'سيب'], ['وهتشوفي', 'وهتشوف'], ['اقفلي', 'اقفل'], ['واختاري', 'واختار'], ['قوليلنا', 'قولّنا'], ['ترجعيله', 'ترجعله'], ['تفكّري', 'تفكّر']); // كلمات كانت ناقصة من القايمة
+  ['سيبي', 'سيب'], ['وهتشوفي', 'وهتشوف'], ['بتشتغلي', 'بتشتغل'], ['هتلاقي', 'هتلاقي'], ['اقفلي', 'اقفل'], ['واختاري', 'واختار'], ['قوليلنا', 'قولّنا'], ['ترجعيله', 'ترجعله'], ['تفكّري', 'تفكّر']); // كلمات كانت ناقصة من القايمة
 const T_MASC_RE = new RegExp(`(^|[^\u0600-\u06FF])(${T_MASC.map(x => x[0]).sort((a, b) => b.length - a.length).join('|')})(?=$|[^\u0600-\u06FF])`, 'g');
 const T_MASC_MAP = Object.fromEntries(T_MASC);
 // مين اللي بيستخدم دلوقتي: معلم في البوابة، ولا مشرف (للمساعد صقّور والجولة بس)
@@ -1324,12 +1324,13 @@ function tGridSessions() { // حصص الأسبوع الجاي على الجدو
 }
 function tAvailHtml() {
   if (!T.grid || !T.gridDirty) T.grid = tGridFromAvail();
-  const ses = tGridSessions(), hrs = []; for (let h = T_H0; h < T_H1; h++) hrs.push(h);
+  const ses = T.gridSes = tGridSessions(), hrs = []; for (let h = T_H0; h < T_H1; h++) hrs.push(h);
   return `<div class="card item avail-help"><b>🗓️ إمتى تقدري تاخدي حصص كل أسبوع؟</b>
-      <div class="sub small">دوسي على المربعات اللي تناسبك تبقى <span class="pos"><b>خضرا</b></span>، ودوسي تاني تشيليها. دوسة على <b>اسم اليوم</b> تعلّم اليوم كله، ودوسة على <b>الساعة</b> تعلّمها في كل الأيام. ولو عايزة تعلّمي كذا مربع مرة واحدة: <b>اضغطي على مربع شوية لحد ما يهتز وبعدين حرّكي صباعك</b>. بيتحفظ لوحده.</div></div>
+      <div class="sub small">دوسي على المربعات اللي تناسبك تبقى <span class="pos"><b>خضرا</b></span>، ودوسي تاني تشيليها. دوسة على <b>اسم اليوم</b> تعلّم اليوم كله، ودوسة على <b>الساعة</b> تعلّمها في كل الأيام. ولو عايزة تعلّمي كذا مربع مرة واحدة: <b>اضغطي على مربع شوية لحد ما يهتز وبعدين حرّكي صباعك</b>. بيتحفظ لوحده.<br>المربعات <b>الزرقا 📚</b> فيها حصص أكاديمية بالفعل، ودي بتتحسب من وقتك المتاح وبتفضل زي ما هي لما تسحبي عليها.</div></div>
+    <div id="avail-miss">${tGridMissHtml()}</div>
     <div class="avail-wrap"><table class="avail-grid" id="avail-grid"><thead><tr><th></th>${T_DORDER.map(d => `<th onclick="tGridDay(${d})">${T_WD[d]}</th>`).join('')}</tr></thead>
-      <tbody>${hrs.map(h => `<tr><th onclick="tGridHour(${h})">${tHourLbl(h)}</th>${T_DORDER.map(d => { const k = d + '-' + h; return `<td data-k="${k}" class="${T.grid.has(k) ? 'on' : ''}${ses[k] ? ' ses' : ''}" title="${esc(ses[k] || '')}" onclick="tGridTap('${k}')">${ses[k] ? '📚' : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
-    <div class="avail-legend small"><span><i class="lg on"></i> متاحة</span><span><i class="lg"></i> مش متاحة</span><span>📚 حصة أكاديمية الأسبوع ده</span></div>
+      <tbody>${hrs.map(h => `<tr><th onclick="tGridHour(${h})">${tHourLbl(h)}</th>${T_DORDER.map(d => { const k = d + '-' + h; return `<td data-k="${k}" class="${tGridCls(k)}" title="${esc(tGridTitle(k))}" onclick="tGridTap('${k}')">${ses[k] ? '📚' : ''}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="avail-legend small"><span><i class="lg on"></i> متاحة وفاضية</span><span><i class="lg ses"></i> محجوزة بحصة</span><span><i class="lg"></i> مش متاحة</span>${tGridMiss().length ? '<span><i class="lg miss"></i> حصة في ساعة مش متعلّمة متاحة</span>' : ''}</div>
     <div class="item-head mt"><span id="avail-status" class="sub small">${T.availAt ? `آخر تحديث: ${esc(relDayLabel(T.availAt.toISOString(), CAIRO_TZ))}` : 'لسه ماسجلتيش'}</span>
       <span class="row-gap"><button class="btn btn-ghost sm" id="avail-undo" onclick="tGridUndo()" ${(T.gridHist || []).length ? '' : 'disabled'}>↶ تراجع</button>
       ${T.grid.size ? `<button class="btn btn-ghost sm" onclick="tGridClear()">🧹 مسح الكل</button>` : ''}</span></div>
@@ -1339,8 +1340,18 @@ function tAvailHtml() {
     <div class="list">${(T.busy || []).map(b => `<div class="card item"><div class="item-head"><span>⛔ ${esc(relDayLabel(b.starts_at, CAIRO_TZ))} من ${tTime(b.starts_at)} لـ ${tTime(b.ends_at)}</span>
         <button class="btn btn-ghost sm" onclick="tAvailDel('tutor_busy', ${jsq(b.id)})">✕</button></div></div>`).join('') || '<div class="card empty small">مفيش</div>'}</div>
     <div class="actions mt"><button class="btn btn-ghost sm" onclick="tBusyAdd()">+ يوم/وقت مشغولة فيه</button></div>
-    <p class="sub small mt">المواعيد بتوقيت القاهرة. حصص الأكاديمية بتتشال من وقتك المتاح لوحدها، فمش محتاجة تعدّلي حاجة غير لو مواعيدك اتغيرت.</p>`;
+    <p class="sub small mt">المواعيد بتوقيت القاهرة. خلّي ساعات حصصك الحالية متعلّمة، لأنها ساعات بتشتغلي فيها فعلاً. الساعات الخضرا الفاضية بس هي اللي ممكن تتعرض عليكي فيها حصص جديدة.</p>`;
 }
+// مربع فيه حصة: لو متعلّم متاح = "محجوز" (أزرق)، ولو مش متعلّم = تنبيه (الحصة في ساعة مش متاحة)
+const tGridCls = k => { const on = T.grid.has(k), s = (T.gridSes || {})[k]; return [on && 'on', s && 'ses', s && !on && 'miss'].filter(Boolean).join(' '); };
+const tGridTitle = k => { const s = (T.gridSes || {})[k]; return !s ? '' : T.grid.has(k) ? `محجوزة: حصة مع ${s}` : `حصة مع ${s} في ساعة مش متعلّمة متاحة`; };
+const tGridMiss = () => Object.keys(T.gridSes || {}).filter(k => { const h = +k.split('-')[1]; return h >= T_H0 && h < T_H1 && !T.grid.has(k); }); // ساعات الجدول بس
+function tGridMissHtml() {
+  const n = tGridMiss().length; if (!n) return '';
+  return `<div class="card item avail-miss small"><div class="item-head"><span>⚠️ عندك ${n === 1 ? 'ساعة فيها حصة' : n === 2 ? 'ساعتين فيهم حصص' : n + ' ساعات فيها حصص'} ومش ${n === 1 ? 'متعلّمة' : 'متعلّمين'} متاحة.</span>
+    <button class="btn btn-ghost sm" onclick="tGridAddSes()">ضيفي ساعات الحصص</button></div></div>`;
+}
+function tGridAddSes() { const ks = tGridMiss(); if (!ks.length) return; tGridSnap(); ks.forEach(k => T.grid.add(k)); tGridPaint(); }
 function tGridRanges() { // المربعات → فترات متصلة لكل يوم
   const rows = [];
   for (let d = 0; d < 7; d++) { let s = null;
@@ -1353,20 +1364,24 @@ function tGridSummary() {
   return T_DORDER.filter(d => by[d]).map(d => `${T_WD[d]}: ${by[d].join('، ')}`).join('\n');
 }
 function tGridPaint() {
-  document.querySelectorAll('#avail-grid td[data-k]').forEach(td => td.classList.toggle('on', T.grid.has(td.dataset.k)));
+  document.querySelectorAll('#avail-grid td[data-k]').forEach(td => { const k = td.dataset.k; td.className = tGridCls(k); td.title = tG(tGridTitle(k)); });
   const s = document.getElementById('avail-sum'); if (s) s.textContent = tGridSummary();
+  const mi = document.getElementById('avail-miss'); if (mi) { mi.innerHTML = tGridMissHtml(); if (T.me?.gender === 'm') try { tGNode(mi); } catch (e) {} }
   tGridQueue();
 }
 function tGridSnap() { (T.gridHist ||= []).push([...T.grid]); if (T.gridHist.length > 40) T.gridHist.shift(); const u = document.getElementById('avail-undo'); if (u) u.disabled = false; }
 function tGridUndo() { const h = (T.gridHist || []).pop(); if (!h) return; T.grid = new Set(h); tGridPaint(); const u = document.getElementById('avail-undo'); if (u) u.disabled = !T.gridHist.length; }
-function tGridTap(k) { if (T._paintEnd && Date.now() - T._paintEnd < 400) return; tGridSnap(); T.grid.has(k) ? T.grid.delete(k) : T.grid.add(k); tGridPaint(); }
+function tGridTap(k) { if (T._paintEnd && Date.now() - T._paintEnd < 400) return; tGridSnap(); const s = (T.gridSes || {})[k];
+  if (T.grid.has(k)) { T.grid.delete(k); if (s) showToast(`شلتي ساعة فيها حصة مع ${s}. الحصة نفسها مش هتتلغي، ولو ميعادها هيتغير كلّمي الإشراف.`); } else T.grid.add(k);
+  tGridPaint(); }
 // تعليم كذا مربع مرة واحدة: ضغطة مطوّلة (نص ثانية) وبعدين سحب — السحب العادي يفضل scroll للصفحة
 function tGridBind() {
   const tb = document.getElementById('avail-grid'); if (!tb) return;
   let timer = null, painting = false, val = true, sx = 0, sy = 0, last = '';
   const keyAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest && el.closest('#avail-grid td[data-k]') ? el.closest('td').dataset.k : null; };
-  const paint = k => { if (!k || k === last) return; last = k; val ? T.grid.add(k) : T.grid.delete(k); const td = tb.querySelector(`td[data-k="${k}"]`); if (td) td.classList.toggle('on', val); };
-  const start = (k) => { painting = true; tGridSnap(); val = !T.grid.has(k); last = ''; paint(k); tb.classList.add('painting'); try { navigator.vibrate && navigator.vibrate(25); } catch (e) {} };
+  // السحب عمره ما يشيل ساعة فيها حصة (لو بتشيلي مربعات وعدّيتي على حصة، بتفضل زي ما هي)
+  const paint = k => { if (!k || k === last) return; last = k; if (!val && (T.gridSes || {})[k]) return; val ? T.grid.add(k) : T.grid.delete(k); const td = tb.querySelector(`td[data-k="${k}"]`); if (td) td.className = tGridCls(k); };
+  const start = (k) => { painting = true; tGridSnap(); val = (T.gridSes || {})[k] ? true : !T.grid.has(k); last = ''; paint(k); tb.classList.add('painting'); try { navigator.vibrate && navigator.vibrate(25); } catch (e) {} };
   const end = () => { clearTimeout(timer); timer = null; if (painting) { painting = false; tb.classList.remove('painting'); T._paintEnd = Date.now(); tGridPaint(); } };
   tb.addEventListener('touchstart', e => { const t = e.touches[0], k = keyAt(t.clientX, t.clientY); if (!k || e.touches.length > 1) return;
     sx = t.clientX; sy = t.clientY; timer = setTimeout(() => start(k), 450); }, { passive: true });
@@ -1381,9 +1396,12 @@ function tGridBind() {
     const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); end(); };
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
 }
-function tGridDay(d) { tGridSnap(); const ks = []; for (let h = T_H0; h < T_H1; h++) ks.push(d + '-' + h); const all = ks.every(k => T.grid.has(k)); ks.forEach(k => all ? T.grid.delete(k) : T.grid.add(k)); tGridPaint(); }
-function tGridHour(h) { tGridSnap(); const ks = T_DORDER.map(d => d + '-' + h); const all = ks.every(k => T.grid.has(k)); ks.forEach(k => all ? T.grid.delete(k) : T.grid.add(k)); tGridPaint(); }
-function tGridClear() { if (!confirm('تمسحي كل مواعيدك المتاحة؟')) return; tGridSnap(); T.grid.clear(); tGridPaint(); tutorRender(); }
+function tGridDay(d) { tGridSnap(); const ks = []; for (let h = T_H0; h < T_H1; h++) ks.push(d + '-' + h); const all = ks.every(k => T.grid.has(k)); tGridSet(ks, !all); }
+function tGridHour(h) { tGridSnap(); const ks = T_DORDER.map(d => d + '-' + h); const all = ks.every(k => T.grid.has(k)); tGridSet(ks, !all); }
+const tGridSet = (ks, on) => { ks.forEach(k => on ? T.grid.add(k) : (T.gridSes || {})[k] || T.grid.delete(k)); tGridPaint(); }; // الشيل بيسيب ساعات الحصص
+function tGridClear() { const ses = Object.keys(T.gridSes || {}).length;
+  if (!confirm(ses ? 'تمسحي كل مواعيدك المتاحة؟ ساعات حصصك الحالية هتفضل متعلّمة.' : 'تمسحي كل مواعيدك المتاحة؟')) return;
+  tGridSnap(); [...T.grid].forEach(k => (T.gridSes || {})[k] || T.grid.delete(k)); tGridPaint(); tutorRender(); }
 function tGridQueue() {
   T.gridDirty = true; const st = document.getElementById('avail-status'); if (st) st.textContent = '… بيتحفظ';
   clearTimeout(T._gridTimer); T._gridTimer = setTimeout(tGridSave, 900);
