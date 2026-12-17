@@ -807,7 +807,7 @@ ${SIGN_F}`;
   return `السلام عليكم ورحمة الله 🌷
 📝 تقرير حصة ${kidsLine || (s.family_block ? 'الأولاد' : st?.name || '')}${subj}
 📅 ${fmtDate(s.scheduled_at, c.tz)} الساعة ${fmtTime(s.scheduled_at, c.tz)} بتوقيت ${c.tzName}
-⏱ مدة الحصة: ${durLabel(r.minutes)}${q && q.seq ? `\n${seqLine(q)}` : ''}${r.topics ? `\n📚 اللي اتشرح: ${r.topics}` : ''}${r.homework ? `\n✍️ الواجب: ${r.homework}` : ''}${r.level ? `\n⭐ مستوى ${s.family_block ? 'الطالب' : stuWord(st)}: ${REP_LEVEL[r.level]}` : ''}${r.focus ? `\n🎯 ${s.family_block ? 'محتاج يركز' : sg(st, 'محتاج يركز', 'محتاجة تركز')} على: ${r.focus}` : ''}${r.hw_done && REP_HW[r.hw_done] ? `\n${REP_HW[r.hw_done]}` : ''}
+⏱ مدة الحصة: ${durLabel(r.minutes)}${q && q.seq ? `\n${seqLine(q)}` : ''}${r.topics ? `\n📚 اللي اتشرح: ${r.topics}` : ''}${r.homework ? `\n✍️ الواجب: ${r.homework}` : ''}${r.level ? `\n⭐ مستوى ${s.family_block ? 'الطالب' : (st?.gender === 'f' ? 'الطالبة' : 'الطالب')}: ${REP_LEVEL[r.level]}` : ''}${r.focus ? `\n🎯 ${s.family_block ? 'محتاج يركز' : (st?.gender === 'f' ? 'محتاجة تركز' : 'محتاج يركز')} على: ${r.focus}` : ''}${r.hw_done && REP_HW[r.hw_done] ? `\n${REP_HW[r.hw_done]}` : ''}
 لو عندكم أي ملاحظة على الحصة بلّغونا 🙏
 ${SIGN_F}`;
 }
@@ -1240,7 +1240,7 @@ ${SIGN_F}`, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, ed
     } else if (r.kind === 'extend' && s) {
       await q(sb.from('sessions').update({ status: 'done', actual_minutes: r.proposed_minutes }).eq(s.group_key ? 'group_key' : 'id', s.group_key || s.id));
     } else if (r.kind === 'remove_student') {
-      if (!confirm(`إيقاف ${st?.name || 'الطالب'} مع ${tu?.name || 'المعلمة'}: ${sg(st, 'هيتشال من خطته', 'هتتشال من خطتها')} مع ${tg(tu, 'المعلمة دي، والحصص الجاية معاها', 'المعلم ده، والحصص الجاية معاه')} هتتلغي. تكمل؟`)) return;
+      if (!confirm(`إيقاف ${st?.name || 'الطالب'} مع ${tu?.name || 'المعلمة'}: ${(st?.gender === 'f' ? 'هتتشال من خطتها' : 'هيتشال من خطته')} مع ${tg(tu, 'المعلمة دي، والحصص الجاية معاها', 'المعلم ده، والحصص الجاية معاه')} هتتلغي. تكمل؟`)) return;
       const fut = await q(sb.from('sessions').select('id').eq('student_id', r.student_id).eq('tutor_id', r.tutor_id).eq('status', 'scheduled').gt('scheduled_at', new Date().toISOString()));
       if (fut.length) await q(sb.from('sessions').update({ status: 'cancelled_by_tutor', cancel_reason: 'اعتذار عن الطالب', cancel_note: r.reason || null, cancelled_at: new Date().toISOString(), cancelled_by_user: currentUser.id, cancel_scope: 'permanent' }).in('id', fut.map(x => x.id)));
       await q(sb.from('student_subjects').update({ tutor_id: null, tutor_rate_egp: null, meeting_link: null }).eq('student_id', r.student_id).eq('tutor_id', r.tutor_id));
