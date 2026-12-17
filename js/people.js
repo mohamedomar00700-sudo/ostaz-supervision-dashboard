@@ -797,7 +797,7 @@ function openTutorForm(id) {
      { name: 'bank_account', label: 'الحساب البنكي / InstaPay', value: t?.bank_account }],
     { name: 'meeting_link', label: 'لينك الحصة الثابت (زووم / ميت)', type: 'url', value: t?.meeting_link, placeholder: 'https://zoom.us/j/…', hint: 'بيتحط لوحده على كل حصص المعلمة اللي مالهاش لينك خاص بالطالب' },
     { name: 'email', label: 'إيميل المعلمة (للدخول على بوابة المعلمات)', type: 'email', value: t?.email, placeholder: 'name@gmail.com',
-      hint: t?.user_id ? '✅ المعلمة دخلت البوابة بالإيميل ده' : 'بعد الحفظ دوس "📲 دعوة للبوابة" من كارت المعلمة' },
+      hint: t?.user_id ? `✅ ${tg(t, 'المعلمة دخلت', 'المعلم دخل')} البوابة بالإيميل ده` : 'بعد الحفظ دوس "📲 دعوة للبوابة" من كارت المعلمة' },
     { name: 'wa_username', label: 'اسم المستخدم على واتساب (لو رقمه مخفي)', value: t?.wa_username, placeholder: '@username', hint: 'مش منشن — ده اليوزر اللي المعلم عامله بدل ما يظهر رقمه' },
     { name: 'notes', label: 'ملاحظات', type: 'textarea', value: t?.notes },
   ];
@@ -847,7 +847,7 @@ async function openTutorStatement(tutorId) {
       <div class="scrollx"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>EGP</th><th>الرصيد</th><th></th></tr></thead>
       <tbody>${body || '<tr><td colspan="5" class="empty">لا توجد حركات بعد</td></tr>'}</tbody></table></div>
       ${run > 0 ? `<div class="modal-foot"><button class="btn btn-brand" onclick="openPayoutForm(${jsq(tutorId)})">صرف المستحقات</button>
-        <button class="btn btn-wa" onclick="openTutorStatementMessage(${jsq(tutorId)})">📲 إرسال الكشف للمعلمة</button></div>` : ''}`);
+        <button class="btn btn-wa" onclick="openTutorStatementMessage(${jsq(tutorId)})">📲 إرسال الكشف ${tg(byId(state.tutors, tutorId), 'للمعلمة', 'للمعلم')}</button></div>` : ''}`);
   } catch (e) { showToast(dbError(e), true); }
 }
 // المعلم بيستلم على إيه: InstaPay لو ده المفضّل عنده، وإلا المحفظة
@@ -858,7 +858,7 @@ function openPayoutForm(tutorId) {
   const b = tutBalance(t);
   const range = finRange();
   const fields = [
-    { name: 'total_egp', label: 'المبلغ المصروف (EGP)', type: 'number', required: true, value: roundUp5(b.due), hint: b.due < -0.01 ? `ليها رصيد مقدّم ${money(-b.due, 'EGP')} — أي مبلغ هتصرفه هيزود المقدّم` : `المستحق بالظبط ${money(b.due, 'EGP')} — اتقرّب لأعلى لأقرب 5. فرق التقريب هدية للمعلمة ومش بيتخصم الشهر الجاي` },
+    { name: 'total_egp', label: 'المبلغ المصروف (EGP)', type: 'number', required: true, value: roundUp5(b.due), hint: b.due < -0.01 ? `${tg(t, 'ليها', 'ليه')} رصيد مقدّم ${money(-b.due, 'EGP')} — أي مبلغ هتصرفه هيزود المقدّم` : `المستحق بالظبط ${money(b.due, 'EGP')} — اتقرّب لأعلى لأقرب 5. فرق التقريب هدية ${tg(t, 'للمعلمة', 'للمعلم')} ومش بيتخصم الشهر الجاي` },
     { name: 'method', label: 'وصلت للمعلم على', type: 'select', value: payDest(t),
       options: [['محفظة', '📱 محفظته (فودافون كاش)'], ['InstaPay', '🏦 InstaPay بتاعه'], ['كاش', '💵 كاش'], ['تحويل بنكي', 'تحويل بنكي']].map(([v, l]) => ({ v, l })),
       hint: 'المكان اللي الفلوس وصلت عليه عند المعلم — مش إنت حوّلت منين. ده اللي بيظهر في بوابته.' },

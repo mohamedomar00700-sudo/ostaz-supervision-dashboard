@@ -853,20 +853,20 @@ function renderTutorPerf() {
   const chips = [0, -1, -2].map(k => `<button class="chip ${state.tpMonth === k ? 'active' : ''}" onclick="loadTutorPerf(${k})">${addMonths(now, k).toLocaleDateString('ar-EG-u-nu-latn', { month: 'long' })}${k === 0 ? ' (لحد النهارده)' : ''}</button>`).join('');
   const onP = rows.filter(t => t.on_portal).length;
   const card = t => {
-    const sc = tpScore(t), cr = t.done_n + t.t_cancel ? t.t_cancel / (t.done_n + t.t_cancel) : 0;
+    const sc = tpScore(t), cr = t.done_n + t.t_cancel ? t.t_cancel / (t.done_n + t.t_cancel) : 0, tt = byId(state.tutors, t.id) || t;
     return `<div class="card item">
       <div class="item-head"><div><div class="item-title">${esc(t.name)}</div>
         <div class="sub small">${t.on_portal ? '<span class="pos">✓ على البوابة</span>' : '<span class="warn-txt">لسه مش على البوابة</span>'} · ${fmtU(t.done_min / 60)} حصة · ${t.students} طالب${t.trials ? ` · ${t.trials} تجريبية` : ''}</div></div>
         ${sc != null ? `<div class="tp-score ${sc >= 85 ? 'pos' : sc >= 65 ? 'warn-txt' : 'neg'}">${sc}<small>مؤشر</small></div>` : ''}</div>
       <div class="tp-grid mt">
-        <div><small>اعتذارات المعلمة</small><b class="${t.t_cancel ? (cr > 0.1 ? 'neg' : 'warn-txt') : 'pos'}">${t.t_cancel}</b><span class="sub small">${t.t_cancel ? Math.round(cr * 100) + '%' : 'ممتاز'}</span></div>
+        <div><small>اعتذارات ${tg(tt, 'المعلمة', 'المعلم')}</small><b class="${t.t_cancel ? (cr > 0.1 ? 'neg' : 'warn-txt') : 'pos'}">${t.t_cancel}</b><span class="sub small">${t.t_cancel ? Math.round(cr * 100) + '%' : 'ممتاز'}</span></div>
         <div><small>تقارير اتكتبت</small><b>${t.on_portal ? pctTxt(t.rep_n, t.done_n) : '—'}</b><span class="sub small">${t.on_portal ? `${t.rep_n} من ${t.done_n}` : 'بتتسجل من البوابة'}</span></div>
         <div><small>التقرير في ميعاده</small><b>${t.on_portal && t.rep_n ? pctTxt(t.rep_ontime, t.rep_n) : '—'}</b><span class="sub small">خلال ساعتين</span></div>
-        <div><small>أكدت التذكير</small><b>${t.ack_base ? pctTxt(t.ack_n, t.ack_base) : '—'}</b><span class="sub small">${t.ack_base ? `${t.ack_n} من ${t.ack_base}` : 'من 17 أكتوبر'}</span></div>
+        <div><small>${tg(tt, 'أكدت', 'أكد')} التذكير</small><b>${t.ack_base ? pctTxt(t.ack_n, t.ack_base) : '—'}</b><span class="sub small">${t.ack_base ? `${t.ack_n} من ${t.ack_base}` : 'من 17 أكتوبر'}</span></div>
         <div><small>متابعة الواجب</small><b>${t.on_portal && t.done_n ? pctTxt(t.hw_n, t.done_n) : '—'}</b><span class="sub small">في التقرير</span></div>
-        <div><small>طلبة كمّلوا معاها</small><b>${t.prev_students >= 2 ? pctTxt(t.kept, t.prev_students) : '—'}</b><span class="sub small">${t.prev_students >= 2 ? `${t.kept} من ${t.prev_students}` : 'محتاج شهر قبله'}</span></div>
+        <div><small>طلبة كمّلوا ${tg(tt, 'معاها', 'معاه')}</small><b>${t.prev_students >= 2 ? pctTxt(t.kept, t.prev_students) : '—'}</b><span class="sub small">${t.prev_students >= 2 ? `${t.kept} من ${t.prev_students}` : 'محتاج شهر قبله'}</span></div>
       </div>
-      ${t.s_cancel ? `<div class="sub small mt">إلغاءات من الأسر: ${t.s_cancel} (مش محسوبة عليها)</div>` : ''}</div>`;
+      ${t.s_cancel ? `<div class="sub small mt">إلغاءات من الأسر: ${t.s_cancel} (مش محسوبة ${tg(tt, 'عليها', 'عليه')})</div>` : ''}</div>`;
   };
   const elig = rows.filter(t => tpScore(t) != null).sort((a, b) => tpScore(b) - tpScore(a) || b.done_min - a.done_min);
   const totm = isAdmin ? `<div class="card item mt"><div class="item-head"><div><b>🏅 معلمة الشهر</b>

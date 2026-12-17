@@ -466,7 +466,7 @@ function tutorDayMessage(tu, list, dayIso) {
 جدول حصصك ${relDayLabel(dayIso, CAIRO_TZ)} (${fmtDate(dayIso, CAIRO_TZ)}) بتوقيت القاهرة:
 ${lines}
 
-لو فيه أي تعارض أو الطالب طلب وقت زيادة بلّغينا هنا.
+لو فيه أي تعارض أو الطالب طلب وقت زيادة ${tg(tu, 'بلّغينا', 'بلّغنا')} هنا.
 ${SIGN_T}`;
 }
 function openTutorSchedules() {
@@ -725,7 +725,7 @@ ${due < -0.01 ? `💚 *مدفوع ${tg(t, 'لكِ', 'لك')} مقدّم: ${fmt(-
 
 لو فيه أي ملاحظة على الكشف ${tg(t, 'بلّغينا', 'بلّغنا')} قبل التحويل 🙏
 ${SIGN_T}`;
-    openModal(`كشف للمعلمة — ${t.name}`, `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}`);
+    openModal(`كشف ${tg(t, 'للمعلمة', 'للمعلم')} — ${t.name}`, `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}`);
   } catch (e) { showToast(dbError(e), true); }
 }
 

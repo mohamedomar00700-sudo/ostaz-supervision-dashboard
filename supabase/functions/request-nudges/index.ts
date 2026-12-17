@@ -10,6 +10,11 @@ import { sendWebPush } from './webpush.js';
 const json = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
 const KIND: Record<string, string> = { reschedule: 'تأجيل / تغيير معاد', cancel: 'إلغاء حصة', absent: 'الطالب ماحضرش', extend: 'الحصة اتمدت', remove_student: 'إيقاف طالب', other: 'طلب', payment_info: 'تغيير رقم التحويل', add_session: 'حصة إضافية', swap_student: 'حضر أخ/أخت بداله', new_student: 'حصة مع طالب جديد' };
+// صيغة الكلام عن المعلم/ة: tutors.gender، ولو فاضي نخمّن من الاسم (زي isMaleTutor في اللوحة)
+const MALE_RE = /^(محمود|البيومي|عبد ?الرحمن|أحمد|احمد|محمد|مصطفى|مصطفي|عمر|علي|حسن|حسين|إبراهيم|ابراهيم|خالد|يوسف|كريم|طارق|هشام|عمرو|مستر)/;
+const bareName = (n: string) => String(n || '').replace(/\(.*?\)/g, '').replace(/^\s*(أ\.|أ\/|ا\.|أستاذة?|استاذة?|مس|مستر)\s*/, '').trim();
+const isMale = (t: any) => t?.gender ? t.gender === 'm' : /^\s*مستر/.test(t?.name || '') || MALE_RE.test(bareName(t?.name));
+const tg = (t: any, f: string, m: string) => (isMale(t) ? m : f);
 
 async function push(subs: any[], payload: object, vapid: any) {
   const r = await Promise.all((subs || []).map(async (s) => {
@@ -41,11 +46,11 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
 
     if (body.action === 'tutor_request_nudge') {
-      const { data: r } = await admin.from('tutor_requests').select('*, tutors(name), students(name)').eq('id', body.id).maybeSingle();
+      const { data: r } = await admin.from('tutor_requests').select('*, tutors(name,gender), students(name)').eq('id', body.id).maybeSingle();
       if (!r || r.status !== 'pending') return json({ sent: 0 });
       const d = daysAgo(r.created_at);
       return json({ sent: await push(await supSubs('requests'), {
-        title: `🔔 ${r.tutors?.name || 'معلمة'} بتفكّرك بطلب`,
+        title: `🔔 ${r.tutors?.name || 'معلمة'} ${tg(r.tutors, 'بتفكّرك', 'بيفكّرك')} بطلب`,
         body: `${KIND[r.kind] || 'طلب'} — ${r.students?.name || (r.kind === 'new_student' ? r.old_value || '' : r.new_value || '')}\nمستني ${d ? 'من ' + d + ' يوم' : 'من النهارده'}. افتح الطلب وردّ عليه.`,
         tag: 'req-n-' + r.id, url: './?req=1', requireInteraction: true }, vapid) });
     }
@@ -79,10 +84,10 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === 'tutor_nudge_reply') {
-      const { data: n } = await admin.from('tutor_nudges').select('*, tutors(name)').eq('id', body.id).maybeSingle();
+      const { data: n } = await admin.from('tutor_nudges').select('*, tutors(name,gender)').eq('id', body.id).maybeSingle();
       if (!n?.reply) return json({ sent: 0 });
       return json({ sent: await push(await supSubs('requests'), {
-        title: `💬 ${n.tutors?.name || 'المعلمة'} ردّت على تذكيرك`,
+        title: `💬 ${n.tutors?.name || 'المعلمة'} ${tg(n.tutors, 'ردّت', 'ردّ')} على تذكيرك`,
         body: `${String(n.reply).slice(0, 250)}\n— على: ${String(n.message).slice(0, 80)}`,
         tag: 'nudge-r-' + n.id, url: n.request_id ? './?req=1' : './', requireInteraction: true }, vapid) });
     }
@@ -90,7 +95,7 @@ Deno.serve(async (req) => {
     if (body.action === 'tutor_joined') {
       const { data: t } = await admin.from('tutors').select('name,gender,user_id').eq('id', body.id).maybeSingle();
       if (!t?.user_id) return json({ sent: 0 });
-      const m = t.gender === 'm';
+      const m = isMale(t);
       const { count } = await admin.from('tutors').select('id', { count: 'exact', head: true }).not('user_id', 'is', null);
       return json({ sent: await push(await supSubs('joined'), {
         title: `🎉 ${t.name} ${m ? 'دخل' : 'دخلت'} بوابة المعلمين`,
@@ -111,19 +116,19 @@ Deno.serve(async (req) => {
     }
 
     if (body.action === 'relay_new') { // المعلم رفع ملف / بعت حاجة للأسرة من البوابة
-      const { data: r } = await admin.from('relay_tasks').select('*, tutors(name), students(name)').eq('id', body.id).maybeSingle();
+      const { data: r } = await admin.from('relay_tasks').select('*, tutors(name,gender), students(name)').eq('id', body.id).maybeSingle();
       if (!r) return json({ sent: 0 });
       return json({ sent: await push(await supSubs('relay'), {
-        title: `📎 ${r.tutors?.name || 'المعلم'} بعت ${r.category === 'material' ? 'ملف' : 'رسالة'} لولي أمر ${r.students?.name || ''}`,
+        title: `📎 ${r.tutors?.name || 'المعلم'} ${tg(r.tutors, 'بعتت', 'بعت')} ${r.category === 'material' ? 'ملف' : 'رسالة'} لولي أمر ${r.students?.name || ''}`,
         body: `${String(r.description || '').slice(0, 160)}\nمن مركز الترحيل دوس "📲 توصيل".`, tag: 'relay-' + r.id, url: './', requireInteraction: false }, vapid) });
     }
 
     if (body.action === 'level_alert') { // تقريرين ورا بعض "محتاج متابعة" لنفس الطالب
-      const { data: r } = await admin.from('session_reports').select('focus, sessions(subject, students(name), tutors(name))').eq('id', body.id).maybeSingle();
+      const { data: r } = await admin.from('session_reports').select('focus, sessions(subject, students(name), tutors(name,gender))').eq('id', body.id).maybeSingle();
       const se: any = (r as any)?.sessions; if (!se) return json({ sent: 0 });
       return json({ sent: await push(await supSubs('followup'), {
         title: `⚠️ ${se.students?.name || 'طالب'} محتاج متابعة — حصتين ورا بعض`,
-        body: `${se.subject || ''} مع ${se.tutors?.name || 'المعلم'}${r?.focus ? ' — ' + String(r.focus).slice(0, 120) : ''}\nكلّم المعلم وطمّن ولي الأمر بخطة.`,
+        body: `${se.subject || ''} مع ${se.tutors?.name || 'المعلم'}${r?.focus ? ' — ' + String(r.focus).slice(0, 120) : ''}\nكلّم ${tg(se.tutors, 'المعلمة', 'المعلم')} وطمّن ولي الأمر بخطة.`,
         tag: 'lvl-' + body.id, url: './', requireInteraction: false }, vapid) });
     }
 

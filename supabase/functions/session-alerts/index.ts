@@ -62,6 +62,11 @@ async function ackSig(secret: string, msg: string) {
 }
 const TZ: Record<string, string> = { 'الإمارات': 'Asia/Dubai', 'السعودية': 'Asia/Riyadh', 'مصر': 'Africa/Cairo' };
 const tzTime = (iso: string, tz: string) => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', timeZone: tz });
+// صيغة الكلام عن المعلم/ة: tutors.gender، ولو فاضي نخمّن من الاسم (زي isMaleTutor في اللوحة)
+const MALE_RE = /^(محمود|البيومي|عبد ?الرحمن|أحمد|احمد|محمد|مصطفى|مصطفي|عمر|علي|حسن|حسين|إبراهيم|ابراهيم|خالد|يوسف|كريم|طارق|هشام|عمرو|مستر)/;
+const bareName = (n: string) => String(n || '').replace(/\(.*?\)/g, '').replace(/^\s*(أ\.|أ\/|ا\.|أستاذة?|استاذة?|مس|مستر)\s*/, '').trim();
+const isMale = (t: any) => t?.gender ? t.gender === 'm' : /^\s*مستر/.test(t?.name || '') || MALE_RE.test(bareName(t?.name));
+const tg = (t: any, f: string, m: string) => (isMale(t) ? m : f);
 
 // ---------- تحديثات جدول المعلمة اللي الإشراف عملها من عنده ----------
 const durL = (min: number) => {
@@ -183,7 +188,7 @@ Deno.serve(async (req) => {
 
   // ---------- طلب جديد من معلمة / قرار على طلب ----------
   if (body.action === 'tutor_request' || body.action === 'tutor_request_decided') {
-    const { data: r } = await admin.from('tutor_requests').select('*, tutors(name,user_id), students(name), sessions(scheduled_at,subject,duration_minutes)').eq('id', body.id).maybeSingle();
+    const { data: r } = await admin.from('tutor_requests').select('*, tutors(name,user_id,gender), students(name), sessions(scheduled_at,subject,duration_minutes)').eq('id', body.id).maybeSingle();
     if (!r) return json({ error: 'not found' }, 404);
     const KIND: Record<string, string> = { reschedule: 'تأجيل / تغيير معاد', cancel: 'إلغاء حصة', absent: 'الطالب ماحضرش', extend: 'الحصة اتمدت', remove_student: 'إيقاف طالب', other: 'طلب', payment_info: '💳 تغيير رقم التحويل', add_session: '➕ حصة إضافية', swap_student: '👥 حضر أخ/أخت بداله', new_student: '🆕 حصة مع طالب جديد' };
     const when = r.sessions?.scheduled_at ? ` (${new Date(r.sessions.scheduled_at).toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'Africa/Cairo' })} ${cairoTime(r.sessions.scheduled_at)})` : '';
@@ -192,7 +197,7 @@ Deno.serve(async (req) => {
       const { data: sups } = await admin.from('supervisors').select('id').eq('active', true);
       const ids = (sups || []).map((x: any) => x.id);
       const { data: subs } = ids.length ? await admin.from('push_subscriptions').select('*').in('user_id', ids) : { data: [] };
-      const payload = { title: `📨 ${r.tutors?.name || 'معلمة'}: ${KIND[r.kind]}`, body: r.kind === 'payment_info' ? `الجديد: ${r.new_value}\nالقديم: ${r.old_value || '—'}\n⚠️ اتأكد منها قبل الموافقة.` : `${r.students?.name || (r.kind === 'new_student' ? (r.old_value || '') + (r.new_value ? ' — ' + r.new_value : '') : '')}${r.sessions?.subject ? ' — ' + r.sessions.subject : r.kind === 'add_session' && r.new_value ? ' — ' + r.new_value : ''}${r.kind === 'add_session' && r.scope === 'permanent' ? ' (ميعاد ثابت كل أسبوع)' : ''}${when}${to}${r.reason ? '\n📝 ' + r.reason : ''}\nافتح الطلب ووافق أو ارفض.`, tag: 'req-' + r.id, url: './?req=1', requireInteraction: true };
+      const payload = { title: `📨 ${r.tutors?.name || 'معلمة'}: ${KIND[r.kind]}`, body: r.kind === 'payment_info' ? `الجديد: ${r.new_value}\nالقديم: ${r.old_value || '—'}\n⚠️ اتأكد ${tg(r.tutors, 'منها', 'منه')} قبل الموافقة.` : `${r.students?.name || (r.kind === 'new_student' ? (r.old_value || '') + (r.new_value ? ' — ' + r.new_value : '') : '')}${r.sessions?.subject ? ' — ' + r.sessions.subject : r.kind === 'add_session' && r.new_value ? ' — ' + r.new_value : ''}${r.kind === 'add_session' && r.scope === 'permanent' ? ' (ميعاد ثابت كل أسبوع)' : ''}${when}${to}${r.reason ? '\n📝 ' + r.reason : ''}\nافتح الطلب ووافق أو ارفض.`, tag: 'req-' + r.id, url: './?req=1', requireInteraction: true };
       const res = await pushToSubs((subs || []) as Sub[], payload, vapid);
       const { data: alarms } = ids.length ? await admin.from('alarm_channels').select('user_id,ntfy_topic').eq('enabled', true).in('user_id', ids) : { data: [] };
       const al = alarms?.length ? await ntfySend(alarms as Alarm[], { title: payload.title, message: payload.body, priority: 4, tags: ['incoming_envelope'], click: APP_URL + '?req=1' }) : [];
@@ -279,7 +284,7 @@ Deno.serve(async (req) => {
     const cp = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(n0)).map((x) => [x.type, x.value]));
     const cH = Number(cp.hour) % 24, cM = Number(cp.minute), cDay = `${cp.year}-${cp.month}-${cp.day}`;
     const quiet = cH >= 23 || cH < 8;
-    const { data: linkedT } = await admin.from('tutors').select('id,name,user_id').not('user_id', 'is', null);
+    const { data: linkedT } = await admin.from('tutors').select('id,name,user_id,gender').not('user_id', 'is', null);
     const lIds = (linkedT || []).map((t: any) => t.id);
     const { data: cand } = lIds.length ? await admin.from('sessions').select('id,scheduled_at,duration_minutes,subject,student_id,tutor_id,group_key,group_name,status')
       .in('tutor_id', lIds).in('status', ['scheduled', 'in_progress', 'done']).gte('scheduled_at', new Date(n0 - 3 * 864e5).toISOString()).lte('scheduled_at', new Date(n0 - 20 * 60e3).toISOString()).order('scheduled_at') : { data: [] as any[] };
@@ -321,8 +326,8 @@ Deno.serve(async (req) => {
         const sIds2 = (sups || []).map((x: any) => x.id);
         const { data: ssubs } = sIds2.length ? await admin.from('push_subscriptions').select('*').in('user_id', sIds2) : { data: [] };
         nagReport.push(await pushToSubs((ssubs || []) as Sub[], {
-          title: `⚠️ ${tu.name} لسه ماكتبتش تقرير حصة ${who(s)}`,
-          body: `${s.subject ? s.subject + ' · ' : ''}${dayTime(s.scheduled_at)} — عدّى عليها يوم. كلّمها أو ابعتلها تذكير من اللوحة.`,
+          title: `⚠️ ${tu.name} لسه ${tg(tu, 'ماكتبتش', 'ماكتبش')} تقرير حصة ${who(s)}`,
+          body: `${s.subject ? s.subject + ' · ' : ''}${dayTime(s.scheduled_at)} — عدّى عليها يوم. ${tg(tu, 'كلّمها أو ابعتلها', 'كلّمه أو ابعتله')} تذكير من اللوحة.`,
           tag: `esc:${s.id}`, url: './?missing=1', requireInteraction: false,
         }, vapid));
       }
@@ -351,7 +356,7 @@ Deno.serve(async (req) => {
   try {
     const n0 = Date.now();
     const { data: up } = await admin.from('sessions')
-      .select('id, scheduled_at, duration_minutes, kind, subject, student_id, tutor_id, meeting_link, group_key, group_name, students(name,family_id,families(name,country)), tutors(name,user_id,meeting_link)')
+      .select('id, scheduled_at, duration_minutes, kind, subject, student_id, tutor_id, meeting_link, group_key, group_name, students(name,family_id,families(name,country)), tutors(name,user_id,meeting_link,gender)')
       .eq('status', 'scheduled')
       .gte('scheduled_at', new Date(n0 - 6 * 60e3).toISOString())
       .lte('scheduled_at', new Date(n0 + 63 * 60e3).toISOString());
@@ -413,7 +418,7 @@ ${acked ? 'نتمنى لكم حصة موفقة 🌟' : 'اضغطوا «تم» ل
       if (tu.user_id && rn >= 0) {
         const acked = (acks || []).some((a: any) => a.party === 'tutor' && a.party_id === s0.tutor_id && rows.some((x: any) => x.id === a.session_id));
         const { data: tsubs } = await admin.from('push_subscriptions').select('*').eq('user_id', tu.user_id);
-        if (tsubs?.length && !acked && rn >= 3) pending.push(`المعلمة ${tutorName}`);
+        if (tsubs?.length && !acked && rn >= 3) pending.push(`${tg(tu, 'المعلمة', 'المعلم')} ${tutorName}`);
         if (tsubs?.length && !(acked && rn >= 1) && (await claim(s0.id, `tut:${stage}@${t}`))) {
           const names = s0.group_key ? `👥 ${s0.group_name || 'مجموعة'}: ${rows.map((x: any) => x.students?.name).filter(Boolean).join('، ')}` : (s0.students?.name || 'الطالب');
           const sig = await ackSig(S.cron_secret, `${s0.id}|tutor|${s0.tutor_id}`);
@@ -426,7 +431,7 @@ ${acked ? 'نتمنى لكم حصة موفقة 🌟' : 'اضغطوا «تم» ل
           }, vapid));
           if (!acked && rn === 3) {
             const { data: ta } = await admin.from('alarm_channels').select('user_id,ntfy_topic').eq('enabled', true).eq('user_id', tu.user_id);
-            if (ta?.length) ackReport.push(await ntfySend(ta as Alarm[], { title: `⏰ حصتك بعد ${mins} دقايق`, message: `${names}\nافتحي البوابة وأكدي`, priority: 5, tags: ['alarm_clock'], click: link || APP_URL }));
+            if (ta?.length) ackReport.push(await ntfySend(ta as Alarm[], { title: `⏰ حصتك بعد ${mins} دقايق`, message: `${names}\n${tg(tu, 'افتحي البوابة وأكدي', 'افتح البوابة وأكد')}`, priority: 5, tags: ['alarm_clock'], click: link || APP_URL }));
           }
         }
       }
@@ -439,7 +444,7 @@ ${acked ? 'نتمنى لكم حصة موفقة 🌟' : 'اضغطوا «تم» ل
           supAlarms = ids.length ? (await admin.from('alarm_channels').select('user_id,ntfy_topic').eq('enabled', true).in('user_id', ids)).data || [] : [];
         }
         const who = s0.group_key ? `👥 ${s0.group_name || 'مجموعة'}` : `${s0.students?.name || ''}${s0.students?.families?.name ? ' (' + s0.students.families.name + ')' : ''}`;
-        const msg = { title: `⚠️ لسه ماأكدوش — حصة ${who} ${m > 0.5 ? `بعد ${mins} دقايق` : 'بدأت'}`, body: `${pending.join(' + ')} لسه ماضغطش «تم».\nرنّي على الجروب.` };
+        const msg = { title: `⚠️ لسه ماأكدوش — حصة ${who} ${m > 0.5 ? `بعد ${mins} دقايق` : 'بدأت'}`, body: `${pending.join(' + ')} لسه ماضغطش «تم».\nرنّوا على الجروب.` };
         ackReport.push(await pushToSubs(supSubs as Sub[], { ...msg, tag: `esc:${s0.id}`, url: './', requireInteraction: true }, vapid));
         if (supAlarms!.length) ackReport.push(await ntfySend(supAlarms as Alarm[], { title: msg.title, message: msg.body, priority: 5, tags: ['warning'], click: APP_URL }));
       }
