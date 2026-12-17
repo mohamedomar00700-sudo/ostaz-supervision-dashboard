@@ -341,6 +341,16 @@ function sQuizReview(id) {
   window._sq = { mode: 'look', id, items: (x.questions || []).map((_, qi) => ({ set: x, qi })), i: 0 };
   lQuizOpen(); lQRender(); lScene({ k: 'intro' });
 }
+// 🔁 حلّه تاني: الطالب يحل درس خلّصه من الأول للتدريب. درجته الأصلية عند المدرس مبتتغيرش،
+// والنقط بتتحسب زي المراجعة السريعة (السيرفر بيحطلها حد في اليوم)
+const lCanRedo = x => !!x && (x.questions || []).length > 0 && (x.answers || []).length >= x.questions.length;
+function sQuizRedo(id) {
+  const x = (P.practice || []).find(p => p.id === id); if (!lCanRedo(x)) return;
+  const items = (x.questions || []).map((_, qi) => ({ set: x, qi, key: x.id + ':' + qi })).filter(it => lAnsOf(it));
+  if (!items.length) return;
+  window._sq = { mode: 'review', redo: true, id, items: lShuffle(items), i: 0, combo: 0, best: 0, ok: 0, n: 0, t0: Date.now(), sel: null, wrong: [] };
+  lQuizOpen(); lQRender(); lScene({ k: 'intro' });
+}
 function lReviewStart() {
   const due = lReviewDue(), pool = lReviewPool(), pick = (due.length >= 3 ? due : pool).slice(0, 5);
   if (pick.length < 2) return showToast('لسه مفيش أسئلة كفاية للمراجعة — حل تمرين الأول 🧠');
@@ -365,12 +375,13 @@ function lQRender() {
   const look = st.mode === 'look', prevAns = look ? lAnsOf(it) : null;
   st.sel = t === 'match' ? { left: null, map: {} } : t === 'order' ? [] : t === 'type' ? '' : null; st.fb = null;
   const n = st.items.length, pct = Math.round(st.i / n * 100);
-  const title = st.mode === 'review' ? '🔁 مراجعة سريعة' : st.mode === 'fix' ? '🩹 صحّح غلطاتك' : '';
+  const lookX = look ? it.set : null, redoBtn = lookX && lCanRedo(lookX) ? `<button class="l-redo" onclick="sQuizRedo(${jsq(lookX.id)}); lSfx('tap')">🔁 حلّه تاني</button>` : '';
+  const title = st.redo ? '🔁 بتحلّه تاني' : st.mode === 'review' ? '🔁 مراجعة سريعة' : st.mode === 'fix' ? '🩹 صحّح غلطاتك' : '';
   el.innerHTML = `<div class="s-quiz-in l-q-in" dir="rtl">
     <div class="s-quiz-top"><button class="s-quiz-x" onclick="sQuizClose()" aria-label="إغلاق">✕</button>
       <div class="l-prog ${st.combo >= 3 ? 'hot' : ''}"><span style="width:${pct}%"></span></div>
       ${look ? `<b class="num">${st.i + 1}/${n}</b>` : `<div class="l-combo ${st.combo >= 2 ? 'on' : ''}" title="كومبو">${lFlame(26, st.combo >= 2)}<b>${st.combo}</b></div>`}</div>
-    ${title ? `<div class="l-mode-t">${title}</div>` : ''}
+    ${title ? `<div class="l-mode-t">${title}</div>` : redoBtn ? `<div class="l-look-bar"><span>👀 إجاباتك</span>${redoBtn}</div>` : ''}
     <div class="l-ask"><div class="l-ask-m" id="l-mascot">${sMascot(76, 'sq-wave')}</div>
       <div class="l-ask-b"><small>${esc(en ? L_TYPES_EN[t] : L_TYPES[t])}</small>${t === 'listen' ? '' : `<div class="l-ask-q" dir="${en ? 'ltr' : 'rtl'}">${lQText(q, t)}</div>`}
         ${lCanSay() && t !== 'listen' ? `<button class="l-say" onclick="lSay(${jsq(lPlain(q, t))}); lSfx('tap')" aria-label="اسمع السؤال">🔊</button>` : ''}</div></div>
@@ -530,6 +541,7 @@ function lQLockAll() { document.querySelectorAll('#l-body button, #l-body input'
 function lLookNav() {
   const st = window._sq, n = st.items.length;
   return `<div class="l-look-nav">${st.i > 0 ? `<button class="s-btn s-btn-sm" onclick="window._sq.i--; lQRender()">➜ اللي قبله</button>` : ''}
+    ${st.i + 1 >= n && lCanRedo(st.items[0]?.set) ? `<button class="s-btn s-btn-soft" onclick="sQuizRedo(${jsq(st.items[0].set.id)}); lSfx('tap')">🔁 حلّه تاني</button>` : ''}
     <button class="s-btn s-btn-go" onclick="${st.i + 1 < n ? 'window._sq.i++; lQRender()' : 'sQuizClose()'}">${st.i + 1 < n ? 'اللي بعده ⬅' : 'خلاص ✓'}</button></div>`;
 }
 function lQNext() {
@@ -547,6 +559,8 @@ function lSceneText(sc, st) {
   const k = (P.data?.kids || [])[0], f = k?.gender === 'f', nm = k ? String(k.name || '').trim().split(/\s+/)[0] : '', ya = nm ? ` يا ${esc(nm)}` : '';
   const n = st.items.length, x = st.items[0]?.set, A = (m, w) => f ? w : m;
   if (sc.k === 'intro') {
+    if (st.redo) return { sky: 'sky-dawn', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا بينا 🚀', sfx: 'whoosh',
+      line: `${A('شاطر', 'شاطرة')}${ya}! 💪<br>هنحل${x?.title ? ` «${esc(x.title)}»` : ' الدرس ده'} تاني من الأول بترتيب جديد: <b>${lQn(n)}</b>.<br>درجتك الأولى عند المدرس زي ما هي، فـ${A('جرّب', 'جرّبي')} براحتك.` };
     if (st.mode === 'review') return { sky: 'sky-sea', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا نراجع 🔁', sfx: 'whoosh',
       line: `أهلاً${ya}! 👋<br>دي مراجعة سريعة: <b>${lQn(n)}</b> من اللي ${A('حليتها', 'حليتيها')} قبل كده، عشان يثبتوا في دماغك.` };
     if (st.mode === 'fix') return { sky: 'sky-green', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا نصلّح 🩹', sfx: 'whoosh',
@@ -555,7 +569,8 @@ function lSceneText(sc, st) {
     if (st.mode === 'look') {
       const ok = (x?.answers || []).filter(a => a.correct).length, all = n && ok >= n;
       return { sky: all ? 'sky-fire' : 'sky-sea', move: 'mv-wave', mood: all ? 'sq-cheer' : 'sq-wave', btn: 'يلا نتفرج 👀', sfx: 'whoosh',
-        line: `أهلاً${ya}! 👋<br>${A('إنت خلّصت', 'إنتي خلّصتي')} التمرين ده${ttl}، ${A('وجبت', 'وجبتي')} <b>${ok} من ${n}</b> صح${all ? ' — كله صح! 🏆' : ' 🌟'}<br>${A('تعالى', 'تعالي')} نبص على الإجابات مع بعض.` };
+        alt: lCanRedo(x) ? { label: '🔁 حلّه تاني', go: () => sQuizRedo(x.id) } : null,
+        line: `أهلاً${ya}! 👋<br>${A('إنت خلّصت', 'إنتي خلّصتي')} التمرين ده${ttl}، ${A('وجبت', 'وجبتي')} <b>${ok} من ${n}</b> صح${all ? ' — كله صح! 🏆' : ' 🌟'}<br>${A('تحب', 'تحبي')} نبص على الإجابات، ولا ${A('تحلّه', 'تحلّيه')} تاني؟` };
     }
     return { sky: 'sky-dawn', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا بينا 🚀', sfx: 'whoosh',
       line: st.resumed ? `${A('رجعت', 'رجعتي')}${ya}! 👋<br>فاضلك <b>${lQn(n)}</b>${ttl} ${A('وتخلّص', 'وتخلّصي')} التمرين. يلا نكمّل؟`
@@ -585,7 +600,7 @@ function lScene(sc, done) {
   el.innerHTML = `<div class="l-sc-rays"></div><div class="l-sc-stars">${stars}</div><div class="l-sc-cloud a"></div><div class="l-sc-cloud b"></div><div class="l-sc-cloud c"></div>
     ${S.title ? `<div class="l-sc-title">${S.title}</div>` : ''}
     <div class="l-sc-stage"><div class="l-sc-glow"></div><div class="l-sc-floor"></div><div class="l-sc-hero ${S.move}">${sMascot(190, S.mood)}</div></div>
-    ${talk ? `<div class="l-sc-talk"><span class="l-sc-name">${sMascot(30, '')}صقّور</span><div class="l-sc-say" dir="rtl">${S.line}</div><button class="s-btn s-btn-go l-sc-go">${S.btn}</button></div>`
+    ${talk ? `<div class="l-sc-talk"><span class="l-sc-name">${sMascot(30, '')}صقّور</span><div class="l-sc-say" dir="rtl">${S.line}</div><div class="l-sc-btns">${S.alt ? `<button class="s-btn s-btn-soft l-sc-alt">${S.alt.label}</button>` : ''}<button class="s-btn s-btn-go l-sc-go">${S.btn}</button></div></div>`
       : `<div class="l-sc-bub" dir="rtl">${S.line}</div><button class="s-btn s-btn-go l-sc-go">${S.btn}</button>`}${S.auto ? `<div class="l-sc-timer"><i style="animation-duration:${S.auto}ms"></i></div>` : ''}`;
   host.appendChild(el);
   let closed = false, tm = null, typing = 0;
@@ -598,7 +613,8 @@ function lScene(sc, done) {
   const key = e => { if (['Enter', ' ', 'Escape'].includes(e.key)) { e.preventDefault(); close(); } };
   const close = () => { if (closed) return; closed = true; clearTimeout(tm); document.removeEventListener('keydown', key); el.classList.add('out'); lSfx('tap');
     setTimeout(() => { el.remove(); done?.(); }, lReduced() ? 0 : 240); };
-  el.addEventListener('click', e => { if (typing && !e.target.closest('.l-sc-go')) { clearTimeout(typing); typing = 0; say.classList.add('done'); return; } close(); });
+  el.addEventListener('click', e => { if (S.alt && e.target.closest('.l-sc-alt')) { const go = S.alt.go; done = null; close(); return setTimeout(go, lReduced() ? 0 : 260); }
+    if (typing && !e.target.closest('.l-sc-go')) { clearTimeout(typing); typing = 0; say.classList.add('done'); return; } close(); });
   document.addEventListener('keydown', key);
   if (S.auto) tm = setTimeout(close, S.auto);
   lSfx(S.sfx); setTimeout(() => { if (!closed) lSfx('chirp'); }, 380); lHaptic(sc.k === 'combo' ? [20, 40, 20, 40, 60] : 20);
@@ -617,7 +633,7 @@ async function lQEnd() {
   }
   const wrongSet = st.mode === 'set' ? (st.items[0]?.set.answers || []).filter(a => !a.correct).map(a => ({ set: st.items[0].set, qi: a.qi })) : st.wrong;
   const gameOk = lGamePool().length >= L_GAME_MIN && lGamesLeft() > 0;
-  const head = st.mode === 'review' ? 'مراجعة خلصت! 🔁' : st.mode === 'fix' ? (st.ok === st.n ? 'صلّحت كل غلطاتك! 🩹' : 'كويس إنك رجعت لها 💪')
+  const head = st.redo ? (st.ok === st.n ? 'حلّيته كله صح المرة دي! 🏆' : `${st.ok} من ${st.n} صح المرة دي 💪`) : st.mode === 'review' ? 'مراجعة خلصت! 🔁' : st.mode === 'fix' ? (st.ok === st.n ? 'صلّحت كل غلطاتك! 🩹' : 'كويس إنك رجعت لها 💪')
     : stars === 3 ? 'كله صح! إنت بطل 🏆' : stars === 2 ? 'شغل حلو جداً 👏' : 'كويس إنك جرّبت 💪';
   const fixBtn = st.mode !== 'fix' && wrongSet.length ? `<button class="s-btn s-btn-soft" onclick='lFixFromEnd()'>🩹 صحّح ${wrongSet.length === 1 ? 'غلطتك' : `${wrongSet.length} غلطات`}</button>` : '';
   window._lEndWrong = wrongSet;

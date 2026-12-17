@@ -1239,3 +1239,12 @@ html{scroll-padding-top:calc(var(--hdr-h,0px) + 8px);}
 .l-sc-talk .l-sc-go{display:block;margin:12px auto 0;animation:none}
 @keyframes lScW{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (max-height:620px){.l-scene.is-talk .l-sc-stage{width:170px;height:160px}}
+
+/* u138: حلّه تاني */
+.l-look-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:900;color:#475569;font-size:14px}
+.l-redo{border:0;cursor:pointer;font:inherit;font-weight:900;font-size:14px;color:#fff;background:linear-gradient(180deg,#58cc02,#46a302);border-radius:14px;padding:7px 14px;box-shadow:0 3px 0 #3a8a00}
+.l-redo:active{transform:translateY(2px);box-shadow:0 1px 0 #3a8a00}
+.l-sc-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.l-sc-btns .s-btn{flex:1 1 140px}
+.l-sc-talk .l-sc-btns{margin-top:12px}.l-sc-btns .l-sc-go,.l-sc-talk .l-sc-btns .l-sc-go{margin:0;min-width:0}
+.l-sc-alt{position:relative;z-index:2;font-size:16px}
