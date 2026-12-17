@@ -579,16 +579,27 @@ function lReviewHtml() {
 /* ================= 🎮 ألعاب الدرس ================= */
 // من أسئلة الطالب نفسها اللي جاوبها (الإجابة معروفة) — اللعبة = مذاكرة نفس الدرس بسرعة
 function lGamePool() {
-  const out = [];
+  const out = [], key = x => lNorm(x).replace(/\s+/g, ' ').trim();
+  // البدائل الغلط: من غير تكرار ومن غير أي بديل نصّه نفس الإجابة الصح (عشان محدش يتحسبله غلط وهو صح)
+  const others = (list, ans) => { const seen = new Set([key(ans)]); return (list || []).filter(w => { const k = key(w); if (!k || seen.has(k)) return false; seen.add(k); return true; }); };
   lAnswered().forEach(({ q, a, set }) => {
-    const t = lType(q);
-    if (['mcq', 'fill', 'listen', 'tf'].includes(t) && q.options?.[a.answer] != null) {
-      const ans = q.options[a.answer], prompt = t === 'listen' ? `🔊 ${q.say || ''}` : t === 'fill' ? String(q.q).replace(/_{2,}/, '___') : q.q;
-      if (String(prompt).length <= 120 && String(ans).length <= 70) out.push({ p: prompt, a: ans, wrong: q.options.filter((_, k) => k !== a.answer), set: set.id, tf: t === 'tf' });
+    const t = lType(q), sol = Number(a.answer), opts = t === 'tf' ? (q.options || ['صح', 'غلط']) : q.options;
+    if (['mcq', 'fill', 'listen', 'tf'].includes(t) && opts?.[sol] != null) {
+      const ans = opts[sol], prompt = t === 'listen' ? `🔊 ${q.say || ''}` : t === 'fill' ? String(q.q).replace(/_{2,}/, '___') : q.q;
+      // سؤال الاستماع: لو الكلمة المسموعة هي نفسها الإجابة، كتابتها في اللعبة بتفضح الحل، فبنسيبه
+      if (t === 'listen') { const s = key(q.say), x = key(ans); if (!s || !x || s.includes(x) || x.includes(s)) return; }
+      if (String(prompt).length <= 120 && String(ans).length <= 70) out.push({ p: prompt, a: ans, wrong: others(opts.filter((_, k) => k !== sol), ans), set: set.id, tf: t === 'tf', tfTrue: t === 'tf' ? lTfTruth(ans, sol) : null });
     }
-    if (t === 'match' && Array.isArray(a.answer)) (q.left || []).forEach((l, i) => { const r = q.right?.[a.answer[i]]; if (r != null) out.push({ p: l, a: r, wrong: (q.right || []).filter(x => x !== r), set: set.id, pair: true }); });
+    if (t === 'match' && Array.isArray(a.answer)) (q.left || []).forEach((l, i) => { const r = q.right?.[a.answer[i]]; if (r != null) out.push({ p: l, a: r, wrong: others(q.right, r), set: set.id, pair: true }); });
   });
   return out;
+}
+// صح ولا غلط: بنحكم من نص الإجابة نفسه، ولو مش واضح بنرجع لترتيبها (الأول = صح)
+function lTfTruth(ans, k) {
+  const n = lNorm(ans).replace(/[^\p{L}✓✗]/gu, '');
+  if (/^(صح|صحيح|سليم|true|yes|right|correct|✓)/.test(n)) return true;
+  if (/^(غلط|خطا|خاطي|false|no|wrong|incorrect|✗)/.test(n)) return false;
+  return k === 0;
 }
 const L_GAME_MAX = 3;
 function lGamesLeft() { return Math.max(0, L_GAME_MAX - lTodayStats().games); }
@@ -689,7 +700,7 @@ function lRaceEnd(won) {
 /* 🃏 كروت الذاكرة: 6 أزواج (سؤال ↔ إجابته) */
 function lMemStart() {
   const seen = new Set(), pairs = [];
-  for (const it of lShuffle(lGamePool())) { if (pairs.length >= 6) break; if (String(it.p).length > 80 || seen.has(lNorm(it.a)) || seen.has(lNorm(it.p))) continue; seen.add(lNorm(it.a)); seen.add(lNorm(it.p)); pairs.push(it); }
+  for (const it of lShuffle(lGamePool())) { if (pairs.length >= 6) break; if (it.tf || String(it.p).length > 80 || seen.has(lNorm(it.a)) || seen.has(lNorm(it.p))) continue; seen.add(lNorm(it.a)); seen.add(lNorm(it.p)); pairs.push(it); }
   if (pairs.length < 3) { showToast('محتاجين أسئلة أكتر للعبة دي — جرّب سباق صقّور 🦅'); return lRaceStart(); }
   const cards = lShuffle(pairs.flatMap((it, i) => [{ i, txt: it.p, side: 'q' }, { i, txt: it.a, side: 'a' }]));
   window._lg = { id: 'memory', cards, open: [], done: 0, moves: 0, n: pairs.length, t0: Date.now(), timer: null, lock: false };
@@ -734,9 +745,13 @@ function lCountdown(go) {
 function lTimeTick(left) { const t = document.getElementById('lg-t'); if (t) { t.textContent = Math.max(0, left); t.parentElement.classList.toggle('low', left <= 10); } if (left <= 10 && left > 0) lSfx('tick'); }
 function lTfNext() {
   const G = window._lg; if (!G) return; const it = G.pool[G.i++ % G.pool.length];
+  const card = document.getElementById('lg-card');
+  // سؤال صح ولا غلط في الأصل: الجملة نفسها هي اللي بتتحكم عليها (من غير ما نعرض كلمة صح/غلط تلخبط)
+  if (it.tf) { G.cur = { it, truth: it.tfTrue }; G.lock = false; card.className = 'l-tf-card in'; card.setAttribute('dir', lEn(it.p) ? 'ltr' : 'rtl');
+    card.innerHTML = `<div class="l-tf-q">الجملة دي صح ولا غلط؟</div><div class="l-tf-a">${esc(it.p)}</div>`; return; }
   const truth = !it.wrong.length || Math.random() < 0.5, shown = truth ? it.a : lPick(it.wrong, it.p + G.i);
   G.cur = { it, truth }; G.lock = false;
-  const en = lEn(it.p + shown), card = document.getElementById('lg-card');
+  const en = lEn(it.p + shown);
   card.className = 'l-tf-card in'; card.setAttribute('dir', en ? 'ltr' : 'rtl');
   card.innerHTML = `<div class="l-tf-q">${esc(it.p)}${it.pair ? ' ↔' : ''}</div><div class="l-tf-a">${esc(shown)}</div>`;
 }
@@ -747,7 +762,7 @@ function lTfPick(yes) {
     card.className = 'l-tf-card ' + (yes ? 'go-yes' : 'go-no');
     const c = document.getElementById('lg-c'); if (G.combo >= 3) { c.textContent = `🔥 ×${G.combo}`; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); } }
   else { G.combo = 0; G.left = Math.max(1, G.left - 3); lTimeTick(G.left); lSfx('bad'); lHaptic(100); card.className = 'l-tf-card wrong';
-    card.insertAdjacentHTML('beforeend', `<div class="l-tf-fix">الإجابة الصح: <b>${esc(G.cur.it.a)}</b></div>`); document.getElementById('lg-c').textContent = ''; }
+    card.insertAdjacentHTML('beforeend', `<div class="l-tf-fix">${G.cur.it.tf ? `الجملة دي <b>${G.cur.truth ? 'صح ✓' : 'غلط ✗'}</b>` : `الإجابة الصح: <b>${esc(G.cur.it.a)}</b>`}</div>`); document.getElementById('lg-c').textContent = ''; }
   setTimeout(lTfNext, ok ? 330 : 1300);
 }
 function lTfEnd() {
