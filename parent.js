@@ -684,37 +684,97 @@ function sHome() {
   const L = g.level, pct = L.to ? Math.min(100, Math.round((g.xp - L.from) / (L.to - L.from) * 100)) : 100;
   const earned = G_BADGES.filter(b => g.earned[b.id]), nextB = G_BADGES.filter(b => !g.earned[b.id] && b.prog).map(b => ({ b, p: b.prog(g) })).sort((a, b) => b.p[0] / b.p[1] - a.p[0] / a.p[1])[0];
   const wg = sWeekGoal(k), hw = (d.past || []).find(s => s.report && s.report.homework), rest = up.slice(1, 6);
-  return `<div class="s-top">
+  const tab = sTabNow(), has = f => typeof window[f] === 'function';
+  const page = {
+    home: () => `<div class="s-top">
       <div class="s-mascot">${sMascot(112, mood)}${mood === 'sq-sleep' ? '<span class="s-zzz">z<b>z</b><i>z</i></span>' : ''}</div>
       <div class="s-bubble"><div class="s-greet">${esc(sGreet(k))}</div><div>${say}</div></div>
     </div>
     <div class="s-stats">
-      ${typeof lStreakChip === 'function' ? lStreakChip() : `<div class="s-stat fire"><span>🔥</span><b>${g.streak}</b><small>${g.streak === 1 ? 'حصة' : 'ورا بعض'}</small></div>`}
-      <div class="s-stat xp"><span>⚡</span><b>${fmt(g.xp)}</b><small>نقطة</small></div>
-      <div class="s-stat badge"><span>🏅</span><b>${earned.length}</b><small>وسام</small></div>
+      ${has('lStreakChip') ? lStreakChip() : `<div class="s-stat fire"><span>🔥</span><b>${g.streak}</b><small>${g.streak === 1 ? 'حصة' : 'ورا بعض'}</small></div>`}
+      <div class="s-stat xp" onclick="sTab('prizes')"><span>⚡</span><b>${fmt(g.xp)}</b><small>نقطة</small></div>
+      <div class="s-stat badge" onclick="sTab('prizes')"><span>🏅</span><b>${earned.length}</b><small>وسام</small></div>
     </div>
     ${hero}
-    ${sPracticeHtml()}
-    ${typeof lQuestsHtml === 'function' ? lQuestsHtml() + lReviewHtml() + lGamesHtml() + lChallengeHtml() : ''}
+    ${sPracticeHtml('open')}
+    ${sHwHtml(hw, 'todo')}
+    ${has('lQuestsHtml') ? lQuestsHtml() : ''}
+    ${sShortcuts()}`,
+    study: () => `${sTabHead('📚', 'مذاكرة', 'تمارين حصصك، والمراجعة، والواجب — كله هنا', 'sq-think')}
+    ${sPracticeHtml('all')}
+    ${has('lReviewHtml') ? lReviewHtml() : ''}
+    ${sHwHtml(hw, 'all')}
+    ${(P.practice || []).length || (P.hw || []).length ? '' : `<div class="s-card s-empty">${sMascot(90, 'sq-wave')}<b>لسه مفيش تمارين</b><div class="sub small">بعد كل حصة المعلم بيبعتلك تمرين على اللي اتشرح — هيظهر هنا على طول 🚀</div></div>`}`,
+    games: () => `${sTabHead('🎮', 'ألعاب الدرس', 'بتلعب بأسئلة دروسك — كل لعبة مذاكرة سريعة', 'sq-fly')}
+    ${has('lGamesHtml') ? lGamesHtml() : ''}`,
+    prizes: () => `${sTabHead('🏆', 'جوايزي', 'نقطك ومستواك وأوسمتك وميداليات الشهور', 'sq-cheer')}
     <div class="s-card s-level"><div class="s-lv-head"><span class="s-lv-ic">${L.icon}</span><div><small>المستوى ${L.i + 1}</small><b>${esc(L.name)}</b></div>
       <span class="s-lv-next">${L.to ? `${G_LEVELS[L.i + 1][2]} ${esc(G_LEVELS[L.i + 1][1])}` : '👑 القمة!'}</span></div>
       <div class="s-bar"><span style="width:${pct}%"></span></div>
       <div class="sub small">${L.to ? `باقي ${fmt(L.to - g.xp)} نقطة للمستوى الجاي — كل حصة = 10 نقط، وكل واجب = 5 ⭐` : 'وصلت أعلى مستوى 👏'}</div></div>
+    ${has('lChallengeHtml') ? lChallengeHtml() : ''}
     ${wg.n ? `<div class="s-card s-goal"><b>🎯 هدف الأسبوع</b><div class="s-goal-dots">${Array.from({ length: wg.n }, (_, i) => `<span class="${i < wg.done ? 'on' : ''}">${i < wg.done ? '✓' : ''}</span>`).join('')}</div>
       <div class="sub small">${wg.done >= wg.n ? 'خلّصت كل حصص الأسبوع 🎉' : `${wg.done} من ${wg.n} حصص الأسبوع ده`}</div></div>` : ''}
     ${nextB ? `<div class="s-card s-nextb"><span class="s-nb-ic">${nextB.b.icon}</span><div style="flex:1"><b>الوسام الجاي: ${esc(nextB.b.name)}</b><div class="sub small">${esc(nextB.b.desc)}</div>
       <div class="s-bar thin"><span style="width:${Math.round(Math.min(1, nextB.p[0] / nextB.p[1]) * 100)}%"></span></div><div class="sub small">${fmt(Math.floor(Math.min(nextB.p[0], nextB.p[1])))} من ${nextB.p[1]}</div></div></div>` : ''}
-    ${sHwHtml(hw)}
     ${earned.length ? `<div class="s-card"><b>🏅 أوسمتك</b><div class="s-badges">${earned.map(b => `<div class="s-bd" title="${esc(b.desc)}"><span>${b.icon}</span><small>${esc(b.name)}</small></div>`).join('')}</div>
       <button class="s-btn s-btn-sm" onclick="parentCertificate(${jsq(k.id)}); sChime('tap')">📜 شهادة الشهر</button></div>` : ''}
-    ${typeof lTrophiesHtml === 'function' ? lTrophiesHtml() : ''}
-    <div class="s-card">${pJourneyHtml(k)}</div>
-    ${rest.length ? `<div class="s-card"><b>📅 الحصص الجاية</b>${rest.map(s => `<div class="s-row"><span class="s-chip">${esc(s.subject || 'حصة')}</span><span>${esc(pDayLabel(s.scheduled_at))}</span><b>${esc(fmtTime(s.scheduled_at, P.tz))}</b></div>`).join('')}</div>` : ''}`;
+    ${has('lTrophiesHtml') ? lTrophiesHtml() : ''}`,
+    trip: () => `${sTabHead('🗺️', 'رحلتي', 'حصصك اللي فاتت واللي جاية', 'sq-wave')}
+    ${tab === 'trip' && next ? hero : ''}
+    ${rest.length ? `<div class="s-card"><b>📅 الحصص الجاية</b>${rest.map(s => `<div class="s-row"><span class="s-chip">${esc(s.subject || 'حصة')}</span><span>${esc(pDayLabel(s.scheduled_at))}</span><b>${esc(fmtTime(s.scheduled_at, P.tz))}</b></div>`).join('')}</div>` : ''}
+    <div class="s-card">${pJourneyHtml(k)}</div>`
+  };
+  const anim = window._sLastTab !== tab; window._sLastTab = tab;
+  setTimeout(sTabsRender, 0);
+  return `<div class="s-tabpage s-tp-${tab}${anim ? ' s-anim' : ''}">${(page[tab] || page.home)()}</div>`;
+}
+/* ---------- 🧭 أقسام بوابة الطالب (شريط تحت زي الألعاب) ---------- */
+const S_TABS = [['home', '🏠', 'الرئيسية', '#58cc02'], ['study', '📚', 'مذاكرة', '#1cb0f6'], ['games', '🎮', 'ألعاب', '#ce82ff'], ['prizes', '🏆', 'جوايزي', '#ff9600'], ['trip', '🗺️', 'رحلتي', '#ff4b8b']];
+function sTabNow() {
+  if (!P.stab) { try { P.stab = sessionStorage.getItem('s_tab') || 'home'; } catch (e) { P.stab = 'home'; } }
+  if (!S_TABS.some(t => t[0] === P.stab)) P.stab = 'home';
+  return P.stab;
+}
+function sTab(t) {
+  if (!S_TABS.some(x => x[0] === t)) return;
+  if (P.stab === t) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  P.stab = t; try { sessionStorage.setItem('s_tab', t); } catch (e) {}
+  if (typeof lSfx === 'function') lSfx('tap'); else sChime('tap');
+  if (typeof lHaptic === 'function') lHaptic(8);
+  window.scrollTo(0, 0); parentRender();
+}
+function sTabCounts() {
+  const prac = (P.practice || []).filter(x => !sPracDone(x)).length;
+  const hw = (P.hw || []).filter(x => ['none', 'open', 'redo'].includes(x.status) && (!x.next_done || x.status === 'redo')).length;
+  let games = false; try { games = typeof lGamesReady === 'function' && lGamesReady(); } catch (e) {}
+  return { study: prac + hw, games };
+}
+function sTabsRender() {
+  if (P.mode !== 'student') return;
+  let nav = document.getElementById('s-tabs');
+  if (!nav) { nav = document.createElement('nav'); nav.id = 's-tabs'; nav.className = 's-tabs'; nav.setAttribute('dir', 'rtl'); document.body.appendChild(nav); }
+  const cur = sTabNow(), c = sTabCounts();
+  nav.innerHTML = `<div class="s-tabs-in">${S_TABS.map(([id, ic, name, col]) => {
+    const dot = id === 'study' && c.study ? `<i class="s-tdot">${c.study}</i>` : id === 'games' && c.games ? '<i class="s-tdot pulse"></i>' : '';
+    return `<button class="s-tb ${cur === id ? 'on' : ''}" style="--c:${col}" onclick="sTab('${id}')" aria-label="${name}"><span class="s-tb-ic">${ic}${dot}</span><span class="s-tb-l">${name}</span></button>`; }).join('')}</div>`;
+}
+function sTabHead(ic, title, sub, mood) {
+  return `<div class="s-thead"><div class="s-thead-m">${sMascot(64, mood)}</div><div><b><span class="s-thead-ic">${ic}</span> ${title}</b><div class="sub small">${sub}</div></div></div>`;
+}
+function sShortcuts() {
+  const c = sTabCounts(), pool = typeof lGamePool === 'function' ? lGamePool().length : 0;
+  const tile = (id, ic, t, s) => `<button class="s-sc s-sc-${id}" onclick="sTab('${id}')"><span>${ic}</span><b>${t}</b><small>${s}</small></button>`;
+  return `<div class="s-scs">
+    ${tile('study', '📚', 'مذاكرة', c.study ? `${c.study} مستنياك` : 'تمارينك ومراجعتك')}
+    ${tile('games', '🎮', 'ألعاب', c.games ? 'مفتوحة دلوقتي!' : pool >= 4 ? 'ذاكر وتتفتح 🔑' : 'حل تمرين وتتفتح 🔑')}
+    ${tile('prizes', '🏆', 'جوايزي', 'أوسمة وميداليات')}
+    ${tile('trip', '🗺️', 'رحلتي', 'حصصك كلها')}</div>`;
 }
 /* ---------- 🎯 تمرين بعد الحصة (زي ديولينجو): سؤال سؤال + تصحيح فوري + نجوم ---------- */
 const sPracDone = x => (x.answers || []).length >= (x.questions || []).length;
-function sPracticeHtml() {
-  const L = P.practice || [], open = L.filter(x => !sPracDone(x)), done = L.filter(sPracDone).slice(0, 5);
+function sPracticeHtml(mode = 'all') {
+  const L = P.practice || [], open = L.filter(x => !sPracDone(x)), done = mode === 'open' ? [] : L.filter(sPracDone).slice(0, 8);
   if (!L.length) return '';
   const stars = x => { const c = (x.answers || []).filter(a => a.correct).length, n = (x.questions || []).length; return c === n ? 3 : c >= n * 0.6 ? 2 : 1; };
   return `${open.map(x => { const a = (x.answers || []).length, n = (x.questions || []).length;
@@ -726,11 +786,11 @@ function sPracticeHtml() {
       return `<div class="s-row" style="cursor:pointer" onclick="sQuizReview(${jsq(x.id)})"><span class="s-chip">${esc(x.subject || '')}</span><span style="flex:1">${esc(x.title || '')}</span><b>${'⭐'.repeat(stars(x))}<span class="sub small"> ${c}/${(x.questions || []).length}</span></b></div>`; }).join('')}</div>` : ''}`;
 }
 /* ===== 📸 الواجب: صوّر الحل (أو سجّل صوتك) وابعته للمعلم من هنا ===== */
-function sHwHtml(last) {
+function sHwHtml(last, mode = 'all') {
   const L = P.hw;
   if (!L) return last && pHwReal(last.report.homework) ? `<div class="s-card s-hw"><b>✏️ آخر واجب</b><div class="mt">${esc(last.report.homework)}</div></div>` : '';
   const todo = L.filter(x => ['none', 'open', 'redo'].includes(x.status) && (!x.next_done || x.status === 'redo')).slice(0, 3);
-  const sent = L.filter(x => ['submitted', 'ok', 'redo'].includes(x.status) && !todo.includes(x)).slice(0, 4);
+  const sent = mode === 'todo' ? [] : L.filter(x => ['submitted', 'ok', 'redo'].includes(x.status) && !todo.includes(x)).slice(0, 6);
   const day = x => pDate(x.scheduled_at, { weekday: 'long', day: 'numeric', month: 'numeric' });
   const voice = t => /فويس|صوت|تسجيل|تسميع|اقرأ|تقرأ|قراءة|voice|record|read aloud/i.test(t || '');
   return `${todo.map(x => `<div class="s-card s-hw ${x.status === 'redo' ? 'redo' : ''}">
