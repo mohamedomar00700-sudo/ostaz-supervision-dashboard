@@ -3,7 +3,7 @@
 // 3) (لو Playwright متسطب) التطبيق بيتحمّل في متصفح من غير أخطاء — بقاعدة بيانات وهمية، مفيش أي اتصال حقيقي
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const root = path.resolve(__dirname, '..');
-const files = ['parent.js', 'tutor.js', 'helper.js', 'update.js', 'sw.js', ...fs.readdirSync(path.join(root, 'js')).map(f => 'js/' + f)];
+const files = ['parent.js', 'learn.js', 'tutor.js', 'helper.js', 'update.js', 'sw.js', ...fs.readdirSync(path.join(root, 'js')).map(f => 'js/' + f)];
 let bad = 0;
 for (const f of files) { try { execFileSync(process.execPath, ['--check', path.join(root, f)], { stdio: 'pipe' }); } catch (e) { bad++; console.log('✗ syntax', f, String(e.stderr).split('\n').slice(0, 4).join('\n')); } }
 
@@ -20,6 +20,9 @@ for (const m of src.matchAll(/on(?:click|change|input|submit|keydown|keyup)="([^
   }
 }
 if (missing.size) { bad++; console.log('✗ دوال متنادية ومش موجودة:', [...missing.keys()].join(', ')); }
+// 4) رقم النسخة في index.html لازم يساوي version.json — لو اختلفوا التطبيق هيفضل يعمل ريفرش لوحده كل شوية
+{ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8'), meta = (html.match(/name="app-version" content="([^"]+)"/) || [])[1], v = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).v;
+  if (meta !== v) { bad++; console.log(`✗ نسخة index.html (${meta}) مش زي version.json (${v})`); } }
 console.log(bad ? '' : `✓ ${files.length} ملف سليم، و${defined.size} دالة/ثابت معرّفين`);
 
 let pw; try { pw = require('playwright'); } catch (e) { console.log('— Playwright مش متسطب: اتخطينا فحص المتصفح'); process.exit(bad ? 1 : 0); }

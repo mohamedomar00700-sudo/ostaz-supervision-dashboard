@@ -13,6 +13,8 @@
     if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;  // بيكتب حاجة
     const sp = document.querySelector('.sq-panel');
     if ((sp && sp.style.display !== 'none') || document.querySelector('.sq-tour-card')) return true; // شات صقّور أو الجولة
+    // الطالب جوه تمرين أو لعبة أو شاشة احتفال: منقطعش عليه، نستنى لما يخلّص
+    if (document.querySelector('#s-quiz:not(.hidden), #l-game, #l-over, .l-scene')) return true;
     return false;
   };
   const go = v => {
@@ -32,6 +34,8 @@
   const apply = v => {
     // حماية من اللف: لو لسه عاملين ريفرش للنسخة دي من أقل من دقيقتين (السيرفر لسه بيوزّعها) نستنى
     try { const t = JSON.parse(sessionStorage.getItem('upd_try') || '{}'); if (t.v === v && Date.now() - t.at < 120e3) return; } catch (_) {}
+    // لو عملنا ريفرش للنسخة دي مرتين والصفحة لسه قديمة، يبقى فيه مشكلة في النشر: نبطّل نعيد تحميل كل شوية
+    try { const k = JSON.parse(localStorage.getItem('upd_stuck') || '{}'); if (k.v === v && k.n >= 2 && Date.now() - k.at < 6 * 3600e3) return; } catch (_) {}
     pending = v; if (busy()) showBar(v); else go(v);
   };
 
@@ -56,7 +60,11 @@
 
   // بعد التحديث: نشيل ?u= من اللينك ونقول "اتحدث"
   try {
-    const u = new URL(location.href);
+    const u = new URL(location.href), want = u.searchParams.get('u');
+    if (want && want !== CUR) { // اتعمل ريفرش عشان النسخة دي بس الصفحة لسه قديمة
+      const k = JSON.parse(localStorage.getItem('upd_stuck') || '{}');
+      localStorage.setItem('upd_stuck', JSON.stringify({ v: want, n: k.v === want ? (k.n || 0) + 1 : 1, at: Date.now() }));
+    }
     if (u.searchParams.has('u')) { u.searchParams.delete('u'); history.replaceState(null, '', u.toString()); }
     if (sessionStorage.getItem('upd_from')) {
       sessionStorage.removeItem('upd_from');
