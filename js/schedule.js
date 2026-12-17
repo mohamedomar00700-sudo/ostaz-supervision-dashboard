@@ -474,7 +474,7 @@ async function openOccasions() {
       const opts = tu ? { group: tu.whatsapp_group, phone: tu.phone, editTutor: tu.id } : { group: fam?.whatsapp_group, phone: fam?.whatsapp, country: fam?.country, editFamily: fam?.id };
       return `<div class="card item"><b>${esc(occPerson(o))}</b> <span class="sub small">— ${esc(OCC_KINDS[o.kind]?.l || '')} من ${ago(o.created_at)}</span>
         <div class="msg-preview mt">${esc(txt)}</div>${msgActionsHtml(txt, opts)}
-        <div class="actions"><button class="btn btn-brand sm" onclick="occMark(${jsq(o.id)}, 'followed')">✓ اطمنت عليها</button></div></div>`; }).join('')}</div>` : ''}
+        <div class="actions"><button class="btn btn-brand sm" onclick="occMark(${jsq(o.id)}, 'followed')">✓ اطمنت ${o.target === 'tutor' ? tg(tu, 'عليها', 'عليه') : 'عليهم'}</button></div></div>`; }).join('')}</div>` : ''}
     <div class="section-title"><h3>📅 مناسبات جاية</h3></div>
     <div class="list mb">${up.length ? up.map(c => `<div class="card item"><div class="item-head"><div><b>${esc(c.l)}</b><div class="sub small">${fmtDate(c.date + 'T12:00:00')}${c.approx ? ' (تقريبي — حسب رؤية الهلال)' : ''} · ${[c.who.tutors ? 'المعلمين' : '', c.who.families ? (c.who.families === 'all' ? 'كل الأسر' : 'أسر ' + c.who.families.join('/')) : ''].filter(Boolean).join(' + ')}</div></div>
       ${camps.has(c.campaign) ? `<span class="pos small">✓ اتجهزت (${(byCamp[c.campaign] || []).length})</span>` : `<button class="btn btn-brand sm" onclick="occCampaign(${jsq(c.campaign)})">جهّز الرسايل</button>`}</div></div>`).join('') : '<div class="sub small">مفيش مناسبات عامة في الشهرين الجايين.</div>'}</div>
@@ -537,13 +537,13 @@ function openOccasionForm(pre = {}) {
         <button type="button" class="chip ${o.target === 'tutor' ? 'active' : ''}" onclick="_oc.target='tutor'; _oc.person=''; _oc.student=''; _ocFill(); _ocRender()">🧑‍🏫 معلمة</button>
         <button type="button" class="chip ${o.target === 'family' ? 'active' : ''}" onclick="_oc.target='family'; _oc.person=''; _oc.student=''; _ocFill(); _ocRender()">👨‍👩‍👧 أسرة</button></div></div>
       <div class="field"><select class="input" onchange="_oc.person=this.value; _oc.student=''; _ocFill(); _ocRender()"><option value="">— اختار —</option>${people.map(p => `<option value="${esc(p.v)}" ${p.v === o.person ? 'selected' : ''}>${esc(p.l)}</option>`).join('')}</select>
-        ${o.target === 'tutor' ? '<div class="sub small">📱 = على التطبيق، الكارت هيظهرلها لوحده</div>' : ''}</div>
+        ${o.target === 'tutor' ? `<div class="sub small">📱 = على التطبيق، الكارت ${tg(byId(state.tutors, o.person), 'هيظهرلها', 'هيظهرله')} لوحده</div>` : ''}</div>
       ${kids.length ? `<div class="field"><label>الطالب (لو المناسبة تخص طالب)</label><select class="input" onchange="_oc.student=this.value; _ocFill(); _ocRender()"><option value="">— الأسرة كلها —</option>${kids.map(k => `<option value="${esc(k.id)}" ${k.id === o.student ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>` : ''}
       <div class="field"><label>المناسبة</label><div class="chips" style="margin:0">${Object.entries(OCC_KINDS).map(([k, v]) => `<button type="button" class="chip ${o.kind === k ? 'active' : ''}" onclick="_oc.kind='${k}'; _ocFill(); _ocRender()">${v.l}</button>`).join('')}</div></div>
       <div class="field"><label>العنوان</label><div class="row-gap"><input class="input" style="width:64px;text-align:center" value="${esc(o.emoji)}" oninput="_oc.emoji=this.value"><input class="input" value="${esc(o.title)}" oninput="_oc.title=this.value"></div></div>
       <div class="field"><label>الرسالة (عدّل براحتك)</label><textarea class="input" rows="5" oninput="_oc.message=this.value">${esc(o.message)}</textarea></div>
       <div class="field"><label>تفضل ظاهرة على التطبيق لحد</label><select class="input" onchange="_oc.days=Number(this.value)">${[3, 5, 7, 14].map(d => `<option value="${d}" ${o.days === d ? 'selected' : ''}>${d} أيام</option>`).join('')}</select></div>
-      ${['sick', 'condolence'].includes(o.kind) ? `<label class="radio"><input type="checkbox" ${o.follow ? 'checked' : ''} onchange="_oc.follow=this.checked"> فكّرني أطمّن ${o.target === 'tutor' ? 'عليها' : 'عليهم'} بعد يومين</label>` : ''}
+      ${['sick', 'condolence'].includes(o.kind) ? `<label class="radio"><input type="checkbox" ${o.follow ? 'checked' : ''} onchange="_oc.follow=this.checked"> فكّرني أطمّن ${o.target === 'tutor' ? tg(byId(state.tutors, o.person), 'عليها', 'عليه') : 'عليهم'} بعد يومين</label>` : ''}
       <div class="occ-card mt" style="pointer-events:none"><div class="occ-emoji">${esc(o.emoji || '🌷')}</div><div class="occ-title">${esc(o.title || '…')}</div><div class="occ-msg">${esc(o.message || '')}</div><div class="occ-sign">فريق أكاديمية أستاذ أونلاين 🤍</div></div>
       <div id="form-error" class="err hidden"></div>
       <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="_ocSave()">حفظ وإظهار</button><button class="btn btn-ghost" onclick="openOccasions()">رجوع</button></div>`;
@@ -788,7 +788,7 @@ ${list(CAIRO_TZ)}
 ${SIGN_T}`;
   openModal(`تم ✓ ${weekly ? `${rows.length} حصص` : 'الحصة اتضافت'} — بلّغ الأطراف`, `<div class="list">${[
     msgBlock(`رسالة ${fam?.name || 'الأسرة'}`, famText, { group: fam?.whatsapp_group, phone: fam?.whatsapp, country: fam?.country, editFamily: fam?.id }),
-    msgBlock(`للمعلمة — ${tu?.name || ''}`, tuText, { group: tu?.whatsapp_group, phone: tu?.phone, editTutor: tu?.id })].join('')}</div>
+    msgBlock(`${tg(tu, 'للمعلمة', 'للمعلم')} — ${tu?.name || ''}`, tuText, { group: tu?.whatsapp_group, phone: tu?.phone, editTutor: tu?.id })].join('')}</div>
     <div class="modal-foot"><button class="btn btn-ghost" onclick="openTutorRequests()">باقي الطلبات</button></div>`);
   document.querySelectorAll('.msg-item').forEach(d => d.open = true);
 }

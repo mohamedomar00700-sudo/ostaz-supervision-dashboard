@@ -46,7 +46,10 @@ function renderFamilies() {
     const studs = state.students.filter(s => s.family_id === f.id).map(s => `${s.name} ${s.notes || ''} ${plansOf(s.id).map(p => planLabel(p)).join(' ')}`).join(' ');
     return normAr(`${f.name} ${f.parent_name || ''} ${f.whatsapp || ''} ${studs}`).includes(term);
   });
-  el.innerHTML = list.map(f => {
+  el.innerHTML = (term ? qNote(document.getElementById('family-search').value, list.length, state.families.filter(FF[state.famFilter || 'all'] || FF.all).length, 'family-search') : '') +
+    (list.map(familyCardHtml).join('') || `<div class="card empty">لا توجد نتائج.</div>`);
+}
+function familyCardHtml(f) {
     const c = COUNTRIES[f.country] || {};
     const b = famBalance(f);
     const studs = state.students.filter(s => s.family_id === f.id);
@@ -83,8 +86,7 @@ function renderFamilies() {
         <button class="btn btn-ghost sm more-btn" onclick="familyMore(${fid})">⋯ المزيد</button>
       </div>
     </div>`;
-  }).join('') || `<div class="card empty">لا توجد نتائج.</div>`;
-}
+  }
 // آخر دفعة لكل أسرة (عشان "متأخرة من كام يوم") — بتتحمّل مرة كل دقيقة بالكتير
 function loadFamPayDates() {
   if (state._fpLoading || (state.famLastPay && Date.now() - state._fpAt < 60e3)) return;
@@ -647,7 +649,10 @@ function renderTutors() {
     const studs = state.plans.filter(p => p.tutor_id === t.id).map(p => byId(state.students, p.student_id)?.name || '').join(' ');
     return normAr(`${t.name} ${t.phone || ''} ${subs} ${studs}`).includes(term);
   });
-  el.innerHTML = list.map(t => {
+  el.innerHTML = (term ? qNote(document.getElementById('tutor-search').value, list.length, state.tutors.filter(TF[state.tutFilter || 'all'] || TF.all).length, 'tutor-search') : '') +
+    (list.map(tutorCardHtml).join('') || `<div class="card empty">لا توجد نتائج.</div>`);
+}
+function tutorCardHtml(t) {
     const subs = state.subjects.filter(s => s.tutor_id === t.id);
     const b = tutBalance(t);
     const tid = jsq(t.id), g = (m, f) => (isMaleTutor(t) ? m : f);
@@ -695,8 +700,7 @@ function renderTutors() {
         <button class="btn btn-ghost sm more-btn" onclick="tutorMore(${tid})">⋯ المزيد</button>
       </div>
     </div>`;
-  }).join('') || `<div class="card empty">لا توجد نتائج.</div>`;
-}
+  }
 function tutorMore(id) {
   const t = byId(state.tutors, id); if (!t) return; const g = (m, f) => (isMaleTutor(t) ? m : f);
   actionSheet(t.name, [
@@ -797,7 +801,7 @@ function openTutorForm(id) {
      { name: 'bank_account', label: 'الحساب البنكي / InstaPay', value: t?.bank_account }],
     { name: 'meeting_link', label: 'لينك الحصة الثابت (زووم / ميت)', type: 'url', value: t?.meeting_link, placeholder: 'https://zoom.us/j/…', hint: 'بيتحط لوحده على كل حصص المعلمة اللي مالهاش لينك خاص بالطالب' },
     { name: 'email', label: 'إيميل المعلمة (للدخول على بوابة المعلمات)', type: 'email', value: t?.email, placeholder: 'name@gmail.com',
-      hint: t?.user_id ? '✅ المعلمة دخلت البوابة بالإيميل ده' : 'بعد الحفظ دوس "📲 دعوة للبوابة" من كارت المعلمة' },
+      hint: t?.user_id ? `✅ ${tg(t, 'المعلمة دخلت', 'المعلم دخل')} البوابة بالإيميل ده` : 'بعد الحفظ دوس "📲 دعوة للبوابة" من كارت المعلمة' },
     { name: 'wa_username', label: 'اسم المستخدم على واتساب (لو رقمه مخفي)', value: t?.wa_username, placeholder: '@username', hint: 'مش منشن — ده اليوزر اللي المعلم عامله بدل ما يظهر رقمه' },
     { name: 'notes', label: 'ملاحظات', type: 'textarea', value: t?.notes },
   ];
@@ -847,7 +851,7 @@ async function openTutorStatement(tutorId) {
       <div class="scrollx"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>EGP</th><th>الرصيد</th><th></th></tr></thead>
       <tbody>${body || '<tr><td colspan="5" class="empty">لا توجد حركات بعد</td></tr>'}</tbody></table></div>
       ${run > 0 ? `<div class="modal-foot"><button class="btn btn-brand" onclick="openPayoutForm(${jsq(tutorId)})">صرف المستحقات</button>
-        <button class="btn btn-wa" onclick="openTutorStatementMessage(${jsq(tutorId)})">📲 إرسال الكشف للمعلمة</button></div>` : ''}`);
+        <button class="btn btn-wa" onclick="openTutorStatementMessage(${jsq(tutorId)})">📲 إرسال الكشف ${tg(byId(state.tutors, tutorId), 'للمعلمة', 'للمعلم')}</button></div>` : ''}`);
   } catch (e) { showToast(dbError(e), true); }
 }
 // المعلم بيستلم على إيه: InstaPay لو ده المفضّل عنده، وإلا المحفظة
@@ -858,7 +862,7 @@ function openPayoutForm(tutorId) {
   const b = tutBalance(t);
   const range = finRange();
   const fields = [
-    { name: 'total_egp', label: 'المبلغ المصروف (EGP)', type: 'number', required: true, value: roundUp5(b.due), hint: b.due < -0.01 ? `ليها رصيد مقدّم ${money(-b.due, 'EGP')} — أي مبلغ هتصرفه هيزود المقدّم` : `المستحق بالظبط ${money(b.due, 'EGP')} — اتقرّب لأعلى لأقرب 5. فرق التقريب هدية للمعلمة ومش بيتخصم الشهر الجاي` },
+    { name: 'total_egp', label: 'المبلغ المصروف (EGP)', type: 'number', required: true, value: roundUp5(b.due), hint: b.due < -0.01 ? `${tg(t, 'ليها', 'ليه')} رصيد مقدّم ${money(-b.due, 'EGP')} — أي مبلغ هتصرفه هيزود المقدّم` : `المستحق بالظبط ${money(b.due, 'EGP')} — اتقرّب لأعلى لأقرب 5. فرق التقريب هدية ${tg(t, 'للمعلمة', 'للمعلم')} ومش بيتخصم الشهر الجاي` },
     { name: 'method', label: 'وصلت للمعلم على', type: 'select', value: payDest(t),
       options: [['محفظة', '📱 محفظته (فودافون كاش)'], ['InstaPay', '🏦 InstaPay بتاعه'], ['كاش', '💵 كاش'], ['تحويل بنكي', 'تحويل بنكي']].map(([v, l]) => ({ v, l })),
       hint: 'المكان اللي الفلوس وصلت عليه عند المعلم — مش إنت حوّلت منين. ده اللي بيظهر في بوابته.' },
@@ -893,4 +897,23 @@ function openPayoutForm(tutorId) {
     } catch (e) {}
     closeModal(); showToast('تم تسجيل الصرف ✓'); await refreshAll();
   });
+}
+
+// شريط "انت بتشوف نتايج بحث" فوق القايمة — عشان مايتنسيش البحث مكتوب وتفتكر إن دي كل الأسماء
+function qNote(term, n, total, inputId) {
+  return `<div class="q-note"><span>🔎 بتشوف نتايج البحث عن «<b>${esc(String(term).trim())}</b>»: <b class="num">${n}</b> من <b class="num">${total}</b></span>
+    <button class="btn btn-ghost sm" onclick="clearSearch(${jsq(inputId)})">✕ امسح البحث</button></div>`;
+}
+function clearSearch(id) {
+  const i = document.getElementById(id); if (!i) return;
+  i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true }));
+}
+// كارت الأسرة/المعلم يفتح فوق الصفحة اللي انت فيها (لوحة جانبية على اللاب، من تحت على الموبايل)
+function openFamilyCard(id) {
+  const f = byId(state.families, id); if (!f) return;
+  openModal((COUNTRIES[f.country]?.flag || '') + ' ' + f.name, `<div class="peek">${familyCardHtml(f)}</div>`);
+}
+function openTutorCard(id) {
+  const t = byId(state.tutors, id); if (!t) return;
+  openModal('🧑‍🏫 ' + t.name, `<div class="peek">${tutorCardHtml(t)}</div>`);
 }
