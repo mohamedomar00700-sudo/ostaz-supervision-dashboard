@@ -609,7 +609,7 @@ function lGamesHtml() {
     : !un ? `<div class="l-gkey"><div class="l-gkey-t">🔑 حل سؤال واحد بس من تمرين أو مراجعة النهارده والألعاب تتفتح</div>
       <button class="s-btn s-btn-go" style="margin-top:10px" onclick="sTab('study')">📚 يلا نذاكر الأول</button></div>` : '';
   return `<div class="s-card l-games"><div class="l-card-h"><b>🎮 ألعاب الدرس</b><span class="sub small">${state}</span></div>
-    <div class="l-gtiles">${tile('race', lFalconMini(), 'سباق صقّور', '60 ثانية — جاوب بسرعة وصقّور يطير', 'race')}${tile('memory', '🃏', 'كروت الذاكرة', 'اقلب الكروت ووصّل كل سؤال بإجابته', 'mem')}</div>
+    <div class="l-gtiles">${L_GAMES.map(([id, name, desc]) => tile(id, lGameIc(id), name, desc, id)).join('')}</div>
     ${keyBar}
     <div class="sub small mt">بتلعب ${L_GAME_MAX} مرات في اليوم بس، وبعد ما تذاكر — بنلعب نذاكر مش نضيّع وقت ⏱️</div></div>`;
 }
@@ -617,18 +617,20 @@ function lGameLocked() { lSfx('bad'); const n = lGamePool().length; showToast(n 
 function lGamesMenu() {
   if (!lGamesReady()) return;
   lOverlay(`<h2 class="l-ov-t">🎮 اختار لعبة</h2><div class="l-gtiles">
-    <button class="l-gtile" onclick="lOverlayClose(); lGameStart('race')"><span class="l-gt-ic">${lFalconMini()}</span><b>سباق صقّور</b><small>60 ثانية</small></button>
-    <button class="l-gtile" onclick="lOverlayClose(); lGameStart('memory')"><span class="l-gt-ic">🃏</span><b>كروت الذاكرة</b><small>6 أزواج</small></button></div>
+    ${L_GAMES.map(([id, name]) => `<button class="l-gtile" onclick="lOverlayClose(); lGameStart('${id}')"><span class="l-gt-ic">${lGameIc(id)}</span><b>${name}</b></button>`).join('')}</div>
     <button class="s-btn s-btn-sm" style="margin-top:14px" onclick="lOverlayClose()">بعدين</button>`);
 }
 function lFalconMini() { return `<span class="l-fmini">${sMascot(40, 'sq-fly')}</span>`; }
-function lGameShell(html) {
+function lGameShell(html, cls = '') {
   document.getElementById('l-game')?.remove();
-  const el = document.createElement('div'); el.id = 'l-game'; el.className = 'l-game'; el.innerHTML = `<div class="l-game-in" dir="rtl">${html}</div>`;
+  const el = document.createElement('div'); el.id = 'l-game'; el.className = 'l-game ' + cls; el.innerHTML = `<div class="l-game-in" dir="rtl">${html}</div>`;
   document.body.appendChild(el); document.body.style.overflow = 'hidden'; return el;
 }
 function lGameQuit() { clearInterval(window._lg?.timer); window._lg = null; document.getElementById('l-game')?.remove(); document.body.style.overflow = ''; parentRender(); lClaimQuests(); }
-function lGameStart(id) { lSfx('tap'); if (id === 'race') lRaceStart(); else lMemStart(); }
+const L_GAMES = [['race', 'سباق صقّور', '60 ثانية — جاوب بسرعة وصقّور يطير'], ['tf', 'برق صح ولا غلط', '45 ثانية — قرر بسرعة: صح ولا غلط؟'], ['bubble', 'الفقاعات', 'فرقع فقاعة الإجابة الصح قبل ما تطير'], ['memory', 'كروت الذاكرة', 'اقلب الكروت ووصّل كل سؤال بإجابته']];
+const lGameIc = id => id === 'race' ? lFalconMini() : id === 'tf' ? '⚡' : id === 'bubble' ? '🫧' : '🃏';
+function lGameStart(id) { lSfx('tap'); ({ race: lRaceStart, tf: lTfStart, bubble: lBubStart, memory: lMemStart }[id] || lRaceStart)(); }
+function lOtherGame(id) { const o = L_GAMES.map(g => g[0]).filter(g => g !== id); return o[lHash(id + lToday() + lGamesLeft()) % o.length]; }
 async function lGameDone(id, score, label, extraHtml = '') {
   const G = window._lg; if (G) clearInterval(G.timer);
   const kid = P.data?.kids?.[0]?.id || '', bk = 'l_best_' + kid, best = lLS.get(bk, {}), rec = score > (best[id] || 0);
@@ -641,7 +643,7 @@ async function lGameDone(id, score, label, extraHtml = '') {
     <h2>${rec ? '🏅 رقم قياسي جديد ليك!' : 'برافو! 🎉'}</h2><div class="l-stats"><div class="l-sc xp"><small>${esc(label)}</small><b><span data-to="${score}">0</span></b></div>
     <div class="l-sc acc"><small>نقط</small><b>+<span data-to="${xp}">0</span>⚡</b></div></div>${extraHtml}
     <div class="sub">${rec ? 'إنت بتتنافس مع نفسك — وكسبت 😎' : `أحسن رقم ليك: ${best[id]} — المرة الجاية تكسره!`}</div>
-    <div class="l-end-btns">${lGamesLeft() > 0 ? `<button class="s-btn s-btn-soft" onclick="lGameStart('${id === 'race' ? 'memory' : 'race'}')">🎮 جرّب اللعبة التانية (باقي ${lGamesLeft()})</button>` : '<div class="sub small">كده خلصت ألعاب النهارده — نكمّل مذاكرة بكرة 🌙</div>'}
+    <div class="l-end-btns">${lGamesLeft() > 0 ? `<button class="s-btn s-btn-soft" onclick="lGameStart('${lOtherGame(id)}')">🎮 جرّب ${L_GAMES.find(g => g[0] === lOtherGame(id))[1]} (باقي ${lGamesLeft()})</button>` : '<div class="sub small">كده خلصت ألعاب النهارده — نكمّل مذاكرة بكرة 🌙</div>'}
     <button class="s-btn s-btn-go" onclick="lGameQuit()">تمام 🎉</button></div></div>`;
   el.querySelectorAll('[data-to]').forEach((s, i) => setTimeout(() => lCountUp(s, Number(s.dataset.to)), 300 + i * 150));
   lSfx(rec ? 'level' : 'win'); lConfetti(el, rec ? 60 : 30); lHaptic([30, 40, 80]);
@@ -711,6 +713,197 @@ function lMemFlip(k) {
     setTimeout(() => { G.open.forEach(j => { const e = document.getElementById('lc' + j); e.classList.add('nope'); }); lSfx('bad'); }, 500);
     setTimeout(() => { G.open.forEach(j => { const e = document.getElementById('lc' + j); e.classList.remove('flip', 'nope'); }); G.open = []; G.lock = false; }, 1150);
   }
+}
+
+/* ⚡ برق صح ولا غلط: سؤال وإجابة — صح ولا غلط؟ 45 ثانية، وكل غلطة بتاكل 3 ثواني */
+const L_TF_SEC = 45;
+function lTfStart() {
+  const pool = lShuffle(lGamePool()); if (pool.length < L_GAME_MIN) return;
+  window._lg = { id: 'tf', pool, i: 0, ok: 0, combo: 0, best: 0, left: L_TF_SEC, timer: null, lock: false };
+  lGameShell(`<div class="l-g-top"><button class="s-quiz-x" onclick="lGameQuit()">✕</button><div class="l-g-time"><span id="lg-t">${L_TF_SEC}</span>ث</div><div class="l-g-score">⚡ <b id="lg-s">0</b></div></div>
+    <div class="l-tf-stage"><div class="l-tf-bolt">⚡</div><div class="l-tf-card" id="lg-card"></div><div class="l-tf-combo" id="lg-c"></div></div>
+    <div class="l-tf-btns"><button class="l-tf-b no" onclick="lTfPick(false)"><span>✗</span>غلط</button><button class="l-tf-b yes" onclick="lTfPick(true)"><span>✓</span>صح</button></div>
+    <div class="sub" style="text-align:center">الإجابة اللي على الكارت دي صح ولا غلط؟ بسرعة! 🏃</div>
+    <div class="l-g-go" id="lg-go"><b>3</b></div>`, 'l-game-tf');
+  lCountdown(() => { lTfNext(); window._lg.timer = setInterval(() => { const G = window._lg; if (!G) return; G.left--; lTimeTick(G.left); if (G.left <= 0) lTfEnd(); }, 1000); });
+}
+function lCountdown(go) {
+  let c = 3; const el = document.getElementById('lg-go'); lSfx('tick');
+  const cd = setInterval(() => { c--; if (c > 0) { el.innerHTML = `<b>${c}</b>`; lSfx('tick'); } else { clearInterval(cd); el.innerHTML = '<b>يلا!</b>'; lSfx('whoosh'); setTimeout(() => el.remove(), 400); go(); } }, 700);
+}
+function lTimeTick(left) { const t = document.getElementById('lg-t'); if (t) { t.textContent = Math.max(0, left); t.parentElement.classList.toggle('low', left <= 10); } if (left <= 10 && left > 0) lSfx('tick'); }
+function lTfNext() {
+  const G = window._lg; if (!G) return; const it = G.pool[G.i++ % G.pool.length];
+  const truth = !it.wrong.length || Math.random() < 0.5, shown = truth ? it.a : lPick(it.wrong, it.p + G.i);
+  G.cur = { it, truth }; G.lock = false;
+  const en = lEn(it.p + shown), card = document.getElementById('lg-card');
+  card.className = 'l-tf-card in'; card.setAttribute('dir', en ? 'ltr' : 'rtl');
+  card.innerHTML = `<div class="l-tf-q">${esc(it.p)}${it.pair ? ' ↔' : ''}</div><div class="l-tf-a">${esc(shown)}</div>`;
+}
+function lTfPick(yes) {
+  const G = window._lg; if (!G || G.lock || G.ended) return; G.lock = true;
+  const ok = yes === G.cur.truth, card = document.getElementById('lg-card');
+  if (ok) { G.ok++; G.combo++; G.best = Math.max(G.best, G.combo); lSfx(G.combo >= 3 ? 'combo' : 'ok'); lHaptic(15); document.getElementById('lg-s').textContent = G.ok;
+    card.className = 'l-tf-card ' + (yes ? 'go-yes' : 'go-no');
+    const c = document.getElementById('lg-c'); if (G.combo >= 3) { c.textContent = `🔥 ×${G.combo}`; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); } }
+  else { G.combo = 0; G.left = Math.max(1, G.left - 3); lTimeTick(G.left); lSfx('bad'); lHaptic(100); card.className = 'l-tf-card wrong';
+    card.insertAdjacentHTML('beforeend', `<div class="l-tf-fix">الإجابة الصح: <b>${esc(G.cur.it.a)}</b></div>`); document.getElementById('lg-c').textContent = ''; }
+  setTimeout(lTfNext, ok ? 330 : 1300);
+}
+function lTfEnd() {
+  const G = window._lg; if (!G || G.ended) return; G.ended = true; clearInterval(G.timer);
+  lGameDone('tf', G.ok, 'إجابات صح', G.best >= 3 ? `<div class="l-g-won">🔥 أطول سلسلة صح: ${G.best} ورا بعض</div>` : '');
+}
+
+/* 🫧 الفقاعات: الإجابات طالعة لفوق في فقاعات — فرقع الصح قبل ما تطير، وعندك 3 قلوب */
+const L_BUB_GOAL = 10;
+function lBubStart() {
+  const pool = lShuffle(lGamePool()).filter(it => String(it.a).length <= 40); if (pool.length < 3) { showToast('الإجابات طويلة على الفقاعات — جرّب سباق صقّور 🦅'); return lRaceStart(); }
+  window._lg = { id: 'bubble', pool, i: 0, ok: 0, lives: 3, round: 0, lock: false };
+  lGameShell(`<div class="l-g-top"><button class="s-quiz-x" onclick="lGameQuit()">✕</button><div class="l-g-time l-hearts" id="lg-h">❤️❤️❤️</div><div class="l-g-score">🫧 <b id="lg-s">0</b>/${L_BUB_GOAL}</div></div>
+    <div class="l-rq" id="lg-q"></div>
+    <div class="l-sea" id="lg-sea"><div class="l-sea-fish f1">🐠</div><div class="l-sea-fish f2">🐟</div><div class="l-weed w1"></div><div class="l-weed w2"></div><div class="l-weed w3"></div></div>
+    <div class="l-g-go" id="lg-go"><b>3</b></div>`, 'l-game-sea');
+  lCountdown(lBubNext);
+}
+function lBubNext() {
+  const G = window._lg; if (!G || G.ended) return; const it = G.pool[G.i++ % G.pool.length], R = ++G.round;
+  const opts = lShuffle([it.a, ...lShuffle(it.wrong.filter(w => String(w).length <= 40)).slice(0, it.tf ? 1 : 2)]); G.cur = { it, opts, R }; G.lock = false;
+  const en = lEn(it.p + it.a), sea = document.getElementById('lg-sea'), dur = Math.max(5.2, 8 - G.ok * 0.25);
+  document.getElementById('lg-q').innerHTML = `<div class="l-rq-in" dir="${en ? 'ltr' : 'rtl'}">${esc(it.p)}${it.pair ? ' ↔ ؟' : ''}</div>`;
+  sea.querySelectorAll('.l-bub').forEach(b => b.remove());
+  const lanes = lShuffle([3, 50, 97]).slice(0, opts.length);
+  opts.forEach((o, k) => {
+    const b = document.createElement('button'); b.className = 'l-bub'; b.setAttribute('dir', en ? 'ltr' : 'rtl');
+    b.style.cssText = `--x:${lanes[k]}%;--dur:${(dur + k * 0.6).toFixed(2)}s;--del:${(k * 0.35).toFixed(2)}s;--hue:${[200, 280, 160][k]}`;
+    b.innerHTML = `<span>${esc(o)}</span>`; b.onclick = () => lBubPop(k, b);
+    if (o === it.a) b.addEventListener('animationend', e => { if (e.animationName === 'lBubRise' && window._lg?.cur?.R === R && !window._lg.lock) lBubMiss(true); });
+    sea.appendChild(b);
+  });
+}
+function lBubPop(k, el) {
+  const G = window._lg; if (!G || G.lock || G.ended) return;
+  if (G.cur.opts[k] === G.cur.it.a) { G.lock = true; G.ok++; el.classList.add('pop'); lSparks(el, 18); lSfx('pop'); lHaptic(20); document.getElementById('lg-s').textContent = G.ok;
+    document.querySelectorAll('#lg-sea .l-bub').forEach(b => { if (b !== el) b.classList.add('fade'); });
+    if (G.ok >= L_BUB_GOAL) return setTimeout(() => lBubEnd(true), 600);
+    setTimeout(lBubNext, 700); }
+  else { el.classList.add('nope'); el.disabled = true; lBubMiss(false); }
+}
+function lBubMiss(escaped) {
+  const G = window._lg; if (!G || G.ended) return; G.lives--; lSfx('bad'); lHaptic(100);
+  const h = document.getElementById('lg-h'); if (h) { h.textContent = '❤️'.repeat(Math.max(0, G.lives)) + '🤍'.repeat(3 - Math.max(0, G.lives)); h.classList.remove('hit'); void h.offsetWidth; h.classList.add('hit'); }
+  if (escaped) { G.lock = true; const q = document.getElementById('lg-q'); if (q) q.insertAdjacentHTML('beforeend', `<div class="l-tf-fix">الإجابة كانت: <b>${esc(G.cur.it.a)}</b></div>`); }
+  if (G.lives <= 0) { G.lock = true; return setTimeout(() => lBubEnd(false), 700); }
+  if (escaped) setTimeout(lBubNext, 1400);
+}
+function lBubEnd(won) {
+  const G = window._lg; if (!G || G.ended) return; G.ended = true;
+  lGameDone('bubble', G.ok, 'فقاعات صح', won ? `<div class="l-g-won">🫧 فرقعت ${L_BUB_GOAL} فقاعات وباقي معاك ${G.lives} ${G.lives === 1 ? 'قلب' : 'قلوب'}!</div>` : '');
+}
+
+/* ================= 🛤️ طريق المذاكرة (تراك): كل تمرين محطة، والوحدات بالشهور ================= */
+const L_UNIT_COL = [['#58cc02', '#46a302'], ['#1cb0f6', '#1899d6'], ['#ce82ff', '#a560e8'], ['#ff9600', '#e08600'], ['#ff4b8b', '#d93a74'], ['#2ec4b6', '#239e93']];
+function lPathHtml() {
+  const L = [...(P.practice || [])].sort((a, b) => String(a.session_at || a.created_at || '').localeCompare(String(b.session_at || b.created_at || '')));
+  if (!L.length) return '';
+  const done = x => (x.answers || []).length >= (x.questions || []).length, stars = x => { const c = (x.answers || []).filter(a => a.correct).length, n = (x.questions || []).length || 1; return c === n ? 3 : c >= n * 0.6 ? 2 : 1; };
+  const cur = L.find(x => !done(x)), units = [];
+  L.forEach(x => { const mk = lDayOf(x.session_at || x.created_at || new Date().toISOString()).slice(0, 7); let u = units[units.length - 1]; if (!u || u.mk !== mk) units.push(u = { mk, sets: [] }); u.sets.push(x); });
+  const xs = [0, 46, 70, 46, 0, -46, -70, -46]; let j = 0;
+  const node = (x) => { const d = done(x), me = x === cur, a = (x.answers || []).length, n = (x.questions || []).length, st = d ? stars(x) : 0, off = xs[j++ % 8];
+    return `<div class="lp-row" style="--x:${off}px">
+      ${me ? `<div class="lp-tip">${a ? 'كمّل من هنا' : 'ابدأ هنا'} 👇</div>` : ''}
+      <button class="lp-node ${d ? 'done' : 'open'} ${me ? 'cur' : ''} ${st === 3 ? 'gold' : ''}" onclick="${d ? `sQuizReview(${jsq(x.id)})` : `sQuizStart(${jsq(x.id)})`}; lSfx('tap')" aria-label="${esc(x.title || 'تمرين')}">
+        ${me ? '<i class="lp-ring"></i>' : ''}<span class="lp-ic">${d ? (st === 3 ? '👑' : '✓') : me ? '★' : '🎯'}</span>
+        ${d ? `<span class="lp-stars">${'<b>★</b>'.repeat(st)}${'<b class="o">★</b>'.repeat(3 - st)}</span>` : a ? `<span class="lp-prog" style="--p:${Math.round(a / n * 100)}%"></span>` : ''}
+      </button>
+      ${me ? `<span class="lp-mascot">${sMascot(70, 'sq-wave')}</span>` : ''}
+      <div class="lp-lbl"><b>${esc(x.title || 'تمرين الحصة')}</b><small>${esc(x.subject || '')}${x.session_at ? ' · ' + esc(pDate(x.session_at, { day: 'numeric', month: 'short' })) : ''}</small></div>
+    </div>`; };
+  const html = units.map((u, i) => { const [c1, c2] = L_UNIT_COL[i % L_UNIT_COL.length], m = Number(u.mk.slice(5, 7)), all = u.sets.every(done), nd = u.sets.filter(done).length;
+    return `<div class="lp-unit" style="--c:${c1};--d:${c2}">
+      <div class="lp-banner"><div><small>الوحدة ${i + 1}</small><b>${L_MON_IC[m - 1]} ${esc(L_MONTHS[m - 1])}</b><span>${nd} من ${u.sets.length} تمارين</span></div><span class="lp-bn-ic">${all ? '🏆' : '📘'}</span></div>
+      ${u.sets.map(node).join('')}
+      <div class="lp-row" style="--x:${xs[j++ % 8]}px"><div class="lp-node trophy ${all ? 'won' : ''}" onclick="lSfx('${all ? 'win' : 'bad'}'); showToast(${esc(JSON.stringify(all ? 'كسبت كاس الوحدة دي 🏆' : `خلّص تمارين الوحدة كلها وخد الكاس — فاضل ${u.sets.length - nd}`))})"><span class="lp-ic">🏆</span></div></div>
+    </div>`; }).join('');
+  const pool = lReviewPool().length, nx = typeof pUpcoming === 'function' ? pUpcoming()[0] : null;
+  const tail = `<div class="lp-row" style="--x:${xs[j++ % 8]}px"><button class="lp-node rev ${pool >= 3 ? '' : 'lock'}" onclick="${pool >= 3 ? 'lReviewStart()' : `showToast('المراجعة بتتفتح بعد ما تحل 3 أسئلة')`}; lSfx('tap')"><span class="lp-ic">🔁</span></button><div class="lp-lbl"><b>مراجعة سريعة</b><small>${pool >= 3 ? 'دقيقة واحدة' : '🔒 بعد 3 أسئلة'}</small></div></div>
+    <div class="lp-row" style="--x:${xs[j++ % 8]}px"><div class="lp-node lock next"><span class="lp-ic">🔒</span></div><div class="lp-lbl"><b>التمرين الجاي</b><small>${nx ? `بعد حصة ${esc(pDayLabel(nx.scheduled_at))}` : 'بعد حصتك الجاية'}</small></div></div>`;
+  const tot = L.length, nd = L.filter(done).length;
+  return `<div class="s-card lp"><div class="l-card-h"><b>🛤️ طريق المذاكرة</b><span class="sub small">${nd}/${tot} تمارين</span></div>
+    <div class="l-pbar"><span style="width:${Math.round(nd / tot * 100)}%"></span><em>${nd === tot ? 'خلّصت الطريق كله 🎉 مستني تمرين الحصة الجاية' : `فاضل ${tot - nd}`}</em></div>
+    <div class="lp-path">${html}${tail}</div></div>`;
+}
+
+/* ================= 🏅 أوسمة المذاكرة (من نشاط الطالب نفسه) ================= */
+function lStats(kidId) {
+  const A = lActOf(kidId), log = A.log || [], cnt = k => log.filter(x => x.k === k).length;
+  const days = [...lActiveDays(kidId)].sort(); let best = 0, run = 0, prev = null;
+  days.forEach(d => { run = prev && lAddDays(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; });
+  const sets = P.mode === 'student' ? (P.practice || []) : [];
+  const perfect = sets.filter(x => (x.questions || []).length && (x.answers || []).length >= x.questions.length && x.answers.every(a => a.correct)).length;
+  const correct = (A.ans || []).filter(x => x.ok).length || sets.reduce((a, x) => a + (x.answers || []).filter(y => y.correct).length, 0);
+  return { best, games: cnt('game'), quests: cnt('quest'), chests: cnt('chest'), reviews: cnt('review'), fixes: cnt('fix'), perfect, correct,
+    raceWin: log.some(x => x.k === 'game' && x.ref === 'race' && Number(x.n) >= L_RACE_GOAL), answered: (A.ans || []).length || sets.reduce((a, x) => a + (x.answers || []).length, 0) };
+}
+const L_BADGES = [
+  { id: 'a1', icon: '🧩', name: 'أول سؤال', desc: 'جاوب أول سؤال في تمرين', test: s => s.answered >= 1 },
+  { id: 'a100', icon: '💯', name: '100 إجابة صح', desc: 'جاوب 100 سؤال صح', test: s => s.correct >= 100, prog: s => [s.correct, 100] },
+  { id: 'p1', icon: '👑', name: 'تمرين كامل', desc: 'خلّص تمرين كل أسئلته صح', test: s => s.perfect >= 1 },
+  { id: 'p5', icon: '🌟', name: 'نجم التمارين', desc: '5 تمارين كل أسئلتها صح', test: s => s.perfect >= 5, prog: s => [s.perfect, 5] },
+  { id: 'd3', icon: '🔥', name: '3 أيام ورا بعض', desc: 'ذاكر 3 أيام ورا بعض', test: s => s.best >= 3, prog: s => [s.best, 3] },
+  { id: 'd7', icon: '☄️', name: 'أسبوع نار', desc: 'ذاكر 7 أيام ورا بعض', test: s => s.best >= 7, prog: s => [s.best, 7] },
+  { id: 'd30', icon: '🌋', name: 'شهر من غير توقف', desc: 'ذاكر 30 يوم ورا بعض', test: s => s.best >= 30, prog: s => [s.best, 30] },
+  { id: 'q10', icon: '📋', name: 'صياد المهام', desc: 'خلّص 10 مهام يومية', test: s => s.quests >= 10, prog: s => [s.quests, 10] },
+  { id: 'c7', icon: '🎁', name: 'صاحب الصناديق', desc: 'افتح 7 صناديق مكافأة', test: s => s.chests >= 7, prog: s => [s.chests, 7] },
+  { id: 'g1', icon: '🎮', name: 'أول لعبة', desc: 'العب أول لعبة من ألعاب الدرس', test: s => s.games >= 1 },
+  { id: 'g20', icon: '🕹️', name: 'جيمر شاطر', desc: 'العب 20 لعبة', test: s => s.games >= 20, prog: s => [s.games, 20] },
+  { id: 'rw', icon: '🦅', name: 'بطل السباق', desc: 'وصّل صقّور لخط النهاية في السباق', test: s => s.raceWin },
+  { id: 'r10', icon: '🔁', name: 'ذاكرة حديد', desc: 'اعمل 10 مراجعات سريعة', test: s => s.reviews >= 10, prog: s => [s.reviews, 10] },
+  { id: 'f5', icon: '🩹', name: 'بيتعلّم من غلطه', desc: 'صحّح 5 غلطات قديمة', test: s => s.fixes >= 5, prog: s => [s.fixes, 5] },
+];
+// كل الأوسمة (الحصص + المذاكرة) بالمقفول والمفتوح وتقدّم كل واحد
+function lAllBadges(kidId, g) {
+  const s = lStats(kidId), row = (b, kind, earned, p) => ({ ...b, kind, earned: !!earned, p });
+  const A = G_BADGES.map(b => row(b, 'حصص', g.earned[b.id], b.prog ? b.prog(g) : null));
+  const B = L_BADGES.map(b => row(b, 'مذاكرة', b.test(s), b.prog ? b.prog(s) : null));
+  return [...A, ...B];
+}
+function lNextGoals(kidId, g, n = 3) {
+  return lAllBadges(kidId, g).filter(b => !b.earned && b.p && b.p[0] > 0).sort((a, b) => b.p[0] / b.p[1] - a.p[0] / a.p[1]).slice(0, n);
+}
+function lBadgeTap(i) {
+  const k = P.data?.kids?.[0]; if (!k) return; const b = lAllBadges(k.id, pGame(k.id))[i]; if (!b) return;
+  lSfx(b.earned ? 'pop' : 'tap');
+  lOverlay(`<div class="lb-big ${b.earned ? '' : 'lock'}">${b.icon}</div><h2 class="l-ov-t">${esc(b.name)}</h2><div class="sub">${esc(b.desc)}</div>
+    ${b.earned ? '<div class="l-g-won" style="margin-top:10px">✓ كسبته! 🎉</div>' : b.p ? `<div class="l-pbar big" style="width:100%;margin-top:12px"><span style="width:${Math.round(Math.min(1, b.p[0] / b.p[1]) * 100)}%"></span><em>${fmt(Math.floor(Math.min(b.p[0], b.p[1])))} من ${b.p[1]}</em></div><div class="sub small mt">فاضل ${fmt(Math.ceil(b.p[1] - Math.min(b.p[0], b.p[1])))} وتكسبه 💪</div>` : '<div class="sub small mt">🔒 لسه مقفول — إنت قدها!</div>'}
+    <button class="s-btn s-btn-go" style="margin-top:14px" onclick="lOverlayClose()">تمام</button>`);
+}
+function lBadgeWallHtml(k, g) {
+  const all = lAllBadges(k.id, g), got = all.filter(b => b.earned).length;
+  const cell = (b, i) => `<button class="lb ${b.earned ? 'on' : 'off'}" onclick="lBadgeTap(${i})" style="--i:${i % 12}">
+      <span class="lb-ic">${b.icon}${b.earned ? '' : '<i>🔒</i>'}</span><small>${esc(b.name)}</small>
+      ${!b.earned && b.p ? `<span class="lb-bar"><span style="width:${Math.round(Math.min(1, b.p[0] / b.p[1]) * 100)}%"></span></span>` : ''}</button>`;
+  const grp = kind => all.map((b, i) => [b, i]).filter(([b]) => b.kind === kind).sort(([a], [b]) => (b.earned - a.earned)).map(([b, i]) => cell(b, i)).join('');
+  return `<div class="s-card lbw"><div class="l-card-h"><b>🏅 حائط الأوسمة</b><span class="sub small">${got} من ${all.length}</span></div>
+    <div class="l-pbar"><span style="width:${Math.round(got / all.length * 100)}%"></span><em>${got}/${all.length}</em></div>
+    <div class="lbw-h">📚 أوسمة المذاكرة</div><div class="lbw-g">${grp('مذاكرة')}</div>
+    <div class="lbw-h">🎓 أوسمة الحصص</div><div class="lbw-g">${grp('حصص')}</div>
+    <div class="sub small mt">دوس على أي وسام تعرف تكسبه إزاي 👆</div></div>`;
+}
+function lGoalsHtml(k, g) {
+  const N = lNextGoals(k.id, g, 2); if (!N.length) return '';
+  return `<div class="s-card lgoal" onclick="sTab('prizes')"><div class="l-card-h"><b>🎯 قرّبت تكسب</b><span class="sub small">كل الأوسمة ←</span></div>
+    ${N.map(b => `<div class="lg-row"><span class="lg-ic">${b.icon}</span><div style="flex:1"><b>${esc(b.name)}</b> <span class="sub small">${esc(b.desc)}</span>
+      <div class="l-pbar"><span style="width:${Math.round(Math.min(1, b.p[0] / b.p[1]) * 100)}%"></span><em>${fmt(Math.floor(Math.min(b.p[0], b.p[1])))}/${b.p[1]}</em></div></div></div>`).join('')}</div>`;
+}
+// 🎉 وسام مذاكرة جديد → احتفال مرة واحدة
+function lBadgeCheck() {
+  const k = P.data?.kids?.[0]; if (!k || P.mode !== 'student' || (typeof PORTAL_PREVIEW !== 'undefined' && PORTAL_PREVIEW)) return;
+  const s = lStats(k.id), got = L_BADGES.filter(b => b.test(s)).map(b => b.id), key = 'l_bseen_' + k.id, seen = lLS.get(key, null);
+  lLS.set(key, got); if (!Array.isArray(seen)) return;
+  const fresh = L_BADGES.find(b => got.includes(b.id) && !seen.includes(b.id));
+  if (fresh && typeof sCelebrate === 'function' && !document.querySelector('#s-quiz:not(.hidden),#l-game,#l-over')) setTimeout(() => sCelebrate({ title: `${fresh.icon} وسام جديد: ${fresh.name}!`, sub: fresh.desc, kind: 'level' }), 600);
 }
 
 /* ================= 👨‍👩‍👧 ولي الأمر: تعلّم ابنك الأسبوع ده ================= */
