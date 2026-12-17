@@ -658,7 +658,7 @@ function renderLeads() {
   const lostR = {}; inP.filter(l => l.status === 'lost').forEach(l => { const k = l.lost_reason || 'من غير سبب'; lostR[k] = (lostR[k] || 0) + 1; });
   const step = (lbl, v, base, sub) => `<div class="card kpi"><div class="l">${lbl}</div><div class="v num">${v}</div><div class="s">${sub || ''}${base != null ? ` <b>${pctOf(v, base)}</b>` : ''}</div></div>`;
   el.innerHTML = `
-    <div class="toolbar"><input class="input search" placeholder="🔎 ابحث بالاسم أو الرقم أو الأولاد…" value="${esc(state.leadQ || '')}" oninput="state.leadQ=this.value; renderLeads(); this.focus(); this.setSelectionRange(this.value.length, this.value.length)">
+    <div class="toolbar"><input class="input search" id="lead-q" placeholder="🔎 ابحث بالاسم أو الرقم أو الأولاد…" value="${esc(state.leadQ || '')}" oninput="state.leadQ=this.value; renderLeads(); const n = document.getElementById('lead-q'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }">
       <select class="input" style="max-width:180px" onchange="state.leadPeriod=this.value; renderLeads()">${[['all', 'من الأول'], ['month', 'الشهر ده'], ['30', 'آخر 30 يوم'], ['90', 'آخر 3 شهور']].map(([v, l]) => `<option value="${v}" ${(state.leadPeriod || 'all') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <button class="btn btn-brand" onclick="openLeadForm()">+ استفسار جديد</button></div>
     <div class="kpis">
@@ -1216,8 +1216,8 @@ function subjNorm(x) {
 }
 /* ----- تبويب "🎓 الطلاب" جوه قسم الأسر: بحث ذكي + فلاتر متعددة الاختيار بعدّاداتها + جدول قابل للترتيب ----- */
 const SF = (() => { const d = { q: '', act: 'active', grades: [], subjs: [], countries: [], sort: 'grade', dir: 1, data: null, at: 0 };
-  try { return Object.assign(d, JSON.parse(localStorage.getItem('sf') || '{}'), { data: null, at: 0 }); } catch (_) { return d; } })();
-const sfSave = () => { try { const { data, at, ...rest } = SF; localStorage.setItem('sf', JSON.stringify(rest)); } catch (_) {} };
+  try { return Object.assign(d, JSON.parse(localStorage.getItem('sf') || '{}'), { q: '', data: null, at: 0 }); } catch (_) { return d; } })();
+const sfSave = () => { try { const { data, at, q, ...rest } = SF; localStorage.setItem('sf', JSON.stringify(rest)); } catch (_) {} };
 function openStudentFilter() { switchTab('families'); setFamView('stus'); }
 async function loadStudentView(force) {
   const el = document.getElementById('students-view'); if (!el) return;
@@ -1233,7 +1233,7 @@ function sfToggle(k, v) { const a = SF[k], i = a.indexOf(v); i < 0 ? a.push(v) :
 function sfSet(k, v) { SF[k] = v; sfSave(); renderStudents(); }
 function sfClear() { Object.assign(SF, { q: '', grades: [], subjs: [], countries: [], act: 'active' }); sfSave(); const i = document.getElementById('sf-q'); if (i) i.value = ''; renderStudents(); }
 function sfSort(k) { SF.dir = SF.sort === k ? -SF.dir : 1; SF.sort = k; sfSave(); renderStudents(); }
-function sfOpenFamily(name) { setFamView('fams'); const fs = document.getElementById('family-search'); if (fs) fs.value = name; state.famFilter = null; renderFamilies(); }
+function sfOpenFamily(name, fid) { if (fid && byId(state.families, fid)) return openFamilyCard(fid); setFamView('fams'); const fs = document.getElementById('family-search'); if (fs) fs.value = name; state.famFilter = null; renderFamilies(); }
 function sfRows() {
   const now = Date.now(), d30 = now - 30 * 864e5, info = {};
   (SF.data || []).forEach(s => {
@@ -1274,7 +1274,7 @@ function renderStudents() {
   const th = (k, label) => `<th class="sf-th" onclick="sfSort('${k}')">${label}${SF.sort === k ? (SF.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
   const list = rows.map(r => {
     const pairs = r.x ? [...r.x.pairs.values()].map(p => `<span class="sf-tag">${esc(p.sj)} · ${hi(tutBareName(byId(state.tutors, p.tid)) || '؟')}</span>`).join('') : '<span class="sub">—</span>';
-    return `<tr onclick='sfOpenFamily(${jsq(r.fam?.name || r.st.name)})' style="cursor:pointer"><td><b>${hi(r.st.name)}</b>${r.active ? '' : ' <span class="sub small">(مش نشط)</span>'}<div class="sub small">${hi(r.fam?.name || '')}</div></td>
+    return `<tr onclick='sfOpenFamily(${jsq(r.fam?.name || r.st.name)}, ${jsq(r.fam?.id || '')})' style="cursor:pointer"><td><b>${hi(r.st.name)}</b>${r.active ? '' : ' <span class="sub small">(مش نشط)</span>'}<div class="sub small">${hi(r.fam?.name || '')}</div></td>
       <td class="num">${esc(r.g == null ? (r.st.grade_level || '—') : gLabel(String(r.g)))}${gradeTrack(r.st.grade_level) ? `<div class="sub small">${esc(gradeTrack(r.st.grade_level))}</div>` : ''}</td>
       <td><div class="sf-tags">${pairs}</div></td><td class="small num">${fmtD(r.x?.last)}${r.x?.next ? `<div class="sub">الجاية ${fmtD(r.x.next)}</div>` : ''}</td></tr>`; }).join('');
   // الصف × المادة: فين ممكن نعمل جروب (على الطلاب بعد البحث والحالة والبلد)

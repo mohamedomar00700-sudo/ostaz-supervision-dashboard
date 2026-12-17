@@ -46,7 +46,10 @@ function renderFamilies() {
     const studs = state.students.filter(s => s.family_id === f.id).map(s => `${s.name} ${s.notes || ''} ${plansOf(s.id).map(p => planLabel(p)).join(' ')}`).join(' ');
     return normAr(`${f.name} ${f.parent_name || ''} ${f.whatsapp || ''} ${studs}`).includes(term);
   });
-  el.innerHTML = list.map(f => {
+  el.innerHTML = (term ? qNote(document.getElementById('family-search').value, list.length, state.families.filter(FF[state.famFilter || 'all'] || FF.all).length, 'family-search') : '') +
+    (list.map(familyCardHtml).join('') || `<div class="card empty">لا توجد نتائج.</div>`);
+}
+function familyCardHtml(f) {
     const c = COUNTRIES[f.country] || {};
     const b = famBalance(f);
     const studs = state.students.filter(s => s.family_id === f.id);
@@ -83,8 +86,7 @@ function renderFamilies() {
         <button class="btn btn-ghost sm more-btn" onclick="familyMore(${fid})">⋯ المزيد</button>
       </div>
     </div>`;
-  }).join('') || `<div class="card empty">لا توجد نتائج.</div>`;
-}
+  }
 // آخر دفعة لكل أسرة (عشان "متأخرة من كام يوم") — بتتحمّل مرة كل دقيقة بالكتير
 function loadFamPayDates() {
   if (state._fpLoading || (state.famLastPay && Date.now() - state._fpAt < 60e3)) return;
@@ -647,7 +649,10 @@ function renderTutors() {
     const studs = state.plans.filter(p => p.tutor_id === t.id).map(p => byId(state.students, p.student_id)?.name || '').join(' ');
     return normAr(`${t.name} ${t.phone || ''} ${subs} ${studs}`).includes(term);
   });
-  el.innerHTML = list.map(t => {
+  el.innerHTML = (term ? qNote(document.getElementById('tutor-search').value, list.length, state.tutors.filter(TF[state.tutFilter || 'all'] || TF.all).length, 'tutor-search') : '') +
+    (list.map(tutorCardHtml).join('') || `<div class="card empty">لا توجد نتائج.</div>`);
+}
+function tutorCardHtml(t) {
     const subs = state.subjects.filter(s => s.tutor_id === t.id);
     const b = tutBalance(t);
     const tid = jsq(t.id), g = (m, f) => (isMaleTutor(t) ? m : f);
@@ -695,8 +700,7 @@ function renderTutors() {
         <button class="btn btn-ghost sm more-btn" onclick="tutorMore(${tid})">⋯ المزيد</button>
       </div>
     </div>`;
-  }).join('') || `<div class="card empty">لا توجد نتائج.</div>`;
-}
+  }
 function tutorMore(id) {
   const t = byId(state.tutors, id); if (!t) return; const g = (m, f) => (isMaleTutor(t) ? m : f);
   actionSheet(t.name, [
@@ -893,4 +897,23 @@ function openPayoutForm(tutorId) {
     } catch (e) {}
     closeModal(); showToast('تم تسجيل الصرف ✓'); await refreshAll();
   });
+}
+
+// شريط "انت بتشوف نتايج بحث" فوق القايمة — عشان مايتنسيش البحث مكتوب وتفتكر إن دي كل الأسماء
+function qNote(term, n, total, inputId) {
+  return `<div class="q-note"><span>🔎 بتشوف نتايج البحث عن «<b>${esc(String(term).trim())}</b>»: <b class="num">${n}</b> من <b class="num">${total}</b></span>
+    <button class="btn btn-ghost sm" onclick="clearSearch(${jsq(inputId)})">✕ امسح البحث</button></div>`;
+}
+function clearSearch(id) {
+  const i = document.getElementById(id); if (!i) return;
+  i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true }));
+}
+// كارت الأسرة/المعلم يفتح فوق الصفحة اللي انت فيها (لوحة جانبية على اللاب، من تحت على الموبايل)
+function openFamilyCard(id) {
+  const f = byId(state.families, id); if (!f) return;
+  openModal((COUNTRIES[f.country]?.flag || '') + ' ' + f.name, `<div class="peek">${familyCardHtml(f)}</div>`);
+}
+function openTutorCard(id) {
+  const t = byId(state.tutors, id); if (!t) return;
+  openModal('🧑‍🏫 ' + t.name, `<div class="peek">${tutorCardHtml(t)}</div>`);
 }

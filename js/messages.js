@@ -962,7 +962,7 @@ async function openStudentProfile(studentId) {
       <span class="num"><b>${new Date(s.scheduled_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' })}</b> ${timeStr(new Date(s.scheduled_at))}</span>
       <span>${esc(s.subject || '')} <span class="sub small">${esc(v.tu?.name || '')} · ${durLabel(sMins(s))}</span></span><span class="badge ${bd.cls}">${bd.label}</span></button>`; };
   openModal(`${st.name}`, `
-    <div class="sub mb">${esc(fam?.name || '')} · ${esc(st.grade_level)} · ${esc(CURRICULA[st.curriculum])}${st.default_price != null ? ` · ${fmt(st.default_price)} ${fam?.currency}/ساعة` : ''}</div>
+    <div class="sub mb">${fam ? `<a href="javascript:void(0)" onclick="openFamilyCard(${jsq(fam.id)})">👨‍👩‍👧 ${esc(fam.name)}</a>` : ''} · ${esc(st.grade_level)} · ${esc(CURRICULA[st.curriculum])}${st.default_price != null ? ` · ${fmt(st.default_price)} ${fam?.currency}/ساعة` : ''}</div>
     <div class="stats">
       <div class="card stat"><div class="v">${d}</div><div class="l">حصص تمت (90 يوم)</div></div>
       <div class="card stat"><div class="v">${c}</div><div class="l">إلغاءات الأسرة</div></div>
@@ -1004,8 +1004,8 @@ function openGlobalSearch() {
     const tuts = state.tutors.filter(t => match(`${t.name} ${state.subjects.filter(x => x.tutor_id === t.id).map(x => x.subject).join(' ')}`)).slice(0, 8);
     out.innerHTML = [
       studs.length ? `<div class="sub small">طلاب</div>` + studs.map(s => `<button class="wk-row" onclick="openStudentProfile(${jsq(s.id)})"><span>🎒</span><span><b>${esc(s.name)}</b> <span class="sub small">${esc(byId(state.families, s.family_id)?.name || '')} · ${esc(s.grade_level)}</span></span><span class="chip" onclick="event.stopPropagation(); openSchedule('student', ${jsq(s.id)})">📋 جدول</span></button>`).join('') : '',
-      fams.length ? `<div class="sub small mt">أسر</div>` + fams.map(f => `<button class="wk-row" onclick="closeModal(); switchTab('families'); document.getElementById('family-search').value=${jsq(f.name)}; renderFamilies()"><span>👨‍👩‍👧</span><span><b>${esc(f.name)}</b> <span class="sub small">${esc(f.country)}</span></span><span class="chip" onclick="event.stopPropagation(); openSchedule('family', ${jsq(f.id)})">📋 جدول</span></button>`).join('') : '',
-      tuts.length ? `<div class="sub small mt">معلمين</div>` + tuts.map(t => `<button class="wk-row" onclick="closeModal(); switchTab('tutors'); document.getElementById('tutor-search').value=${jsq(t.name)}; renderTutors()"><span>🧑‍🏫</span><span><b>${esc(t.name)}</b></span><span class="chip" onclick="event.stopPropagation(); openSchedule('tutor', ${jsq(t.id)})">📋 جدول</span></button>`).join('') : '',
+      fams.length ? `<div class="sub small mt">أسر</div>` + fams.map(f => `<button class="wk-row" onclick="openFamilyCard(${jsq(f.id)})"><span>👨‍👩‍👧</span><span><b>${esc(f.name)}</b> <span class="sub small">${esc(f.country)}</span></span><span class="chip" onclick="event.stopPropagation(); openSchedule('family', ${jsq(f.id)})">📋 جدول</span></button>`).join('') : '',
+      tuts.length ? `<div class="sub small mt">معلمين</div>` + tuts.map(t => `<button class="wk-row" onclick="openTutorCard(${jsq(t.id)})"><span>🧑‍🏫</span><span><b>${esc(t.name)}</b></span><span class="chip" onclick="event.stopPropagation(); openSchedule('tutor', ${jsq(t.id)})">📋 جدول</span></button>`).join('') : '',
     ].join('') || '<div class="empty">مفيش نتايج</div>';
   };
   inp.addEventListener('input', run); run(); setTimeout(() => inp.focus(), 50);
