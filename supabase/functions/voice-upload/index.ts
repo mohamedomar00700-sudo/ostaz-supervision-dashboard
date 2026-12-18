@@ -12,6 +12,10 @@ function lines(c: any): string[] {
   (c.questions || []).forEach((q: any) => { if (q.q) out.push(q.q); if (q.why) out.push(q.why); });
   return [...new Set(out.map(norm).filter(Boolean))];
 }
+// جمل صقّور الثابتة (لازم تفضل نفس القايمة اللي في js/lesson.js → LES_UI)
+const UI = ['برافو! خلّصت الرحلة كبطل', 'الله عليك! ولا غلطة… إنت بطل', 'تلات نجوم! أنا فخور بيك',
+  'شغل حلو! كمّل كده', 'حلو أوي! المرة الجاية هتجيبها كلها', 'برافو عليك! جرّب تاني وهتاخد التلات نجوم',
+  'أنا معاك', 'وصّل كل كلمة بمعناها', 'Match each word with its meaning'].map(norm);
 const J = (o: any, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
 Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -21,8 +25,10 @@ Deno.serve(async (req) => {
   const { data: cs } = await sb.from('curriculum_content').select('lesson_id,summary,example,questions').eq('status', 'live');
   const where: Record<string, string[]> = {}, text: Record<string, string> = {};
   for (const c of cs || []) for (const t of lines(c)) { const k = fnv(t); (where[k] ||= []).push(c.lesson_id); text[k] = t; }
-  const { data: have } = await sb.from('curriculum_audio').select('k');
-  const done = new Set((have || []).map((h: any) => h.k));
+  const done = new Set<string>(); // بالصفحات — السيرفر بيرجّع 1000 صف بالكتير في المرة
+  for (let i = 0; ; i += 1000) { const { data: h } = await sb.from('curriculum_audio').select('k').order('k').range(i, i + 999); (h || []).forEach((x: any) => done.add(x.k)); if (!h || h.length < 1000) break; }
+  for (const t of UI) { const k = fnv(t); where[k] ||= []; text[k] = t;
+    if (req.method === 'GET') { const { data: f } = await sb.storage.from('lesson-audio').list('v', { search: k }); if ((f || []).some((x: any) => x.name === `${k}.mp3`)) done.add(k); } }
   if (req.method === 'GET') return J({ todo: Object.keys(text).filter(k => !done.has(k)).map(k => ({ k, t: text[k], v: isEn(text[k]) ? 'en-US-GuyNeural' : 'ar-EG-ShakirNeural' })) });
   const k = req.headers.get('x-key') || '';
   if (!where[k]) return J({ error: 'unknown key' }, 400);
@@ -32,6 +38,6 @@ Deno.serve(async (req) => {
   const up = await sb.storage.from('lesson-audio').upload(`v/${k}.mp3`, buf, { contentType: 'audio/mpeg', upsert: true, cacheControl: '31536000' });
   if (up.error) return J({ error: up.error.message }, 500);
   const voice = isEn(text[k]) ? 'en-US-GuyNeural' : 'ar-EG-ShakirNeural';
-  await sb.from('curriculum_audio').upsert(where[k].map(lid => ({ lesson_id: lid, k, voice })));
+  if (where[k].length) await sb.from('curriculum_audio').upsert(where[k].map(lid => ({ lesson_id: lid, k, voice })));
   return J({ ok: true });
 });

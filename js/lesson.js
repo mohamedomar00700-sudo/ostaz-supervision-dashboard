@@ -78,6 +78,14 @@ const lesDir = L => L.d.lang === 'en' ? 'ltr' : 'rtl';
 const lesSayTxt = s => String(s || '').replace(/[•→↔✓✗⚡🔊]/g, ' ').replace(/\s+/g, ' ').trim();
 // بصمة الجملة — نفس الحساب اللي في السيرفر (lesson-voice) علشان نلاقي ملف الصوت بتاعها
 const lesKey = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
+// 🎉 جمل صقّور الثابتة (آخر الرحلة / تشغيل الصوت / وصّل) — ليها أصوات متسجّلة برضه (نفس القايمة في voice-upload)
+const LES_UI = {
+  star3: ['برافو! خلّصت الرحلة كبطل', 'الله عليك! ولا غلطة… إنت بطل', 'تلات نجوم! أنا فخور بيك'],
+  good: ['شغل حلو! كمّل كده', 'حلو أوي! المرة الجاية هتجيبها كلها', 'برافو عليك! جرّب تاني وهتاخد التلات نجوم'],
+  misc: ['أنا معاك', 'وصّل كل كلمة بمعناها', 'Match each word with its meaning']
+};
+const LES_UI_K = new Set([...LES_UI.star3, ...LES_UI.good, ...LES_UI.misc].map(t => lesKey(lesSayTxt(t))));
+const lesRnd = a => a[Math.floor(Math.random() * a.length)];
 // 🎙️ لو الجملة ليها صوت بشري متسجّل → نشغّله (أوضح بكتير، وبيشتغل والموبايل صامت)
 // قايمة الأصوات الجاهزة (بتتولّد على GitHub بأصوات مايكروسوفت وبتتحفظ جوه موقع التطبيق في audio/v)
 function lesLoadVoices() {
@@ -86,10 +94,11 @@ function lesLoadVoices() {
 }
 function lesTryAudio(text) {
   const L = window._lp, t = lesSayTxt(text); if (!L || !t) return false;
-  const k = lesKey(t), gh = window._lesVoices?.has(k), sb = (L.d.audio || []).includes(k); if (!gh && !sb) return false;
+  const k = lesKey(t), gh = window._lesVoices?.has(k), sb = (L.d.audio || []).includes(k) || LES_UI_K.has(k); if (!gh && !sb) return false;
   try { window.speechSynthesis?.cancel(); } catch (e) {}
   const a = window._lesAud ||= new Audio(); try { a.pause(); } catch (e) {}
   a.src = gh ? `audio/v/${k}.mp3` : `${SUPABASE_URL}/storage/v1/object/public/lesson-audio/v/${k}.mp3`; a.playbackRate = 1;
+  const my = a.src; a.onerror = () => { if (a.src === my) lesSpeak(t); }; // لو الملف مش موجود → صوت الموبايل
   const p = a.play(); if (p && p.catch) p.catch(() => {}); window._lesVoiceOk = true; return true;
 }
 function lesStopAudio() { try { window._lesAud?.pause(); } catch (e) {} try { window.speechSynthesis?.cancel(); } catch (e) {} }
@@ -115,7 +124,7 @@ function lesPath(L) {
 }
 function lesTop(L) {
   return `<div class="les-top"><button class="les-x" onclick="lesClose()" aria-label="إغلاق">✕</button>${lesPath(L)}
-    <button class="les-vo ${lesVoiceOn() ? 'on' : ''}" onclick="lesVoiceOn(!lesVoiceOn()); this.classList.toggle('on', lesVoiceOn()); this.textContent = lesVoiceOn() ? '🔊' : '🔇'; lesStopAudio(); if (lesVoiceOn()) lesSpeak('أنا معاك')" title="صوت صقّور">${lesVoiceOn() ? '🔊' : '🔇'}</button>
+    <button class="les-vo ${lesVoiceOn() ? 'on' : ''}" onclick="lesVoiceOn(!lesVoiceOn()); this.classList.toggle('on', lesVoiceOn()); this.textContent = lesVoiceOn() ? '🔊' : '🔇'; lesStopAudio(); if (lesVoiceOn()) lesNarrate('أنا معاك')" title="صوت صقّور">${lesVoiceOn() ? '🔊' : '🔇'}</button>
     <span class="les-xp">⚡<b>${L.xp}</b></span></div>`;
 }
 
@@ -244,7 +253,7 @@ async function lesEnd() {
     ${L.st ? `<button class="les-flag" onclick="pLessonFlag()">⚠️ لقيت غلط في الدرس؟ قولّنا</button>` : ''}</div>`;
   el.querySelectorAll('[data-to]').forEach((s, i) => setTimeout(() => lCountUp(s, Number(s.dataset.to)), 400 + i * 150));
   lSfx(stars === 3 ? 'level' : 'win'); if (stars >= 2) lConfetti(el.firstElementChild, stars === 3 ? 60 : 30); lHaptic([30, 40, 60]);
-  lesNarrate(stars === 3 ? 'برافو! خلّصت الرحلة كبطل' : 'شغل حلو! كمّل كده');
+  lesNarrate(lesRnd(stars === 3 ? LES_UI.star3 : LES_UI.good));
 }
 
 /* ================= 🛤️ قسم المذاكرة: طريق واحد لكل مادة + طريق تمارين الحصص ================= */

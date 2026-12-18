@@ -56,7 +56,7 @@ function lSfx(kind) {
 }
 /* 🔊 قراءة بصوت (للأسئلة والاستماع) */
 function lSay(text, slow) {
-  try { if (!slow && window._lp && typeof lesTryAudio === 'function' && lesTryAudio(text)) return true; // صوت صقّور المتسجّل في رحلة الدرس
+  try { if (!slow && window._lp && typeof lesTryAudio === 'function' && (lesTryAudio(text) || (/\.\.\./.test(text) && lesTryAudio(String(text).replace(/\.\.\./g, '___'))))) return true; // صوت صقّور المتسجّل في رحلة الدرس
     if (!window.speechSynthesis || !text) return false;
     speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text)); const en = lEn(text) && !/[\u0600-\u06FF]/.test(text);
     u.lang = en ? 'en-US' : 'ar-SA'; u.rate = slow ? 0.6 : (en ? 0.9 : 0.95);
