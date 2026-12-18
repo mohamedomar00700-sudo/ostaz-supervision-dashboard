@@ -1413,3 +1413,7 @@ body:has(.cert-ov) .toast{z-index:10060}
 .les-q{font-size:18px;font-weight:700;line-height:1.6;margin-bottom:12px}.les-opts{display:flex;flex-direction:column;gap:8px}
 .les-opt{font:inherit;font-size:16px;text-align:start;padding:12px 14px;border-radius:12px;border:2px solid #e5e7eb;background:#fff;cursor:pointer}.les-opt.ok{border-color:#22c55e;background:#dcfce7}.les-opt.bad{border-color:#ef4444;background:#fee2e2}.les-opt.dim{opacity:.55}
 .les-why{margin-top:12px;padding:10px 12px;border-radius:12px;line-height:1.7}.les-why.ok{background:#f0fdf4}.les-why.bad{background:#fef2f2}.les-end{text-align:center}.les-end .btn{margin:6px 4px 0}
+
+.p-cur-has{margin-top:6px;padding:6px 10px;border-radius:10px;background:#eef4ff;color:#1d4ed8;font-weight:600}
+.p-cur-ls span{cursor:pointer}
+.p-cur-ls span{unicode-bidi:plaintext}

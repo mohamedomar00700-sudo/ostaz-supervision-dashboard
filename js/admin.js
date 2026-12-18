@@ -580,6 +580,7 @@ function parentInviteText(url, fin, kids = []) {
 📝 تقارير المعلمين بعد كل حصة ومتابعة مستوى كل ابن
 🎯 تمرين قصير بعد الحصة على نفس الدرس — يراجعه المعلم، ويحلّه الابن زي اللعبة، وتشوفوا نتيجته
 📸 الابن يصوّر حل الواجب (أو يسجّل صوته) ويرفعه من صفحته، والمعلم يصحّحه وتشوفوا ردّه
+📘 خريطة منهج المدرسة لكل مادة: تعرفوا الدروس اللي اتشرحت، والابن يذاكر ملخص كل درس ويحل أسئلة عليه بشرح الإجابة
 🗺️ رحلة كل ابن وأوسمته وشهادته الشهرية 🏆
 💐 تقدروا تشكروا المعلم/ة على الحصة بضغطة
 ${fin ? '💳 كشف الحساب والمدفوعات وبيانات التحويل ورفع إيصال الدفع\n' : ''}✉️ إرسال طلبات التأجيل والرسائل للمعلمين عن طريق الإشراف
@@ -590,7 +591,7 @@ ${url}
 📱 الآيفون: افتحوا الرابط في Safari ← زر المشاركة ⬆︎ ← «إضافة إلى الشاشة الرئيسية» ← افتحوها من الأيقونة واضغطوا 🔕 لتفعيل التنبيهات.
 📱 الأندرويد: افتحوا الرابط في Chrome ← اضغطوا «تفعيل» للتنبيهات ← ومن القائمة ⋮ اختاروا «إضافة إلى الشاشة الرئيسية».
 ${kids.filter(x => x.url).length ? `
-💻 وللأبناء: رابط خاص لكل ابن يفتحه على التابلت أو اللابتوب اللي بيحضر منه — فيه حصصه وزرار «🎥 ادخل الحصة» ورنّة قبل الحصة، وتمارين بعد الحصة ورفع حل الواجب، ويختار شخصيته ويتابع رحلته وأوسمته (بدون أي بيانات مالية):
+💻 وللأبناء: رابط خاص لكل ابن يفتحه على التابلت أو اللابتوب اللي بيحضر منه — فيه حصصه وزرار «🎥 ادخل الحصة» ورنّة قبل الحصة، وتمارين بعد الحصة ورفع حل الواجب، ويذاكر دروس منهجه بملخصات وأسئلة، ويختار شخصيته ويتابع رحلته وأوسمته (بدون أي بيانات مالية):
 ${kids.filter(x => x.url).map(x => `🎒 ${x.name}: ${x.url}`).join('\n')}
 ` : ''}
 أكاديمية أستاذ أونلاين 💙`;
@@ -1381,3 +1382,31 @@ async function runFreeFinder(quiet) {
   } catch (e) { out.innerHTML = ''; if (!quiet) showToast(dbError(e), true); }
 }
 function cairoOffsetMs(isoZ) { const g = new Date(isoZ); return new Date(g.toLocaleString('en-US', { timeZone: 'Africa/Cairo' })) - new Date(g.toLocaleString('en-US', { timeZone: 'UTC' })); }
+
+
+/* 📚 المناهج — شاشة الإشراف: كل مسار، مين عليه، والدروس اللي ليها شرح وتدريب */
+const CUR_SUBJ = { ar: 'عربي', en: 'إنجليزي', math: 'رياضيات', sci: 'علوم' };
+async function openCurriculum(trackId) {
+  if (!state.curAdmin || !trackId) { const { data, error } = await sb.rpc('admin_curriculum'); if (error) return showToast('مش قادر أجيب المناهج دلوقتي', true); state.curAdmin = data || []; }
+  const T = state.curAdmin;
+  if (!trackId) {
+    return openModal('📚 المناهج', `<p class="sub small">دي المناهج اللي متسجلة على السيستم للفصل الجاي. الطالب بيشوف منهج مادته تلقائياً لو عنده حصص فيها، والمعلم بيعلّم على الدروس اللي شرحها في تقرير الحصة.</p>
+      ${T.map(t => { const nh = (t.units || []).reduce((a, u) => a + (u.lessons || []).filter(l => l.has).length, 0);
+        return `<div class="card mt" style="cursor:pointer" onclick="openCurriculum(${jsq(t.id)})">
+          <b>${esc(CUR_SUBJ[t.subject_key] || t.subject_key)} — الصف ${esc(String(t.grade))}${t.level === 'advanced' ? ' متقدم' : t.level === 'general' ? ' عام' : ''}</b> <span class="sub small">· ${esc(t.title)}</span>
+          <div class="small mt">📖 ${t.total} درس · ${nh ? `<b style="color:#15803d">📘 ${nh} درس جاهز بشرح وتدريب</b>` : '<span class="sub">📘 الشرح لسه بيتجهّز</span>'}
+          · 👧 ${(t.students || []).length} طالب${t.attempts ? ` · 🎯 ${t.attempts} محاولة تدريب` : ''}${t.flags ? ` · <b style="color:#b91c1c">⚠️ ${t.flags} بلاغ غلط</b>` : ''}</div></div>`; }).join('')}`);
+  }
+  const t = T.find(x => x.id === trackId); if (!t) return;
+  openModal(`📚 ${CUR_SUBJ[t.subject_key] || ''} — الصف ${t.grade}`, `<button class="btn btn-ghost sm" onclick="openCurriculum()">→ كل المناهج</button>
+    <p class="small mt"><b>${esc(t.title)}</b></p>
+    <p class="small">👧 الطلاب: ${(t.students || []).map(s => `${esc(s.name)}${s.done ? ` (${s.done} ✅)` : ''}`).join('، ') || '<span class="sub">مفيش طلاب عليه دلوقتي</span>'}</p>
+    ${(t.units || []).map(u => `<div class="mt"><b class="small">${u.no < 90 ? `الوحدة ${u.no}: ` : ''}${esc(u.title)}</b>
+      <div class="p-cur-ls">${(u.lessons || []).map(l => `<span class="${l.has ? 'has' : ''}" onclick="${l.has ? `aLessonOpen(${jsq(l.id)})` : `showToast('الدرس ده لسه مالوش شرح وتدريب')`}">${esc(l.title)}${l.has ? ' <b class="p-cur-go">📘 افتح</b>' : ''}</span>`).join('')}</div></div>`).join('')}`);
+}
+async function aLessonOpen(id) {
+  const { data: d } = await sb.rpc('admin_lesson', { p_lesson: id });
+  if (!d) return showToast('الدرس ده مش متاح', true);
+  if ((d.flags || []).length) showToast(`⚠️ على الدرس ده ${d.flags.length} بلاغ من الطلاب`, true);
+  pLessonShuffle(d); window._les = { d, i: -1, score: 0, wrong: [], picked: null, st: false, admin: true }; pLessonRender();
+}

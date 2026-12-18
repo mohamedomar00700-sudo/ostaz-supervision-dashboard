@@ -321,15 +321,17 @@ function pKids() {
 const P_SUBJ = { ar: '📖 اللغة العربية', math: '🔢 الرياضيات', en: '🔤 الإنجليزي', sci: '🔬 العلوم', isl: '🕌 التربية الإسلامية', soc: '🌍 الدراسات الاجتماعية' };
 function pCurHtml(tracks, key, kid) {
   if (!tracks || !tracks.length) return '';
-  return tracks.map(t => { const pct = t.total ? Math.round(100 * t.done / t.total) : 0, id = key + t.id, open = (P.curOpen ||= new Set()).has(id);
+  return tracks.map(t => { const pct = t.total ? Math.round(100 * t.done / t.total) : 0, id = key + t.id, open = (P.curOpen ||= new Set()).has(id),
+      nh = (t.units || []).reduce((a, u) => a + (u.lessons || []).filter(l => l.has).length, 0);
     return `<div class="p-cur mt"><div class="p-cur-h" onclick="P.curOpen.has(${jsq(id)}) ? P.curOpen.delete(${jsq(id)}) : P.curOpen.add(${jsq(id)}); parentRender()">
         <b>${kid ? '🗺️ خريطة منهجك — ' : '🗺️ مسار المنهج — '}${esc(P_SUBJ[t.subject_key] || '')}</b><span class="sub small"> · ${esc(t.title)}</span>
         <div class="p-cur-bar"><i style="width:${pct}%"></i></div>
-        <div class="small">${t.done ? `${kid ? 'خلّصت' : 'اتشرح'} <b>${t.done}</b> من ${t.total} درس${pct >= 100 ? ' 🎉' : ''}` : `${t.total} درس في الفصل ده — ${kid ? 'أول ما تبدأ هتتعلّم هنا ✨' : 'هيتعلّم عليها أول بأول بعد كل حصة'}`} <span class="sub">${open ? '▾' : '▸ التفاصيل'}</span></div></div>
+        <div class="small">${t.done ? `${kid ? 'خلّصت' : 'اتشرح'} <b>${t.done}</b> من ${t.total} درس${pct >= 100 ? ' 🎉' : ''}` : `${t.total} درس في الفصل ده — ${kid ? 'أول ما تبدأ هتتعلّم هنا ✨' : 'هيتعلّم عليها أول بأول بعد كل حصة'}`} <span class="sub">${open ? '▾' : '▸ التفاصيل'}</span></div>
+        ${nh ? `<div class="p-cur-has small">📘 فيه شرح وتدريب جاهز لـ <b>${nh}</b> درس — ${open ? 'دوس على الدرس اللي عليه 📘' : 'افتح التفاصيل ودوس على أي درس'}</div>` : `<div class="sub small">📘 الشرح والتدريب للمادة دي بيتجهّز وهينزل قريب</div>`}</div>
       ${open ? (t.units || []).map(u => { const ls = u.lessons || [], dn = ls.filter(l => l.done).length;
         return `<div class="p-cur-u"><div class="small"><b>${u.no < 90 ? `الوحدة ${u.no}: ` : ''}${esc(u.title)}</b> <span class="sub">${dn}/${ls.length}</span></div>
           <div class="p-cur-ls">${ls.map(l => { const b = (t.best || {})[l.id];
-            return `<span class="${l.done ? 'on' : ''}${l.has ? ' has' : ''}"${l.has ? ` onclick="pLessonOpen(${jsq(l.id)})"` : ''}>${l.done ? '✅' : '⬜'} ${esc(l.title)}${l.has ? ` <b class="p-cur-go">${b != null ? `⭐ ${b}%` : (kid ? '📘 ذاكر' : '📘')}</b>` : ''}</span>`; }).join('')}</div></div>`; }).join('') : ''}
+            return `<span class="${l.done ? 'on' : ''}${l.has ? ' has' : ''}" onclick="${l.has ? `pLessonOpen(${jsq(l.id)})` : `showToast('شرح الدرس ده لسه بيتجهّز 📘 — الدروس اللي عليها 📘 جاهزة دلوقتي')`}">${l.done ? '✅' : '⬜'} ${esc(l.title)}${l.has ? ` <b class="p-cur-go">${b != null ? `⭐ ${b}%` : (kid ? '📘 ذاكر' : '📘')}</b>` : ''}</span>`; }).join('')}</div></div>`; }).join('') : ''}
       ${open && (t.units || []).some(u => (u.lessons || []).some(l => l.has)) ? `<div class="sub small mt">📘 دوس على أي درس عليه علامة 📘 ${kid ? 'تذاكر ملخصه وتحل أسئلته — حتى لو لسه ماخدتهوش، ولو ذاكرته قبل الحصة يبقى إنت سابق ⭐' : 'تشوفوا ملخصه وأسئلته'}</div>` : ''}</div>`; }).join('');
 }
 
@@ -338,12 +340,15 @@ async function pLessonOpen(id) {
   const st = P.mode === 'student';
   let d; try { const r = await sb.rpc(st ? 'student_lesson' : 'parent_lesson', { p_token: P.token, p_lesson: id }); d = r.data; } catch (e) { d = null; }
   if (!d) return showToast('الدرس ده مش متاح دلوقتي', true);
-  // الاختيارات بتتلخبط كل مرة علشان الطالب ما يحفظش مكان الإجابة
+  pLessonShuffle(d);
+  const L = window._les = { d, i: -1, score: 0, wrong: [], picked: null, st };
+  pLessonRender();
+}
+// الاختيارات بتتلخبط كل مرة علشان الطالب ما يحفظش مكان الإجابة
+function pLessonShuffle(d) {
   d.questions = (d.questions || []).map(q => { const o = (q.options || []).map((t, k) => ({ t, ok: k === q.answer }));
     for (let k = o.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [o[k], o[j]] = [o[j], o[k]]; }
     return { ...q, options: o.map(x => x.t), answer: o.findIndex(x => x.ok) }; });
-  const L = window._les = { d, i: -1, score: 0, wrong: [], picked: null, st };
-  pLessonRender();
 }
 function pLessonRender() {
   const L = window._les; if (!L) return; const d = L.d, qs = d.questions || [], dir = d.lang === 'en' ? 'ltr' : 'rtl';
