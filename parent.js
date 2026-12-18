@@ -28,7 +28,7 @@ function parentManifest(token) {
 }
 
 /* 👁 وضع المعاينة (?pv=1 من لوحة الإشراف): نفس التجربة بالظبط، بس مفيش أي حاجة بتتسجل ولا "آخر فتح" بيتغير */
-const PV_READ = new Set(['parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework', 'student_activity', 'parent_activity']);
+const PV_READ = new Set(['parent_curriculum', 'student_curriculum', 'parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework', 'student_activity', 'parent_activity']);
 function portalPreviewGuard() {
   if (!PORTAL_PREVIEW || window._pvOn) return; window._pvOn = true;
   const rpc = sb.rpc.bind(sb);
@@ -93,6 +93,7 @@ async function parentRefresh() {
     try { const pp = await sb.rpc('parent_practice', { p_token: P.token }); P.pprac = pp.data || []; } catch (e) { P.pprac = []; }
     try { const ph = await sb.rpc('parent_hw', { p_token: P.token }); P.phw = ph.data || []; } catch (e) { P.phw = []; }
     try { const pa = await sb.rpc('parent_activity', { p_token: P.token }); P.pact = pa.data || {}; } catch (e) { P.pact = {}; }
+    try { const cu = await sb.rpc('parent_curriculum', { p_token: P.token }); P.cur = cu.data || {}; } catch (e) { P.cur = {}; }
     try { const an = await sb.rpc('parent_announcements', { p_token: P.token }); P.ann = an.data || []; } catch (e) { P.ann = []; }
     if (data.finance) { try { const c = await sb.rpc('parent_claims', { p_token: P.token }); P.claims = c.data || []; } catch (e) { P.claims = []; } }
     if (data.finance) { try { const pm = await sb.rpc('parent_payment_methods', { p_token: P.token }); P.payMethods = pm.data || []; } catch (e) { P.payMethods = []; } }
@@ -306,6 +307,7 @@ function pKids() {
       ${typeof lParentLearn === 'function' ? lParentLearn(k) : ''}
       ${typeof pInsLevelsHtml === 'function' ? pInsLevelsHtml(k) : ''}
       ${pJourneyHtml(k)}
+      ${pCurHtml((P.cur || {})[k.id] || [], 'p' + k.id)}
       ${(k.subjects || []).length ? `<div class="p-subj">${k.subjects.map(x => `<div><b>${esc(x.subject || '')}</b><span class="sub small"> · ${esc(x.tutor_name || '')}${x.weekly ? ` · ${x.weekly === 1 ? 'حصة واحدة' : x.weekly === 2 ? 'حصتان' : x.weekly + ' حصص'} أسبوعياً` : ''}</span></div>`).join('')}</div>` : ''}
       <div class="meta mt"><span>هذا الشهر: <b>${pUnits(doneM.reduce((a, s) => a + (Number(s.minutes) || 0), 0))}</b></span>${withRep.length ? `<span>الحضور: <b>${att} من ${withRep.length}</b></span>` : ''}${next ? `<span>القادمة: <b>${esc(pDayLabel(next.scheduled_at))} ${esc(fmtTime(next.scheduled_at, P.tz))}</b></span>` : ''}</div>
       ${reps[0] ? `<div class="p-lastrep mt"><div class="small sub">آخر تقرير · ${esc(reps[0].subject || '')} · ${esc(pDate(reps[0].scheduled_at, { day: 'numeric', month: 'long' }))}</div>${pReportHtml(reps[0].report) + pThanksBtn(reps[0])}</div>` : ''}
@@ -313,6 +315,20 @@ function pKids() {
       ${open ? `<div class="list mt">${reps.slice(1).map(pPastCard).join('')}</div>` : ''}
     </div>`;
   }).join('') || '<div class="card empty">لا توجد بيانات</div>';
+}
+
+/* 🗺️ مسار المنهج: الدروس اللي اتشرحت من كتاب الوزارة (من تقارير المعلمين بعد ما الإشراف يبعتها) */
+const P_SUBJ = { ar: '📖 اللغة العربية', math: '🔢 الرياضيات', en: '🔤 الإنجليزي', sci: '🔬 العلوم', isl: '🕌 التربية الإسلامية', soc: '🌍 الدراسات الاجتماعية' };
+function pCurHtml(tracks, key, kid) {
+  if (!tracks || !tracks.length) return '';
+  return tracks.map(t => { const pct = t.total ? Math.round(100 * t.done / t.total) : 0, id = key + t.id, open = (P.curOpen ||= new Set()).has(id);
+    return `<div class="p-cur mt"><div class="p-cur-h" onclick="P.curOpen.has(${jsq(id)}) ? P.curOpen.delete(${jsq(id)}) : P.curOpen.add(${jsq(id)}); parentRender()">
+        <b>${kid ? '🗺️ خريطة منهجك — ' : '🗺️ مسار المنهج — '}${esc(P_SUBJ[t.subject_key] || '')}</b><span class="sub small"> · ${esc(t.title)}</span>
+        <div class="p-cur-bar"><i style="width:${pct}%"></i></div>
+        <div class="small">${t.done ? `${kid ? 'خلّصت' : 'اتشرح'} <b>${t.done}</b> من ${t.total} درس${pct >= 100 ? ' 🎉' : ''}` : `${t.total} درس في الفصل ده — ${kid ? 'أول ما تبدأ هتتعلّم هنا ✨' : 'هيتعلّم عليها أول بأول بعد كل حصة'}`} <span class="sub">${open ? '▾' : '▸ التفاصيل'}</span></div></div>
+      ${open ? (t.units || []).map(u => { const ls = u.lessons || [], dn = ls.filter(l => l.done).length;
+        return `<div class="p-cur-u"><div class="small"><b>الوحدة ${u.no}: ${esc(u.title)}</b> <span class="sub">${dn}/${ls.length}</span></div>
+          <div class="p-cur-ls">${ls.map(l => `<span class="${l.done ? 'on' : ''}">${l.done ? '✅' : '⬜'} ${esc(l.title)}</span>`).join('')}</div></div>`; }).join('') : ''}</div>`; }).join('');
 }
 
 /* ---------- الحساب ---------- */
@@ -645,6 +661,7 @@ async function studentRefresh() {
     try { const pr = await sb.rpc('student_practice', { p_token: P.token }); P.practice = pr.data || []; } catch (e) { P.practice = []; }
     try { const hw = await sb.rpc('student_hw', { p_token: P.token }); P.hw = hw.data || []; } catch (e) { P.hw = []; }
     try { const ac = await sb.rpc('student_activity', { p_token: P.token }); P.act = ac.data || { log: [], ans: [] }; } catch (e) { P.act = { log: [], ans: [] }; }
+    try { const cu = await sb.rpc('student_curriculum', { p_token: P.token }); P.scur = cu.data || []; } catch (e) { P.scur = []; }
     document.getElementById('parent-family').textContent = data.kids[0]?.name || '';
     parentRender();
     if (typeof lClaimQuests === 'function') setTimeout(lClaimQuests, 900);
@@ -725,6 +742,7 @@ function sHome() {
     ${has('lGoalsHtml') ? lGoalsHtml(k, g) : ''}
     ${sShortcuts()}`,
     study: () => `${sTabHead('📚', 'مذاكرة', 'تمارين حصصك، والمراجعة، والواجب — كله هنا', 'sq-think')}
+    ${pCurHtml(P.scur || [], 's', true)}
     ${has('lPathHtml') ? lPathHtml() : sPracticeHtml('all')}
     ${has('lReviewHtml') ? lReviewHtml() : ''}
     ${sHwHtml(hw, 'all')}

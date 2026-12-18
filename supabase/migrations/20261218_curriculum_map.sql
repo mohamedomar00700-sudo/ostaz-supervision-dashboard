@@ -1,0 +1,4 @@
+-- 🗺️ مسار المنهج (18/12): curriculum_tracks / curriculum_units / curriculum_lessons + session_reports.lesson_ids
+-- دوال: _grade_no, _subj_key, _track_for, _lessons_done, _track_json, _kid_tracks,
+--        tutor_session_lessons, tutor_report_lessons, parent_curriculum, student_curriculum
+-- (اتطبقت على الداتابيز بالـ migration "curriculum_map"؛ أول مسار: uae7-ar-t2 = عربي الصف السابع الفصل الثاني، 3 وحدات و26 درس)

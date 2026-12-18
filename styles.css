@@ -1400,3 +1400,10 @@ body:has(.cert-ov) .toast{z-index:10060}
 .ring-join{display:block;font-size:17px;font-weight:700;border-radius:16px;padding:14px;background:#16a34a;color:#fff;text-decoration:none}
 .ring-mute{font:inherit;font-size:14px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;border-radius:12px;padding:10px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.ring-ov,.ring-bell{animation:none}}
+
+/* 🗺️ مسار المنهج */
+.p-cur{border:1px solid var(--line,#e5e7eb);border-radius:14px;padding:10px 12px;background:linear-gradient(180deg,#f0f9ff,#fff)}
+.p-cur-h{cursor:pointer}
+.p-cur-bar{height:10px;border-radius:99px;background:#e5e7eb;overflow:hidden;margin:8px 0 6px}.p-cur-bar i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#16a34a);border-radius:99px}
+.p-cur-u{margin-top:10px}.p-cur-ls{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.p-cur-ls span{font-size:13px;padding:4px 8px;border-radius:99px;background:#f3f4f6;color:#6b7280}.p-cur-ls span.on{background:#dcfce7;color:#166534;font-weight:600}
+.t-cur-unit{margin-top:6px}.t-cur-uh{font:inherit;width:100%;text-align:right;border:1px solid var(--line,#e5e7eb);background:#f8fafc;border-radius:10px;padding:8px 10px;cursor:pointer}

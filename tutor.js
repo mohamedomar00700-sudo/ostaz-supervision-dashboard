@@ -818,6 +818,22 @@ function tRepBtn(s) {
   const ended = Date.now() >= new Date(s.scheduled_at).getTime() + (s.duration_minutes || 60) * 60e3 - 10 * 60e3;
   return `<button class="btn ${r ? 'btn-ghost' : ended ? 'btn-brand' : 'btn-ghost'} sm" onclick="tutorReport(${jsq(s.id)})">📝 ${r ? 'تعديل التقرير' : 'اكتبي تقرير الحصة'}</button>`;
 }
+// 📖 اختيار الدرس من خريطة كتاب الوزارة (بيظهر لولي الأمر كتقدّم في المنهج)
+function tLessonPicker(R) {
+  const t = R.track, units = t.units || [];
+  return `<div class="field t-cur"><label>📖 الدرس من كتاب الوزارة <span class="sub small">(${esc(t.title)} · ${t.done}/${t.total} اتشرحوا)</span></label>
+    ${units.map(u => { const open = R.unitOpen === u.no, ls = u.lessons || [], dn = ls.filter(l => l.done).length;
+      return `<div class="t-cur-unit"><button type="button" class="t-cur-uh" onclick="_tr.unitOpen=_tr.unitOpen===${u.no}?null:${u.no}; _trRender()">${open ? '▾' : '▸'} الوحدة ${u.no}: ${esc(u.title)} <span class="sub small">${dn}/${ls.length}</span></button>
+        ${open ? `<div class="chips" style="margin:6px 0 0">${ls.map(l => `<button type="button" class="chip ${R.lessons.has(l.id) ? 'active' : ''}" onclick="tLessonToggle(${jsq(l.id)})">${l.done && !R.lessons.has(l.id) ? '✓ ' : ''}${esc(l.title)}${l.kind !== 'reading' ? ` <span class="sub small">· ${esc(T_LKIND[l.kind] || '')}</span>` : ''}</button>`).join('')}</div>` : ''}</div>`; }).join('')}
+    <div class="hint">اختاري الدرس اللي شرحتيه — ولي الأمر بيشوف ابنه وصل فين في المنهج، والتمرين بيتعمل على نفس الدرس. (✓ = اتشرح قبل كده)</div></div>`;
+}
+const T_LKIND = { reading: 'قراءة', listening: 'استماع', speaking: 'محادثة', writing: 'كتابة', grammar: 'نحو', intro: 'مدخل', lesson: '' };
+function tLessonToggle(id) {
+  const R = window._tr; if (!R) return; R.lessons.has(id) ? R.lessons.delete(id) : R.lessons.add(id);
+  const all = (R.track.units || []).flatMap(u => u.lessons || []), names = all.filter(l => R.lessons.has(l.id)).map(l => l.title);
+  if (!R.topics.trim() || R.topicsAuto === R.topics) { R.topics = names.length ? `درس: ${names.join(' + ')}` : ''; R.topicsAuto = R.topics; }
+  window._trRender();
+}
 function tutorReport(sessionId) {
   if (T.preview) return showToast('ده عرض معاينة — المعلمة هي اللي بتكتب التقرير من حسابها');
   const s = tOcc(T.week).find(x => x.id === sessionId || (x.rows || []).some(r => r.id === sessionId)); if (!s) return;
@@ -827,6 +843,10 @@ function tutorReport(sessionId) {
   const kids = s.family_block ? (s.kids || []) : [];
   const R = window._tr = { attended: old ? old.attended : true, absent: new Set(old?.absent_ids || []), present: new Set(s.present_ids || (old ? (old.attended ? kids.map(k => k.id) : []) : kids.map(k => k.id))), mins: old?.minutes || tMins(s) || planned, durChanged: !!(old?.minutes && old.minutes !== planned),
     topics: old?.topics || '', homework: old?.homework || '', level: old?.level || '', note: old?.tutor_note || '', hw: old?.hw_done || '', focus: old?.focus || '', prevHw: null };
+  // 📖 مسار المنهج: دروس كتاب الوزارة للصف والمادة دي (لو متسجّلة)
+  sb.rpc('tutor_session_lessons', { p_session: s.id }).then(({ data }) => { if (!data || !data.track) return; R.track = data.track; R.lessons = new Set(data.mine || []); R.lessonsOld = [...R.lessons].sort().join(',');
+    const units = data.track.units || []; const cur = units.find(u => (u.lessons || []).some(l => !l.done)) || units[units.length - 1]; R.unitOpen = cur ? cur.no : null;
+    if (document.getElementById('tr-topics')) window._trRender(); }).then(null, () => null);
   if (!s.group_key) sb.rpc('tutor_prev_homework', { p_session: s.id }).then(({ data }) => { if (data && String(data).trim()) { R.prevHw = String(data).trim(); if (document.getElementById('tr-topics')) window._trRender(); } }).then(null, () => null);
   if (!s.group_key && !old?.hw_done) sb.rpc('tutor_prev_hw_status', { p_session: s.id }).then(({ data }) => { const m = { ok: 'done', redo: 'partial' }[data]; R.prevSub = data || null; if (m && !R.hw) R.hw = m; if (data && document.getElementById('tr-topics')) window._trRender(); }).then(null, () => null);
   const render = () => {
@@ -842,6 +862,7 @@ function tutorReport(sessionId) {
           <button type="button" class="chip ${R.durChanged ? 'active' : ''}" onclick="_tr.durChanged=true; _trRender()">⏱ لأ، المدة اختلفت</button></div></div>
         ${R.durChanged ? `<div class="field"><label>المدة الفعلية</label><div class="chips" style="margin:0">${opts.filter(m => m !== planned).map(m => `<button type="button" class="chip ${R.mins === m ? 'active' : ''}" onclick="_tr.mins=${m}; _trRender()">${durLabel(m)}</button>`).join('')}</div></div>
         ${hmHtml('tr_hm', R.mins)}` : ''}
+        ${R.track ? tLessonPicker(R) : ''}
         <div class="field"><label>اتشرح إيه في الحصة؟</label><textarea id="tr-topics" class="input" rows="3" placeholder="مثال: الدرس التاني في الوحدة الأولى — حل تمارين صفحة 20" oninput="_tr.topics=this.value">${esc(R.topics)}</textarea></div>
         <div class="hint mb">🔒 التقرير بيوصل للأسرة عن طريق الإشراف — أي رقم تليفون أو حساب أو لينك فيه بيوقّفه تلقائياً</div>
         <div class="field"><label>الواجب (اختياري)</label><textarea id="tr-hw" class="input" rows="2" placeholder="مثال: تمارين 1 لـ 5 صفحة 22" oninput="_tr.homework=this.value">${esc(R.homework)}</textarea></div>
@@ -871,6 +892,7 @@ function tutorReport(sessionId) {
     if (error) throw error;
     if (s.family_block) await sb.rpc('tutor_report_present', { p_session: s.id, p_present: [...R.present] }).then(null, () => null);
     if (attended && (R.hw || old?.hw_done)) await sb.rpc('tutor_report_hw', { p_session: s.id, p_hw: R.hw || null }).then(null, () => null);
+    if (R.track && [...(R.lessons || [])].sort().join(',') !== R.lessonsOld) await sb.rpc('tutor_report_lessons', { p_session: s.id, p_lessons: attended ? [...R.lessons] : [] }).then(null, () => null);
     if (attended && (R.focus.trim() || old?.focus)) await sb.rpc('tutor_report_focus', { p_session: s.id, p_focus: R.focus.trim() }).then(null, () => null);
     const who = s.group_key ? `👥 ${s.group_name || 'مجموعة'}` : s.family_block ? `👨‍👩‍👧 ${kids.filter(k => R.present.has(k.id)).map(k => k.name).join(' و') || s.family_label}` : s.student_name;
     const q = attended && !s.group_key && !s.family_block ? await sessionSeq(s.id) : null;
