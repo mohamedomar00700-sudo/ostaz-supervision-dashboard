@@ -265,6 +265,7 @@ async function loadAttention() {
       .filter(x => x.f && x.days >= 10 && !hasUp.has(x.f.id) && !(snooze[x.f.id] && now - new Date(snooze[x.f.id]) < 14 * 864e5)).sort((a, b) => a.days - b.days);
   } catch (e) { state.drifting = []; }
   try { state.leaks = isAdmin ? (await q(sb.rpc('leak_risk'))) || [] : []; } catch (e) { state.leaks = []; }
+  try { state.alertsCov = await q(sb.rpc('alerts_coverage')); } catch (e) { state.alertsCov = null; }
   state.pendingTrials = await q(sb.from('sessions').select('*').eq('kind', 'trial').eq('status', 'done')
     .or('trial_outcome.is.null,trial_outcome.eq.thinking,and(trial_outcome.eq.switched,trial_outcome_reason.is.null)').gte('scheduled_at', new Date(now.getTime() - 45 * 864e5).toISOString()).order('scheduled_at'));
   try { // قرروا يكملوا بعد التجريبية ولسه مالهمش ولا حصة عادية (المواعيد لسه بتتنسق) — بعد يوم من التجربة
@@ -327,6 +328,7 @@ function renderAttention() {
   if (pt) items.push(`<button class="att att-warn" onclick="openPendingTrials()">🧪 <b>${pt}</b> ${pt - ptWhy ? 'تجريبية مستنية نتيجة' : ''}${pt - ptWhy && ptWhy ? ' — منهم ' : ''}${ptWhy ? `${ptWhy} كمّل مع معلم تاني ومحتاجين السبب` : ''}</button>`);
   const ns2 = (state.noScheduleTrials || []).length;
   if (ns2) items.push(`<button class="att att-warn" onclick="openNoScheduleTrials()">📅 <b>${ns2}</b> ${ns2 === 1 ? 'طالب قرر يكمل ولسه مالوش' : 'طلاب قرروا يكملوا ولسه مالهمش'} مواعيد</button>`);
+  { const g = alertsGaps(); if (g.n) items.push(`<button class="att" onclick="openAlertsCoverage()">🔕 <b>${g.n}</b> ${g.n === 1 ? 'حد' : 'أشخاص'} عندهم حصص ولسه ما فعّلوش تنبيهات الحصص (${g.f} ${g.f === 1 ? 'أسرة' : 'أسر'} · ${g.t} ${g.t === 1 ? 'معلم' : 'معلمين'})</button>`); }
   const lk = (state.leaks || []).length;
   if (lk) items.push(`<button class="att att-warn" onclick="openLeaks()">🕵️ <b>${lk}</b> ${lk === 1 ? 'إشارة' : 'إشارات'} تسرّب محتمل — حصص وقفت مع معلم بشكل يستاهل تبص عليه</button>`);
   const dr = (state.drifting || []).length;
@@ -1233,6 +1235,37 @@ async function openBackups() {
   });
 }
 
+/* 🔔 مين مفعّل تنبيهات الحصص (التذكير المتكرر + الرنّة) ومين لأ — للأسر والمعلمين اللي عندهم حصص في الأسبوعين الجايين */
+function alertsGaps() {
+  const c = state.alertsCov || {}; const snooze = (() => { try { return JSON.parse(localStorage.getItem('alerts_snooze') || '{}'); } catch (e) { return {}; } })();
+  const fresh = id => !(snooze[id] && Date.now() - new Date(snooze[id]) < 7 * 864e5);
+  const f = (c.families || []).filter(x => !x.n_push && fresh(x.id)).length, t = (c.tutors || []).filter(x => !x.n_push && fresh(x.id)).length;
+  return { f, t, n: f + t };
+}
+function alertsSnooze(id) { try { const m = JSON.parse(localStorage.getItem('alerts_snooze') || '{}'); m[id] = new Date().toISOString(); localStorage.setItem('alerts_snooze', JSON.stringify(m)); } catch (e) {} renderAttention(); openAlertsCoverage(true); }
+async function openAlertsCoverage(noReload) {
+  if (!noReload) { try { state.alertsCov = await q(sb.rpc('alerts_coverage')); } catch (e) { return showToast(dbError(e), true); } renderAttention(); }
+  const c = state.alertsCov || { families: [], tutors: [] };
+  const ago = d => { if (!d) return 'عمرها ما فتحت البوابة'; const n = Math.floor((Date.now() - new Date(d)) / 864e5); return n < 1 ? 'فتحت البوابة النهارده' : `آخر فتح للبوابة من ${n} يوم`; };
+  const famTxt = x => { const fam = String(x.name || '').replace(/^(أسرة|عائلة)\s+/, '').replace(/\s*\(.*\)\s*/g, '').trim();
+    return `السلام عليكم يا ${fam} 🌷\nعلشان ما تفوتكمش أي حصة، فعّلوا تنبيهات الحصص من البوابة (مرة واحدة بس):\n1️⃣ افتحوا لينك البوابة بتاعتكم\n2️⃣ دوسوا على 🔕 فوق ← «تفعيل التنبيهات» ← سماح\n${'📱 على الآيفون: لازم الأول تضيفوا البوابة للشاشة الرئيسية من Safari (زرار المشاركة ⬆︎ ← إضافة إلى الشاشة الرئيسية) وتفتحوها من الأيقونة.'}\n\nبعدها هيوصلكم تذكير قبل الحصة بساعة وبربع ساعة، ولو ما أكدتوش بيتكرر كل دقيقة في آخر 5 دقايق — ولو البوابة مفتوحة الجوال هيرن لحد ما تدوسوا «داخلين» ⏰\nوتقدروا تجربوا الرنّة من نفس المكان 🔔`; };
+  const tutTxt = x => { const tu = byId(state.tutors, x.id) || {}; const m = tu.gender === 'm'; const n = String(x.name || '').replace(/^(أ|د|م)\.\s*/, '').split(' ')[0];
+    return `${m ? 'أستاذ' : 'مس'} ${n} إزيك 🌷\nعلشان التذكير يوصلك قبل كل حصة حتى والموبايل مقفول:\n1️⃣ افتح${m ? '' : 'ي'} بوابة المعلمين وسجّل${m ? '' : 'ي'} دخول\n2️⃣ دوس${m ? '' : 'ي'} على 🔕 فوق ← «تفعيل الإشعارات» ← سماح\n📱 على الآيفون لازم البوابة تتضاف للشاشة الرئيسية من Safari الأول.\n\nبعدها التذكير بيتكرر كل دقيقة في آخر 5 دقايق لحد ما ${m ? 'تدوس' : 'تدوسي'} «تمام»، ولو البوابة مفتوحة هترن ⏰ — و${m ? 'تقدر تجرب' : 'تقدري تجربي'} الرنّة من نفس المكان 🔔`; };
+  const row = (x, kind) => { const on = x.n_push > 0;
+    const sub = kind === 'f' ? `${x.n_sess} حصة جاية · ${x.has_link ? ago(x.last_seen) : '⚠️ مالهاش لينك بوابة لسه'}${x.kid_seen ? ' · الطالب فتح بوابته' : ''}`
+      : `${x.n_sess} حصة جاية · ${x.has_login ? (x.has_alarm ? '⏰ المنبه القوي (ntfy) شغال' : '') : '⚠️ مالوش حساب على البوابة'}`;
+    const f = kind === 'f' ? byId(state.families, x.id) || {} : null, tu = kind === 't' ? byId(state.tutors, x.id) || {} : null;
+    return `<div class="card item"><div class="item-head"><div><b>${esc(x.name)}</b><div class="sub small">${esc(sub)}</div></div>
+      <span class="badge ${on ? 'b-done' : 'b-pending'}">${on ? `🔔 مفعّل${x.n_push > 1 ? ' على ' + x.n_push + ' أجهزة' : ''}` : '🔕 مش مفعّل'}</span></div>
+      ${on ? '' : `<details class="mt"><summary class="small">💬 رسالة تفعيل جاهزة</summary>${kind === 'f'
+        ? msgActionsHtml(famTxt(x), { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })
+        : msgActionsHtml(tutTxt(x), { group: tu.whatsapp_group, phone: tu.phone, editTutor: tu.id })}</details>
+        <button class="btn btn-ghost sm mt" onclick="alertsSnooze(${jsq(x.id)})">⏸ بعتلهم — فكّرني بعد أسبوع</button>`}</div>`; };
+  const F = c.families || [], Tt = c.tutors || [];
+  openModal('🔔 تنبيهات الحصص — مين مفعّل', `<p class="sub small">اللي مفعّل التنبيهات بيوصله تذكير قبل الحصة، وفي آخر 5 دقايق بيتكرر كل دقيقة لحد ما يأكد، ولو البوابة مفتوحة بترن بصوت عالي. اللي مش مفعّل مش بيوصله أي حاجة — ابعتله الرسالة الجاهزة.</p>
+    <div class="section-title"><h2>👨‍👩‍👧 الأسر (${F.filter(x => x.n_push).length}/${F.length} مفعّلين)</h2></div><div class="list">${F.map(x => row(x, 'f')).join('') || '<div class="card empty">مفيش أسر عندها حصص في الأسبوعين الجايين</div>'}</div>
+    <div class="section-title"><h2>👩‍🏫 المعلمين (${Tt.filter(x => x.n_push).length}/${Tt.length} مفعّلين)</h2></div><div class="list">${Tt.map(x => row(x, 't')).join('') || '<div class="card empty">مفيش</div>'}</div>`);
+}
 /* 🕵️ إشارات تسرّب محتمل: طالب وقف مع معلم معيّن ومحدش كمّل المادة، والمعلم نفسه ساعاته قلّت، والأسرة كانت مبسوطة… */
 const LEAK_V = { ok: '✓ عادي — فيه سبب معروف', watch: '👀 تحت المراقبة', leak: '🚩 تسرّب مؤكد' };
 async function openLeaks() {

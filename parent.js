@@ -134,6 +134,7 @@ function parentTab(t) { P.tab = t; window.scrollTo(0, 0); parentRender(); }
 
 function parentRender() {
   const el = document.getElementById('parent-content'); if (!P.data) return;
+  if (window.Ring && !PORTAL_PREVIEW) Ring.watch(pRingItems, { ack: pRingAck });
   if (P.mode === 'student') { el.innerHTML = sHome(); setTimeout(pBadgeCelebrate, 600); return; }
   setTimeout(pBadgeCelebrate, 600);
   const tabs = [['home', '🏠', 'الرئيسية'], ['sess', '📅', 'الحصص'], ['kids', '🏆', 'الأبناء'], ...(pShowFin() ? [['money', '💳', 'الحساب']] : []), ['req', '✉️', 'الطلبات']];
@@ -246,7 +247,7 @@ function pHome() {
   const weekEnd = Date.now() + 7 * 864e5, weekN = up.filter(s => new Date(s.scheduled_at).getTime() < weekEnd).length;
   const lastRep = (d.past || []).find(s => s.report && s.report.attended !== false && (s.report.topics || s.report.homework));
   const bal = pBalance(), pkg = pPkg(), cur = d.family.currency;
-  const banner = P.pushOn ? '' : `<div class="card item p-banner"><div class="item-head"><div><b>🔔 فعّلوا التنبيهات</b><div class="sub small">ليصلكم تذكير قبل كل حصة حتى والجوال مقفل.</div></div>
+  const banner = P.pushOn ? '' : `<div class="card item p-banner"><div class="item-head"><div><b>🔔 فعّلوا التنبيهات</b><div class="sub small">ليصلكم تذكير قبل كل حصة حتى والجوال مقفل، ويتكرر كل دقيقة لحد ما تأكدوا — علشان ما تفوتكمش حصة.</div></div>
     <button class="btn btn-brand sm" onclick="parentAlertsPanel()">تفعيل</button></div></div>`;
   const todayK = pDayKey(new Date().toISOString(), P.tz);
   const today = up.filter(s => s !== next && pDayKey(s.scheduled_at, P.tz) === todayK);
@@ -478,6 +479,22 @@ async function parentAck(sid, via = 'portal', silent = false) {
   } catch (e) { if (!silent) showToast('تعذر التأكيد: ' + (e.message || e), true); }
 }
 
+// ⏰ رنّة الحصة جوه البوابة: ولي الأمر لو ما أكّدش — والطالب لحد ما يدوس «داخلين» بنفسه
+function pRingItems() {
+  const st = P.mode === 'student';
+  return pUpcoming().filter(s => s.status === 'scheduled' || !s.status).map(s => ({
+    id: s.id, at: s.scheduled_at, acked: st ? false : !!s.acked,
+    title: `${st ? 'حصتك' : 'حصة ' + (s.student_name || '')}${s.subject ? ' — ' + s.subject : ''}`,
+    sub: `مع ${s.tutor_name || 'المعلم/ة'} · ${fmtTime(s.scheduled_at, P.tz)}`,
+    link: s.meeting_link ? linkHref(s.meeting_link) : null,
+    ackLabel: st ? '✅ داخل الحصة' : '✅ داخلين',
+  }));
+}
+async function pRingAck(id, join) {
+  if (P.mode === 'student') { await studentJoin(id); return; }
+  await parentAck(id, join ? 'join' : 'ring', true);
+}
+
 async function parentAlertsPanel() {
   const on = await parentAlertIcon();
   let body;
@@ -486,10 +503,12 @@ async function parentAlertsPanel() {
   else if (!pushSupported()) body = '<p>هذا المتصفح لا يدعم التنبيهات. استخدموا Chrome على أندرويد، أو Safari على الآيفون بعد الإضافة إلى الشاشة الرئيسية.</p>';
   else if (Notification.permission === 'denied') body = '<p class="neg">التنبيهات مقفلة من إعدادات الجوال. فعّلوها لهذا الموقع من الإعدادات ثم حدّثوا الصفحة.</p>';
   else if (on) body = `<p class="pos"><b>✓ التنبيهات تعمل على هذا الجوال.</b></p>
-    <p class="sub">سيصلكم تذكير قبل الحصة بساعة، ثم قبلها بربع ساعة. وإذا لم تضغطوا "✅ تم" سيتكرر التذكير كل بضع دقائق حتى تؤكدوا.</p>
+    <p class="sub">سيصلكم تذكير قبل الحصة بساعة، ثم قبلها بربع ساعة. وإذا لم تضغطوا "✅ تم" سيتكرر التذكير، وفي آخر 5 دقائق كل دقيقة حتى تؤكدوا.</p>
     <div class="modal-foot"><button class="btn btn-ghost" onclick="parentTestPush()">تنبيه تجريبي</button><button class="btn btn-ghost" onclick="parentDisablePush()">إيقاف</button></div>`;
   else body = `<p>فعّلوا التنبيهات ليصلكم <b>تذكير قبل كل حصة</b> حتى والجوال مقفل.</p>
     <div class="modal-foot"><button class="btn btn-brand" id="push-enable" onclick="parentEnablePush()">🔔 تفعيل التنبيهات</button></div>`;
+  body += `<div class="card mt" style="padding:10px"><b>⏰ رنّة الحصة</b><div class="sub small">لو البوابة مفتوحة قبل الحصة بـ 5 دقايق ومحدش أكّد، الجوال هيرن بصوت عالي لحد ما تدوسوا «داخلين». ولو مقفولة، التذكير هيتكرر كل دقيقة.</div>
+    <button class="btn btn-ghost sm mt" onclick="closeModal(); Ring.test()">🔔 اسمعوا الرنّة (تجربة)</button></div>`;
   openModal('تنبيهات الحصص', body);
 }
 async function parentEnablePush() {
