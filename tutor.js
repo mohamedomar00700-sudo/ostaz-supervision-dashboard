@@ -228,6 +228,16 @@ async function tutorAck(id, silent) {
   try { const { error } = await sb.rpc('tutor_ack', { p_session: id }); if (error) throw error; (T.acks ||= new Set()).add(id); if (!silent) { showToast('تمام ✓'); tutorRender(); } }
   catch (e) { if (!silent) showToast(dbError(e), true); }
 }
+// ⏰ رنّة الحصة جوه البوابة لو المعلم/ة لسه ما أكّدش
+function tRingItems() {
+  return tOcc(T.week || []).filter(s => s.status === 'scheduled').map(s => ({
+    id: s.id, at: s.scheduled_at, acked: tAcked(s),
+    title: `حصة ${s.group_key ? (s.group_name || 'المجموعة') : s.family_block ? (s.kids || []).map(k => k.name).join(' و') : (s.student_name || '')}`,
+    sub: `${s.subject || ''}${s.subject ? ' · ' : ''}${tTime(s.scheduled_at)}`,
+    link: s.meeting_link ? linkHref(s.meeting_link) : null,
+    ackLabel: tIsMale() ? '✅ تمام، داخل' : '✅ تمام، داخلة',
+  }));
+}
 const tPresentNames = s => { const p = s.present_ids || tRepFor(s)?.present_ids; return p && p.length ? (s.kids || []).filter(k => p.includes(k.id)).map(k => k.name).join('، ') : ''; };
 async function tutorSessionRemove(id) {
   if (!confirm('تشيلي الحصة دي من جدولك؟ (لو اتسجلت بالغلط)')) return;
@@ -298,6 +308,7 @@ async function tMonthAck(key, mins, total, status) {
 }
 function tutorRender() {
   const el = document.getElementById('tutor-content'); if (!el) return;
+  if (window.Ring && !T.preview) Ring.watch(tRingItems, { ack: (id) => tutorAck(id, true) });
   tStreakPill();
   if (T.tab === 'today') {
     const todayKey = dateStr(new Date());
@@ -459,11 +470,13 @@ async function tutorAlertsPanel() {
     <ol class="steps"><li>افتحي اللينك ده في <b>Safari</b>.</li><li>دوسي زرار المشاركة <b>⬆︎</b>.</li><li>اختاري <b>"إضافة إلى الشاشة الرئيسية"</b>.</li><li>افتحي من الأيقونة الجديدة وسجّلي دخول، وبعدين فعّلي الإشعارات من هنا.</li></ol>`;
   else if (!pushSupported()) body = '<p>المتصفح ده مش بيدعم الإشعارات. جرّبي Chrome على أندرويد، أو Safari على الآيفون بعد التثبيت على الشاشة الرئيسية.</p>';
   else if (Notification.permission === 'denied') body = '<p class="neg">الإشعارات مقفولة من إعدادات الموبايل أو المتصفح. فعّليها للموقع ده وحدّثي الصفحة.</p>';
-  else if (on) body = `<p class="pos"><b>✓ الإشعارات شغالة.</b></p><p class="sub">هيوصلك تذكير قبل كل حصة بـ 15 دقيقة ومعاه لينك الحصة.</p>
+  else if (on) body = `<p class="pos"><b>✓ الإشعارات شغالة.</b></p><p class="sub">هيوصلك تذكير قبل كل حصة بـ 15 دقيقة ومعاه لينك الحصة، وفي آخر 5 دقايق بيتكرر كل دقيقة لحد ما ${tIsMale() ? 'تدوس' : 'تدوسي'} «تمام».</p>
     <div class="modal-foot"><button class="btn btn-ghost" onclick="tutorTestPush()">إشعار تجريبي</button><button class="btn btn-ghost" onclick="disablePush().then(tutorAlertsPanel)">إيقاف</button></div>`;
   else body = `<p>فعّلي الإشعارات عشان يوصلك <b>تذكير قبل كل حصة بـ 15 دقيقة</b> حتى والموبايل مقفول.</p>
     <div class="modal-foot"><button class="btn btn-brand" id="push-enable" onclick="tutorEnablePush()">🔔 تفعيل الإشعارات</button></div>`;
-  openModal('تذكير الحصص', body);
+  body += `<div class="card mt" style="padding:10px"><b>⏰ رنّة الحصة</b><div class="sub small">لو البوابة مفتوحة قبل الحصة بـ 5 دقايق ولسه ${tIsMale() ? 'ما أكّدتش' : 'ما أكّدتيش'}، هترن بصوت عالي لحد ما ${tIsMale() ? 'تدوس «داخل»' : 'تدوسي «داخلة»'}. ولو مقفولة، الإشعار هيتكرر كل دقيقة.</div>
+    <button class="btn btn-ghost sm mt" onclick="closeModal(); Ring.test()">🔔 ${tIsMale() ? 'اسمع' : 'اسمعي'} الرنّة (تجربة)</button></div>`;
+  openModal('تذكير الحصص', tG(body));
 }
 async function tutorEnablePush() { await enablePush(); await tutorAlertIcon(); T._pinged = false; tutorBadge(); tutorAlertsPanel(); }
 async function tutorTestPush() {
@@ -1162,7 +1175,7 @@ function tCelebrate({ big, num, title, sub, btn }) {
 /* 📣 "جديد في البوابة" — كارت إعلان لحد ما المعلم يدوس تمام */
 const ANN_CTA = {
   tutor: { add: ['📌 سجّلي حصة دلوقتي', 'tutorPickForAdd()'], ach: ['🏅 وريني إنجازاتي', "T.achOpen=true; tutorTab('today'); setTimeout(()=>document.querySelector('.t-ach')?.scrollIntoView({behavior:'smooth',block:'center'}),200)"],
-    avail: ['🗓️ مواعيدي', "tutorTab('avail')"], link: ['🔗 ضيفي لينكي الثابت', 'tLinkAll()'], students: ['🎒 طلابي', "tutorTab('students')"], money: ['💰 حسابي', "tutorTab('money')"] },
+    avail: ['🗓️ مواعيدي', "tutorTab('avail')"], link: ['🔗 ضيفي لينكي الثابت', 'tLinkAll()'], students: ['🎒 طلابي', "tutorTab('students')"], money: ['💰 حسابي', "tutorTab('money')"], alerts: ['🔔 فعّلي التذكير وجرّبي الرنّة', 'tutorAlertsPanel()'] },
   parent: { kids: ['🎒 شوفوا الأبناء', "parentTab('kids')"], money: ['💳 الحساب', "parentTab('money')"], sess: ['📅 الحصص', "parentTab('sess')"], alerts: ['🔔 فعّلوا التنبيهات', 'parentAlertsPanel()'] },
 };
 function annCardHtml(a, who) {

@@ -3,8 +3,8 @@
 //   supervisor 15 minutes before each scheduled session, at start time, and at planned end.
 // - Called from the dashboard with the user's JWT and {action:"test"} → sends a test push
 //   to that user's own devices.
-import { createClient } from 'npm:@supabase/supabase-js@2';
 import { sendWebPush } from './webpush.js';
+import { admin, loadCfg, isCron, ackKey, userOf } from './cfg.ts'; // المفاتيح في ملف صغير لوحده
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -14,9 +14,7 @@ const CORS = {
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+
 
 const cairoTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Cairo' });
@@ -128,18 +126,16 @@ function tutorChangeLines(evs: any[], ss: any[], sts: any[]): Line[] {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
 
-  const { data: secretRows, error: secErr } = await admin.from('app_secrets').select('key,value');
-  if (secErr) return json({ error: 'secrets: ' + secErr.message }, 500);
-  const S = Object.fromEntries(secretRows!.map((r: any) => [r.key, r.value]));
-  const vapid = { publicKey: S.vapid_public, privateKey: S.vapid_private, subject: S.vapid_subject };
+  const cfg = await loadCfg(admin);
+  if (cfg.err) return json({ error: 'secrets: ' + cfg.err }, 500);
+  const S = cfg.S, vapid = cfg.vapid;
 
   let body: any = {};
   try { body = await req.json(); } catch { /* empty */ }
 
   // ---------- test push for the calling supervisor ----------
   if (body.action === 'test') {
-    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-    const { data: { user } } = await admin.auth.getUser(token);
+    const user = await userOf(req);
     if (!user) return json({ error: 'unauthorized' }, 401);
     const { data: sup } = await admin.from('supervisors').select('active').eq('id', user.id).maybeSingle();
     const { data: tut } = await admin.from('tutors').select('id').eq('user_id', user.id).maybeSingle();
@@ -155,8 +151,7 @@ Deno.serve(async (req) => {
 
   // ---------- test of the loud alarm (ntfy) for the calling supervisor ----------
   if (body.action === 'alarm_test') {
-    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-    const { data: { user } } = await admin.auth.getUser(token);
+    const user = await userOf(req);
     if (!user) return json({ error: 'unauthorized' }, 401);
     const { data: ch } = await admin.from('alarm_channels').select('user_id,ntfy_topic').eq('user_id', user.id).maybeSingle();
     if (!ch) return json({ error: 'no alarm channel' }, 404);
@@ -169,7 +164,7 @@ Deno.serve(async (req) => {
   // ---------- ولي الأمر/المعلمة ضغط «تم» على الإشعار ----------
   if (body.action === 'ack') {
     const { s: sid, p, id, sig } = body;
-    if (!sid || !['parent', 'tutor'].includes(p) || !id || sig !== await ackSig(S.cron_secret, `${sid}|${p}|${id}`)) return json({ ok: false }, 403);
+    if (!sid || !['parent', 'tutor'].includes(p) || !id || sig !== await ackSig(ackKey(S), `${sid}|${p}|${id}`)) return json({ ok: false }, 403);
     await admin.from('session_acks').upsert([{ session_id: sid, party: p, party_id: id, via: 'push' }], { onConflict: 'session_id,party,party_id', ignoreDuplicates: true });
     return json({ ok: true });
   }
@@ -184,7 +179,7 @@ Deno.serve(async (req) => {
   }
 
   // ---------- scheduled run (pg_cron) ----------
-  if (req.headers.get('x-cron-secret') !== S.cron_secret) return json({ error: 'forbidden' }, 403);
+  if (!isCron(req, S)) return json({ error: 'forbidden' }, 403);
 
   // ---------- طلب جديد من معلمة / قرار على طلب ----------
   if (body.action === 'tutor_request' || body.action === 'tutor_request_decided') {
@@ -380,10 +375,12 @@ Deno.serve(async (req) => {
       const s0 = rows.slice().sort((a: any, b: any) => a.id < b.id ? -1 : 1)[0];
       const t = new Date(s0.scheduled_at).getTime(), m = (t - n0) / 60e3;
       let stage = '';
+      // من ربع ساعة لـ 5.5 دقايق قبلها: كل 3 دقايق (r0..r3) — آخر 5 دقايق لحد بعد البداية بـ 5: كل دقيقة (q0..q10) زي الرنّة
       if (m >= 50 && m < 62) stage = 'h1';
-      else if (m <= 16.5 && m > -5.5) stage = 'r' + Math.min(7, Math.floor((16.5 - m) / 3));
+      else if (m <= 16.5 && m > 5.5) stage = 'r' + Math.min(3, Math.floor((16.5 - m) / 3));
+      else if (m <= 5.5 && m > -5.5) stage = 'q' + Math.min(10, Math.floor(5.5 - m));
       if (!stage) continue;
-      const rn = stage === 'h1' ? -1 : Number(stage.slice(1));
+      const rn = stage === 'h1' ? -1 : stage[0] === 'q' ? 4 + Number(stage.slice(1)) : Number(stage.slice(1));
       const mins = Math.max(0, Math.round(m));
       const link = href(await linkOf(s0));
       const tu: any = s0.tutors || {};
@@ -405,7 +402,7 @@ Deno.serve(async (req) => {
         const title = rn === -1 ? `⏰ حصة ${kids} بعد ساعة تقريباً — ${tm}`
           : rn === 0 ? `⏰ حصة ${kids} بعد ${mins} دقيقة — ${tm}`
           : m > 0.5 ? `🔔 تذكير: حصة ${kids} بعد ${mins} ${mins <= 10 ? 'دقائق' : 'دقيقة'}` : `🔴 حصة ${kids} بدأت الآن — ادخلوا الحصة`;
-        const sig = await ackSig(S.cron_secret, `${r.id}|parent|${fid}`);
+        const sig = await ackSig(ackKey(S), `${r.id}|parent|${fid}`);
         ackReport.push(await pushToSubs(subs, {
           title, body: `${s0.subject ? s0.subject + ' ' : ''}مع أ/ ${tutorName}${s0.group_key ? ' (مجموعة)' : ''}
 ${acked ? 'نتمنى لكم حصة موفقة 🌟' : 'اضغطوا «تم» للتأكيد حتى يتوقف التذكير.'}`,
@@ -421,7 +418,7 @@ ${acked ? 'نتمنى لكم حصة موفقة 🌟' : 'اضغطوا «تم» ل
         if (tsubs?.length && !acked && rn >= 3) pending.push(`${tg(tu, 'المعلمة', 'المعلم')} ${tutorName}`);
         if (tsubs?.length && !(acked && rn >= 1) && (await claim(s0.id, `tut:${stage}@${t}`))) {
           const names = s0.group_key ? `👥 ${s0.group_name || 'مجموعة'}: ${rows.map((x: any) => x.students?.name).filter(Boolean).join('، ')}` : (s0.students?.name || 'الطالب');
-          const sig = await ackSig(S.cron_secret, `${s0.id}|tutor|${s0.tutor_id}`);
+          const sig = await ackSig(ackKey(S), `${s0.id}|tutor|${s0.tutor_id}`);
           ackReport.push(await pushToSubs(tsubs as Sub[], {
             title: rn === 0 ? `⏰ حصتك بعد ${mins} دقيقة — ${cairoTime(s0.scheduled_at)}` : m > 0.5 ? `🔔 تذكير: حصتك بعد ${mins} دقايق` : `🔴 حصتك بدأت — ${cairoTime(s0.scheduled_at)}`,
             body: `${names}${s0.subject ? ' — ' + s0.subject : ''}${s0.kind === 'trial' ? '\n🧪 حصة تجريبية لطالب جديد' : ''}\n${acked ? (link ? 'دوسي هنا وادخلي الحصة 🎥' : '') : 'دوسي «تمام» علشان التذكير يقف'}`,
@@ -429,7 +426,7 @@ ${acked ? 'نتمنى لكم حصة موفقة 🌟' : 'اضغطوا «تم» ل
             actions: acked ? undefined : [{ action: 'ack', title: '✅ تمام' }],
             ack: acked ? undefined : { url: FN_URL, body: { action: 'ack', s: s0.id, p: 'tutor', id: s0.tutor_id, sig } },
           }, vapid));
-          if (!acked && rn === 3) {
+          if (!acked && (rn === 3 || rn === 6)) { // منبه ntfy قبلها بـ 7 دقايق وتاني قبلها بـ 3
             const { data: ta } = await admin.from('alarm_channels').select('user_id,ntfy_topic').eq('enabled', true).eq('user_id', tu.user_id);
             if (ta?.length) ackReport.push(await ntfySend(ta as Alarm[], { title: `⏰ حصتك بعد ${mins} دقايق`, message: `${names}\n${tg(tu, 'افتحي البوابة وأكدي', 'افتح البوابة وأكد')}`, priority: 5, tags: ['alarm_clock'], click: link || APP_URL }));
           }
