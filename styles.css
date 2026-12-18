@@ -1331,6 +1331,60 @@ body:has(.cert-ov) .toast{z-index:10060}
 .av-live .av-eye{transform-box:fill-box;transform-origin:center;animation:avBlink 4.6s infinite}
 @keyframes avBlink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
 @media (prefers-reduced-motion: reduce){.av-live .av-eye{animation:none}}
+
+/* ===== 📊 متابعة التقدّم: ولي الأمر + المعلم (u145) ===== */
+.in-card{padding:12px;border-radius:14px;background:var(--bg);border:1px solid var(--border)}
+.in-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.in-dots{display:inline-flex;gap:4px;align-items:center;direction:ltr}
+.in-dots i{width:13px;height:13px;border-radius:50%;display:inline-block;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12)}
+.in-dots i:last-child{width:17px;height:17px;outline:2px solid var(--card);box-shadow:0 0 0 3px rgba(29,78,216,.18),inset 0 -2px 0 rgba(0,0,0,.12)}
+.in-lv-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px dashed var(--border)}
+.in-lv-row:last-of-type{border-bottom:none}
+.in-lv-s{min-width:74px}.in-lv-last{font-size:12.5px;color:var(--sub)}
+.in-tr{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.in-tr-up{background:var(--ok-soft);color:var(--ok)}.in-tr-top{background:#fff4c2;color:#92600a}
+.in-tr-down{background:var(--warn-soft);color:var(--warn)}.in-tr-flat{background:var(--muted-soft);color:var(--sub)}
+.in-week{margin-top:12px;padding:12px;border-radius:16px;cursor:pointer;background:linear-gradient(135deg,#eef4ff,#f2fbf4);border:1.5px solid #cfe0ff}
+.in-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.in-tiles div{background:var(--card);border-radius:12px;padding:8px 4px;text-align:center}
+.in-tiles b{display:block;font-size:19px;color:var(--brand)}.in-tiles small{font-size:11px;color:var(--sub)}
+@media (max-width:420px){.in-tiles{grid-template-columns:repeat(2,1fr)}}
+.in-rep-head{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.in-rep-ic{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:26px;background:linear-gradient(135deg,#fff3d6,#e3edff)}
+.in-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.in-kpi{display:flex;flex-direction:column;align-items:center;text-align:center;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:8px 4px}
+.in-kpi>span{font-size:18px}.in-kpi b{font-size:20px}.in-kpi small{font-size:11px;color:var(--sub)}
+.in-d{font-size:10.5px;font-weight:700;color:var(--sub);margin-top:2px}.in-d.up{color:var(--ok)}.in-d.down{color:var(--warn)}
+@media (max-width:420px){.in-kpis{grid-template-columns:repeat(2,1fr)}}
+.in-sec{font-weight:800;margin:16px 0 6px;font-size:14px}
+.in-topic{margin-bottom:6px}.in-topic ul,.in-ul{margin:2px 0 0;padding-inline-start:20px;font-size:13px}
+.in-tip{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;margin-bottom:6px;border-radius:12px;background:var(--brand-soft);font-size:13px}
+.in-tip>span{font-size:17px;line-height:1.3}
+.in-next{padding:14px;margin-bottom:12px;border:2px solid var(--brand);background:linear-gradient(135deg,var(--card),var(--brand-soft))}
+.in-next.live{border-color:var(--danger);animation:inPulse 2s ease-in-out infinite}
+@keyframes inPulse{50%{box-shadow:0 0 0 6px rgba(220,38,38,.12)}}
+.in-next-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.in-next-k{color:var(--brand);font-weight:700}.in-next.live .in-next-k{color:var(--danger)}
+.in-next-who{font-size:18px;font-weight:800;margin:2px 0}
+.in-next-t{text-align:center;flex:none}.in-next-t b{display:block;font-size:22px}.in-next-t span{font-size:12px;color:var(--warn);font-weight:700}
+.in-prep{margin-top:10px;padding:10px;border-radius:12px;background:var(--card);border:1px dashed var(--border)}
+.in-prep>div{margin:3px 0}.in-prep-h{font-weight:800;font-size:13px;margin-bottom:4px}
+.in-tl{position:relative;padding-inline-start:4px}
+.in-tl-i{display:flex;gap:10px;padding:6px 0;position:relative}
+.in-tl-i>i{flex:none;width:12px;height:12px;border-radius:50%;margin-top:5px;position:relative;z-index:1}
+.in-tl-i:not(:last-child)::before{content:'';position:absolute;inset-inline-start:5px;top:18px;bottom:-6px;width:2px;background:var(--border)}
+.in-tl-i.abs{opacity:.7}
+.in-stu-line{margin-top:4px;color:var(--sub)}.in-stu-line b{color:var(--text)}
+.in-stu-lv{display:inline-flex;gap:6px;align-items:center;margin-inline-start:4px}
+.in-stu-lv .in-dots i{width:10px;height:10px}.in-stu-lv .in-dots i:last-child{width:12px;height:12px}
+.in-stu-head{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin-bottom:12px}
+.in-stu-head div{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 6px;text-align:center}
+.in-stu-head b{display:block;font-size:22px}.in-stu-head small{font-size:11.5px;color:var(--sub)}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .in-week{background:linear-gradient(135deg,#17223a,#14271b);border-color:#2b3f66}
+  :root:not([data-theme="light"]) .in-tr-top{background:#3a2f0c;color:#fcd34d} :root:not([data-theme="light"]) .in-rep-ic{background:linear-gradient(135deg,#3a2f17,#1b2840)} }
+:root[data-theme="dark"] .in-week{background:linear-gradient(135deg,#17223a,#14271b);border-color:#2b3f66}
+:root[data-theme="dark"] .in-tr-top{background:#3a2f0c;color:#fcd34d}
+:root[data-theme="dark"] .in-rep-ic{background:linear-gradient(135deg,#3a2f17,#1b2840)}
 /* ⏰ رنّة الحصة (js/ring.js) */
 .ring-ov{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;
   background:radial-gradient(circle at 50% 35%,rgba(220,38,38,.92),rgba(127,29,29,.97));animation:ringBg 1.1s ease-in-out infinite alternate}
