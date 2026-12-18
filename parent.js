@@ -327,7 +327,7 @@ function pCurHtml(tracks, key, kid) {
         <div class="p-cur-bar"><i style="width:${pct}%"></i></div>
         <div class="small">${t.done ? `${kid ? 'خلّصت' : 'اتشرح'} <b>${t.done}</b> من ${t.total} درس${pct >= 100 ? ' 🎉' : ''}` : `${t.total} درس في الفصل ده — ${kid ? 'أول ما تبدأ هتتعلّم هنا ✨' : 'هيتعلّم عليها أول بأول بعد كل حصة'}`} <span class="sub">${open ? '▾' : '▸ التفاصيل'}</span></div></div>
       ${open ? (t.units || []).map(u => { const ls = u.lessons || [], dn = ls.filter(l => l.done).length;
-        return `<div class="p-cur-u"><div class="small"><b>الوحدة ${u.no}: ${esc(u.title)}</b> <span class="sub">${dn}/${ls.length}</span></div>
+        return `<div class="p-cur-u"><div class="small"><b>${u.no < 90 ? `الوحدة ${u.no}: ` : ''}${esc(u.title)}</b> <span class="sub">${dn}/${ls.length}</span></div>
           <div class="p-cur-ls">${ls.map(l => `<span class="${l.done ? 'on' : ''}">${l.done ? '✅' : '⬜'} ${esc(l.title)}</span>`).join('')}</div></div>`; }).join('') : ''}</div>`; }).join('');
 }
 
