@@ -28,7 +28,7 @@ function parentManifest(token) {
 }
 
 /* 👁 وضع المعاينة (?pv=1 من لوحة الإشراف): نفس التجربة بالظبط، بس مفيش أي حاجة بتتسجل ولا "آخر فتح" بيتغير */
-const PV_READ = new Set(['parent_kid_links', 'parent_curriculum', 'student_curriculum', 'student_lesson', 'parent_lesson', 'parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework', 'student_activity', 'parent_activity']);
+const PV_READ = new Set(['student_demo_lesson', 'parent_demo_lesson', 'parent_kid_links', 'parent_curriculum', 'student_curriculum', 'student_lesson', 'parent_lesson', 'parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework', 'student_activity', 'parent_activity']);
 function portalPreviewGuard() {
   if (!PORTAL_PREVIEW || window._pvOn) return; window._pvOn = true;
   const rpc = sb.rpc.bind(sb);
@@ -870,7 +870,7 @@ function sHome() {
       <div class="s-stat badge" onclick="sTab('prizes')"><span>🏅</span><b>${has('lAllBadges') ? lAllBadges(k.id, g).filter(b => b.earned).length : earned.length}</b><small>وسام</small></div>
     </div>
     ${has('lQuestsHtml') ? lQuestsHtml() : ''}
-    ${hero}
+    ${!pUpcoming().length && has('sBackHtml') ? sBackHtml() : hero}
     ${sPracticeHtml('open')}
     ${sHwHtml(hw, 'todo')}
     ${has('lGoalsHtml') ? lGoalsHtml(k, g) : ''}

@@ -224,7 +224,7 @@ function lesStudyHtml() {
   const tracks = (P.scur || []).filter(t => t.total), prac = P.practice || [];
   const pend = prac.some(x => (x.answers || []).length < (x.questions || []).length);
   const tabs = [...(prac.length ? [{ k: 'prac', l: '🎯 تمارين حصصي', dot: pend }] : []), ...tracks.map(t => ({ k: t.id, l: `${t.locked ? '🔒' : (LES_THEME[t.subject_key] || {}).ic || '📘'} ${LES_SUBJ_NAME[t.subject_key] || t.title}` }))];
-  if (!tabs.length) return typeof lPathHtml === 'function' ? lPathHtml() : '';
+  if (!tabs.length) return sBackHtml(true) + (typeof lPathHtml === 'function' ? lPathHtml() : '');
   if (!tabs.some(x => x.k === P.sRoad)) P.sRoad = pend || !tracks.length ? tabs[0].k : (tracks.find(t => !t.locked) || tracks[0]).id;
   const sw = tabs.length > 1 ? `<div class="les-sw">${tabs.map(x => `<button class="${x.k === P.sRoad ? 'on' : ''}" onclick="P.sRoad=${jsq(x.k)}; lSfx('tap'); parentRender()">${x.l}${x.dot ? '<i></i>' : ''}</button>`).join('')}</div>` : '';
   if (P.sRoad === 'prac') return sw + (typeof lPathHtml === 'function' ? lPathHtml() : '');
@@ -264,4 +264,23 @@ function lesTeaserEnd(L) {
   if (L.st) return `<div class="les-cta">🎁 دي كانت رحلة مجانية!${nh ? ` فيه <b>${nh - 1}</b> رحلة تانية مستنياك` : ''} — قول لبابا وماما يفتحوها لك 🔓</div>`;
   return `<div class="les-cta">🎁 دي كانت رحلة مجانية من ${nh ? `<b>${nh}</b> رحلة` : 'رحلات منهج المدرسة'} — مع الحصص بتتفتح كلها، ومعاها تمرين بعد كل حصة وتقرير المعلم.
     <button class="s-btn s-btn-go" style="margin-top:10px;width:100%" onclick="lesClose(); setTimeout(() => pUnlock(${jsq(t?.kid || null)}, ${jsq(t?.subject_key || null)}, ${t?.taking ? 'true' : 'false'}), 250)">🔓 عايزين نفتحها</button></div>`;
+}
+
+/* ✨ الطالب مالوش حصص دلوقتي: نوريه اللي مستنيه + رحلة مجانية بدل صفحة فاضية */
+function sBackHtml(study) {
+  const k = (P.data?.kids || [])[0] || {}, g = k.gender === 'f', nm = String(k.name || '').split(/[\s(]/)[0];
+  const t = (P.scur || []).find(x => x.locked && x.sample), nh = t ? (t.units || []).reduce((a, u) => a + (u.lessons || []).filter(l => l.has).length, 0) : 0;
+  return `<div class="s-card s-back"><div class="s-back-top"><div>${sMascot(96, 'sq-wave')}</div>
+      <div class="les-bub" dir="rtl">${study ? '' : `وحشتني${nm ? ` يا ${esc(nm)}` : ''}! 🥺<br>`}مستنياك هنا رحلات مذاكرة ممتعة 👇</div></div>
+    <div class="s-back-g">
+      <div><span>🗺️</span><b>رحلات دروس منهجك</b><small>شرح بصوتي وأسئلة وتحدي</small></div>
+      <div><span>🎯</span><b>تمرين بعد كل حصة</b><small>زي اللعبة وبنقط ⚡</small></div>
+      <div><span>🏆</span><b>أوسمة وكاسات</b><small>وشهادة كل شهر</small></div></div>
+    <button class="s-btn s-btn-go" style="width:100%;margin-top:12px" onclick="${t ? `pLessonOpen(${jsq(t.sample)})` : 'sDemoLesson()'}">🎁 ${g ? 'جرّبي' : 'جرّب'} رحلة مجانية${nh > 1 ? ` (من ${nh} رحلة)` : ''}</button>
+    <div class="sub small" style="text-align:center;margin-top:8px">ولو عجبتك ${g ? 'قولي' : 'قول'} لبابا وماما يرجّعوا الحصص 🙂</div></div>`;
+}
+async function sDemoLesson() {
+  let d; try { const r = await sb.rpc('student_demo_lesson', { p_token: P.token }); d = r.data; } catch (e) {}
+  if (!d) return showToast('الرحلة مش متاحة دلوقتي', true);
+  pLessonShuffle(d); lesStart(d, { subj: 'sci' });
 }

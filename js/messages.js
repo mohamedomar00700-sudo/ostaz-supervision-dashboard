@@ -260,6 +260,7 @@ async function loadAttention() {
       fetchAll(() => sb.from('sessions').select('student_id').in('status', ['scheduled', 'in_progress']).gte('scheduled_at', new Date(now.getTime() - 864e5).toISOString()).lte('scheduled_at', new Date(now.getTime() + 45 * 864e5).toISOString()).order('scheduled_at').order('id'))]);
     const famOf = id => byId(state.students, id)?.family_id, last = {}, hasUp = new Set(upc.map(x => famOf(x.student_id)));
     dn.forEach(x => { const f = famOf(x.student_id); if (f && (!last[f] || x.scheduled_at > last[f])) last[f] = x.scheduled_at; });
+    state.famLast = last; state.famUp = hasUp;
     const snooze = (() => { try { return JSON.parse(localStorage.getItem('drift_snooze') || '{}'); } catch (e) { return {}; } })();
     state.drifting = Object.entries(last).map(([fid, at]) => ({ f: byId(state.families, fid), days: Math.floor((now - new Date(at)) / 864e5) }))
       .filter(x => x.f && x.days >= 10 && !hasUp.has(x.f.id) && !(snooze[x.f.id] && now - new Date(snooze[x.f.id]) < 14 * 864e5)).sort((a, b) => a.days - b.days);
@@ -367,17 +368,20 @@ function driftSnooze(fid) {
 async function openParentRollout() {
   openModal('👪 بوابة أولياء الأمور', '<div class="empty">جاري التحميل…</div>');
   try {
-    const links = await q(sb.from('parent_links').select('family_id,last_seen,created_at').eq('revoked', false));
+    const links = await q(sb.from('parent_links').select('family_id,last_seen,created_at,sent_at').eq('revoked', false));
     const by = {}; links.forEach(l => { const x = by[l.family_id]; if (!x || (l.last_seen || '') > (x.last_seen || '')) by[l.family_id] = l; });
-    const rows = state.families.map(f => ({ f, l: by[f.id] })).map(r => ({ ...r, st: !r.l ? 0 : !r.l.last_seen ? 1 : 2 }))
+    const actTxt = f => { if (state.famUp?.has(f.id)) return ' · 🟢 عندها حصص جاية'; const t = state.famLast?.[f.id]; if (!t) return state.famLast ? ' · ⚪ مفيش حصص آخر 45 يوم' : '';
+      const d = Math.floor((Date.now() - new Date(t)) / 864e5); return d <= 10 ? ' · 🟢 حصصها شغالة' : ` · 🌫️ آخر حصة من ${d} يوم`; };
+    const rows = state.families.map(f => ({ f, l: by[f.id] })).map(r => ({ ...r, st: !r.l || (!r.l.sent_at && !r.l.last_seen) ? 0 : !r.l.last_seen ? 1 : 2 }))
       .sort((a, b) => a.st - b.st || String(a.f.name).localeCompare(b.f.name, 'ar'));
     const n = [0, 1, 2].map(k => rows.filter(r => r.st === k).length);
-    const lbl = ['❌ مفيش لينك', '📩 اتبعت ومتفتحش', '✅ فتحوه'];
+    const lbl = ['❌ لسه ما اتبعتلهاش الدعوة', '📩 اتبعتت ولسه ما فتحوهاش', '✅ فتحوها'];
     document.getElementById('modal-body').innerHTML = `<p class="sub">ابعت اللينك للأسر اللي لسه معندهاش — من البوابة بيشوفوا الحصص والتقارير والحساب، وبيقدروا يرفعوا إيصال التحويل بنفسهم.</p>
       <div class="chips mb">${lbl.map((l, i) => `<span class="chip">${l} (${n[i]})</span>`).join('')}</div>
       <div class="list">${rows.map(r => `<div class="card item"><div class="item-head"><div><b>${esc(r.f.name)}</b>
-        <div class="sub small">${lbl[r.st]}${r.l?.last_seen ? ' · آخر فتح ' + ago(r.l.last_seen) : r.l ? ' · اتعمل ' + ago(r.l.created_at) : ''}</div></div>
-        <button class="btn ${r.st ? 'btn-ghost' : 'btn-brand'} sm" onclick="openParentLink(${jsq(r.f.id)})">${r.st ? 'اللينك' : 'اعمل لينك وابعته'}</button></div></div>`).join('')}</div>`;
+        <div class="sub small">${lbl[r.st]}${r.l?.last_seen ? ' · آخر فتح ' + ago(r.l.last_seen) : r.l?.sent_at ? ' · اتبعتت ' + ago(r.l.sent_at) : ''}${actTxt(r.f)}</div></div>
+        <button class="btn ${r.st ? 'btn-ghost' : 'btn-brand'} sm" onclick="openParentLink(${jsq(r.f.id)})">${r.st ? 'الدعوة' : 'ابعت الدعوة'}</button></div></div>`).join('')}</div>
+      <p class="sub small">«ابعت الدعوة» بيفتح الرسالة الجاهزة (فيها لينك الأسرة ولينك كل ابن) — وزرار «نسخ وفتح الجروب» هو جروب واتساب الأسرة اللي هتلزق فيه الرسالة.</p>`;
   } catch (e) { document.getElementById('modal-body').innerHTML = `<div class="empty">${esc(e.message || String(e))}</div>`; }
 }
 function openFollowup() {

@@ -564,12 +564,18 @@ async function openParentLink(fid, regen) {
         <button class="btn btn-ghost sm" onclick="toggleParentFinance(${jsq(fid)})">${f.portal_finance === false ? 'إظهار' : 'إخفاء'}</button></div>
         ${f.portal_finance === false ? '' : '<div class="sub small mt">⚠️ الرصيد بيتحسب من الحصص اللي اتسجلت "تمت" — خلي الحصص تتقفل أول بأول عشان الكشف يبقى مظبوط.</div>'}</div>
       <div class="section-title"><h2>📲 رسالة الدعوة</h2></div>
-      <div class="msg-preview">${esc(window._parentMsg)}</div>${msgActionsHtml(window._parentMsg, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}
+      ${l.sent_at || l.last_seen ? '' : '<div class="sub small">📩 أول ما تدوس «نسخ وفتح الجروب» أو «رقم خاص» أو «نسخ النص»، الأسرة هتتسجل إنها اتبعتلها الدعوة.</div>'}
+      <div class="msg-preview">${esc(window._parentMsg)}</div><div onclick="markInviteSent(${jsq(l.id)})">${msgActionsHtml(window._parentMsg, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}</div>
       <div class="modal-foot">
         <a class="btn btn-ghost" href="${esc(url)}&pv=1" target="_blank" rel="noopener">👁 معاينة كأني ولي الأمر</a>
         <button class="btn btn-ghost" onclick="if(confirm('اللينك القديم هيبطل يشتغل والأسرة محتاجة اللينك الجديد. متأكد؟')) openParentLink(${jsq(fid)}, true)">🔄 لينك جديد</button>
       </div>`);
   } catch (e) { showToast(dbError(e), true); }
+}
+// 📩 الدعوة اتبعتت (مش بس اللينك اتعمل)
+async function markInviteSent(id) {
+  if ((window._sentInv ||= new Set()).has(id)) return; window._sentInv.add(id);
+  try { await sb.from('parent_links').update({ sent_at: new Date().toISOString() }).eq('id', id).is('sent_at', null); } catch (e) {}
 }
 function parentInviteText(url, fin, kids = []) {
   return `السلام عليكم ورحمة الله 🌷

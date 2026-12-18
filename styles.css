@@ -1499,3 +1499,8 @@ body:has(.cert-ov) .toast{z-index:10060}
 .p-back-g div{background:#fff;border-radius:14px;padding:10px;box-shadow:0 2px 0 #e5e7eb}
 .p-back-g span{font-size:22px;display:block}.p-back-g b{display:block;font-size:14px}.p-back-g small{color:#64748b;font-size:12px}
 .les-cta{margin-top:14px;background:#fff7d6;border:2px solid #fde68a;border-radius:16px;padding:12px;font-weight:600;line-height:1.7}
+.s-back{background:linear-gradient(160deg,#eff6ff,#fdf4ff)}
+.s-back-top{display:flex;gap:10px;align-items:center}.s-back-top .les-bub{flex:1;font-weight:700}
+.s-back-g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.s-back-g div{background:#fff;border-radius:14px;padding:8px;text-align:center;box-shadow:0 2px 0 #e5e7eb}
+.s-back-g span{font-size:24px;display:block}.s-back-g b{display:block;font-size:13px}.s-back-g small{color:#64748b;font-size:11px}
