@@ -343,8 +343,8 @@ async function pLessonOpen(id) {
   let d; try { const r = await sb.rpc(st ? 'student_lesson' : 'parent_lesson', { p_token: P.token, p_lesson: id }); d = r.data; } catch (e) { d = null; }
   if (!d) return showToast('الدرس ده مش متاح دلوقتي', true);
   pLessonShuffle(d);
-  const L = window._les = { d, i: -1, score: 0, wrong: [], picked: null, st };
-  pLessonRender();
+  window._les = { d, i: -1, score: 0, wrong: [], picked: null, st };
+  if (typeof lesStart === 'function') lesStart(d); else pLessonRender();
 }
 // الاختيارات بتتلخبط كل مرة علشان الطالب ما يحفظش مكان الإجابة
 function pLessonShuffle(d) {
@@ -826,9 +826,8 @@ function sHome() {
     ${sHwHtml(hw, 'todo')}
     ${has('lGoalsHtml') ? lGoalsHtml(k, g) : ''}
     ${sShortcuts()}`,
-    study: () => `${sTabHead('📚', 'مذاكرة', 'تمارين حصصك، والمراجعة، والواجب — كله هنا', 'sq-think')}
-    ${pCurHtml(P.scur || [], 's', true)}
-    ${has('lPathHtml') ? lPathHtml() : sPracticeHtml('all')}
+    study: () => `${sTabHead('📚', 'مذاكرة', 'رحلات دروس منهجك وتمارين حصصك والمراجعة — كله هنا', 'sq-think')}
+    ${has('lesStudyHtml') ? lesStudyHtml() : `${pCurHtml(P.scur || [], 's', true)}${has('lPathHtml') ? lPathHtml() : sPracticeHtml('all')}`}
     ${has('lReviewHtml') ? lReviewHtml() : ''}
     ${sHwHtml(hw, 'all')}
     ${(P.practice || []).length || (P.hw || []).length ? '' : `<div class="s-card s-empty">${sMascot(90, 'sq-wave')}<b>لسه مفيش تمارين</b><div class="sub small">بعد كل حصة المعلم بيبعتلك تمرين على اللي اتشرح — هيظهر هنا على طول 🚀</div></div>`}`,

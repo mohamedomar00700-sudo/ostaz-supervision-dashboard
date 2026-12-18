@@ -371,7 +371,9 @@ function sQuizClose() {
   try { speechSynthesis?.cancel(); } catch (e) {}
   // شاشة الحماسة مش بتظهر لو الطالب فتح التمرين وقفله من غير ما يجاوب
   const st = window._sq, did = !!st && st.mode !== 'look' && (st.n || 0) > 0;
-  const el = document.getElementById('s-quiz'); if (el) el.classList.add('hidden'); document.body.style.overflow = ''; window._sq = null; parentRender();
+  const el = document.getElementById('s-quiz'); if (el) el.classList.add('hidden'); document.body.style.overflow = ''; window._sq = null;
+  if (st && st.mode === 'lesson') { if (typeof lesClose === 'function') lesClose(); return; }
+  parentRender();
   if (did) lMaybeStreak(); lClaimQuests();
 }
 const lAnsOf = (it) => (it.set.answers || []).find(a => a.qi === it.qi);
@@ -474,6 +476,7 @@ async function lQCheck() {
   let res;
   try {
     if (st.mode === 'set') res = await lSubmit(it, q, t, resp);
+    else if (st.mode === 'lesson') res = { correct: lGradeLocal(q, resp, q.answer), answer: q.answer, explain: q.why || '' };
     else { const a = lAnsOf(it); res = { correct: lGradeLocal(q, resp, a.answer), answer: a.answer, explain: a.explain }; }
   } catch (e) { st.busy = false; if (btn) { btn.disabled = false; btn.classList.remove('wait'); } return showToast('مش قادر أوصل — اتأكد من النت وجرّب تاني', true); }
   st.busy = false; st.fb = res; st.n++;
@@ -566,6 +569,8 @@ function lSceneText(sc, st) {
   const k = (P.data?.kids || [])[0], f = k?.gender === 'f', nm = k ? String(k.name || '').trim().split(/\s+/)[0] : '', ya = nm ? ` يا ${esc(nm)}` : '';
   const n = st.items.length, x = st.items[0]?.set, A = (m, w) => f ? w : m;
   if (sc.k === 'intro') {
+    if (st.mode === 'lesson') return { sky: 'sky-fire', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا نكسب التحدي 👾', sfx: 'whoosh',
+      line: `وصلنا آخر الرحلة${ya}! 👾<br>التحدي الأخير: <b>${lQn(n)}</b> — كل إجابة صح بـ <b>2 ⚡</b>، و${A('لو جبت', 'لو جبتي')} كذا ورا بعض هيولّع الكومبو 🔥` };
     if (st.redo) return { sky: 'sky-dawn', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا بينا 🚀', sfx: 'whoosh',
       line: `${A('شاطر', 'شاطرة')}${ya}! 💪<br>هنحل${x?.title ? ` «${esc(x.title)}»` : ' الدرس ده'} تاني من الأول بترتيب جديد: <b>${lQn(n)}</b>.<br>درجتك الأولى عند المدرس زي ما هي، فـ${A('جرّب', 'جرّبي')} براحتك.` };
     if (st.mode === 'review') return { sky: 'sky-sea', move: 'mv-fly', mood: 'sq-fly', btn: 'يلا نراجع 🔁', sfx: 'whoosh',
@@ -630,6 +635,7 @@ function lScene(sc, done) {
 }
 async function lQEnd() {
   const st = window._sq, el = document.getElementById('s-quiz'); if (!st || !el) return;
+  if (st.mode === 'lesson') return lesBossDone(st);
   const secs = Math.round((Date.now() - st.t0) / 1000), acc = st.n ? Math.round(st.ok / st.n * 100) : 0;
   let xp = st.mode === 'set' ? st.ok * 2 : 0, total = st.n, c = st.ok;
   if (st.mode === 'set') { const x = st.items[0]?.set; if (x) { const a = x.answers || []; c = a.filter(y => y.correct).length; total = (x.questions || []).length; } }

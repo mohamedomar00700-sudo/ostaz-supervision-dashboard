@@ -1422,3 +1422,71 @@ body:has(.cert-ov) .toast{z-index:10060}
 .s-who{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:20px}
 .s-who-box{background:#fff;border-radius:22px;padding:26px 22px;max-width:360px;width:100%;text-align:center}
 .s-who-box h2{margin:8px 0}
+
+/* ================= 🗺️ رحلة الدرس ================= */
+.les{position:fixed;inset:0;z-index:9000;overflow:auto;color:#1f2937;font-size:17px;-webkit-overflow-scrolling:touch}
+.les-sky-math{background:linear-gradient(180deg,#e0f2fe 0%,#fef9c3 100%)}
+.les-sky-sci{background:linear-gradient(180deg,#dcfce7 0%,#e0f2fe 100%)}
+.les-sky-en{background:linear-gradient(180deg,#ede9fe 0%,#fce7f3 100%)}
+.les-sky-ar{background:linear-gradient(180deg,#fef3c7 0%,#ffedd5 100%)}
+.les-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:10px 12px;background:rgba(255,255,255,.75);backdrop-filter:blur(8px)}
+.les-x,.les-vo{border:0;background:#fff;border-radius:12px;width:38px;height:38px;font-size:18px;box-shadow:0 2px 0 #e5e7eb;cursor:pointer}
+.les-vo.on{background:#dbeafe}
+.les-xp{background:#fff7d6;border-radius:12px;padding:6px 10px;font-weight:800;color:#b45309;box-shadow:0 2px 0 #fde68a}
+.les-path{flex:1;display:flex;align-items:center;overflow:hidden}
+.les-path i{font-style:normal;font-size:13px;width:24px;height:24px;flex:0 0 24px;display:grid;place-items:center;border-radius:50%;background:#e5e7eb;filter:grayscale(1);opacity:.6}
+.les-path i.done{background:#bbf7d0;filter:none;opacity:1}
+.les-path i.now{background:#fde047;filter:none;opacity:1;transform:scale(1.25);box-shadow:0 0 0 3px #fff,0 0 12px #facc15}
+.les-path b{flex:1;height:4px;background:#e5e7eb;min-width:4px}
+.les-hook,.les-stage{max-width:560px;margin:0 auto;padding:14px 16px 40px}
+.les-world{text-align:center;font-weight:800;color:#475569;margin-top:6px;letter-spacing:.3px}
+.les-hero{display:flex;justify-content:center;margin:8px 0;animation:lesFloat 3s ease-in-out infinite}
+@keyframes lesFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.les-bub{position:relative;background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 3px 0 #e5e7eb;line-height:1.7}
+.les-bub.big{font-size:18px;font-weight:600}
+.les-hook .les-bub{text-align:center}
+.les-ttl{display:block;font-size:20px;margin-top:6px;color:#1d4ed8}
+.les-mission{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.les-mission div{background:#fff;border-radius:16px;padding:10px 6px;text-align:center;box-shadow:0 3px 0 #e5e7eb}
+.les-mission span{font-size:26px;display:block}.les-mission b{font-size:20px;display:block}.les-mission small{color:#64748b}
+.les-go{width:100%;font-size:18px}
+.les-station{display:inline-block;background:#1e293b;color:#fff;border-radius:999px;padding:5px 14px;font-weight:700;font-size:14px;margin-bottom:12px}
+.les-talk{display:flex;gap:10px;align-items:flex-end;margin-bottom:14px}
+.les-talk .les-bub{flex:1}
+.les-talk .les-bub:before{content:'';position:absolute;bottom:14px;inset-inline-start:-8px;border:8px solid transparent;border-inline-end-color:#fff}
+.les-talk.mini{margin-top:12px}
+.les-m{flex:0 0 auto}
+.les-note{background:#fffef5;border-radius:16px;padding:12px 14px;box-shadow:0 3px 0 #e5e7eb;background-image:repeating-linear-gradient(transparent,transparent 31px,#e0e7ff 32px);line-height:32px;margin-bottom:14px}
+.les-note-h{font-weight:800;color:#6366f1;font-size:14px}
+.les-li{padding-inline-start:18px;position:relative}
+.les-li:before{content:'✦';position:absolute;inset-inline-start:0;color:#a5b4fc}
+.les-li.new{animation:lesIn .45s ease both;background:linear-gradient(90deg,#fef9c3,transparent);border-radius:8px}
+@keyframes lesIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.les-btns{display:flex;gap:10px}.les-btns .s-btn-soft{flex:0 0 auto}
+.les-opts{display:grid;gap:10px}
+.les-opt{border:2px solid #e5e7eb;border-bottom-width:4px;background:#fff;border-radius:16px;padding:14px;font-size:17px;font-weight:600;cursor:pointer;animation:lesIn .35s ease both;animation-delay:var(--d);text-align:start}
+.les-opt:active{transform:translateY(2px)}
+.les-opt.ok{border-color:#58cc02;background:#d7ffb8;color:#2b7a00}
+.les-opt.bad{border-color:#ff4b4b;background:#ffdfe0;color:#c00}
+.les-opt.dim{opacity:.5}
+#les-fb{margin-top:12px}
+.les-board{background:#1f3a2e;color:#f0fdf4;border-radius:18px;padding:16px;border:8px solid #8b5e34;box-shadow:0 6px 0 #6b4423;font-family:'Comic Sans MS','Segoe Print',inherit;min-height:160px}
+.les-step{display:flex;gap:10px;align-items:baseline;padding:6px 0;font-size:18px}
+.les-step span{flex:0 0 24px;height:24px;border-radius:50%;background:rgba(255,255,255,.15);display:grid;place-items:center;font-size:13px}
+.les-step.new{animation:lesChalk .6s ease both}
+.les-step.final{color:#fde047;font-weight:800}
+.les-step.ghost{opacity:.35}
+@keyframes lesChalk{from{opacity:0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+.les-end{max-width:520px;margin:0 auto;padding:30px 16px;text-align:center;position:relative}
+.les-badge{width:86px;height:86px;margin:0 auto 6px;border-radius:50%;display:grid;place-items:center;font-size:44px;background:#e0e7ff;box-shadow:0 0 0 6px #fff,0 6px 0 6px #c7d2fe;animation:lesPop .6s cubic-bezier(.2,1.6,.4,1) both}
+.les-badge.gold{background:#fde68a;box-shadow:0 0 0 6px #fff,0 6px 0 6px #f59e0b}
+@keyframes lesPop{from{transform:scale(0) rotate(-40deg)}to{transform:none}}
+.les-flag{margin-top:14px;border:0;background:none;color:#64748b;text-decoration:underline;cursor:pointer}
+.les.l-shake .les-stage{animation:lScreenShake .4s}
+/* سويتش قسم المذاكرة */
+.les-sw{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;scrollbar-width:none}
+.les-sw button{flex:0 0 auto;border:2px solid #e5e7eb;border-bottom-width:4px;background:#fff;border-radius:14px;padding:8px 14px;font-weight:700;cursor:pointer;position:relative;font-size:15px}
+.les-sw button.on{border-color:#1cb0f6;background:#ddf4ff;color:#1899d6}
+.les-sw button i{position:absolute;top:-4px;inset-inline-end:-4px;width:12px;height:12px;border-radius:50%;background:#ff4b4b;border:2px solid #fff}
+.lp-node.lock{background:#e5e7eb;box-shadow:0 6px 0 #cbd5e1;filter:grayscale(.4)}
+.les-map .lp-lbl b{unicode-bidi:plaintext}

@@ -1,0 +1,255 @@
+/* ================= 🗺️ رحلة الدرس — أستاذ أونلاين =================
+   الدرس بيتحوّل لرحلة قصيرة مع صقّور (بدل صفحة شرح وامتحان تقليدي):
+   1) مشهد البداية: مهمة الرحلة وجوايزها
+   2) محطات الشرح: صقّور بيحكي فكرة فكرة بصوته، وكل فكرة بتتكتب في «كشكول الرحلة»
+   3) سؤال سريع بعد كل محطة (يا تكسب ⚡ يا تتعلم منه)
+   4) «شوف صقّور بيحلّها»: المثال المحلول بيتحل خطوة خطوة قدامك
+   5) تحدي آخر الرحلة على محرك التمرين نفسه (كومبو + شرارات + وصّل + …)
+   6) النهاية: نجوم + نقط ⚡ بتتحسب في رحلة الطالب (أول مرة في اليوم)
+   بيستخدم من learn.js: lSay, lSfx, lHaptic, lSparks, lFloat, lConfetti, lCountUp, lShuffle, lQuizOpen, lQRender, lScene, lEn, sMascot */
+
+const LES_THEME = {
+  math: { sky: 'les-sky-math', ic: '🧮', world: 'مدينة الأرقام', en: 'Number City' },
+  sci: { sky: 'les-sky-sci', ic: '🔬', world: 'معمل الاكتشافات', en: 'Discovery Lab' },
+  en: { sky: 'les-sky-en', ic: '🌍', world: 'English Adventure', en: 'English Adventure' },
+  ar: { sky: 'les-sky-ar', ic: '📜', world: 'بلاد الضاد', en: 'Arabic' },
+};
+const lesVoiceOn = v => { try { if (v !== undefined) localStorage.setItem('les_voice', v ? '1' : '0'); return localStorage.getItem('les_voice') !== '0'; } catch (e) { return true; } };
+const lesClean = s => String(s || '').replace(/^[#\-•\s]+/, '').trim();
+
+// نلاقي مادة الدرس من خريطة المنهج اللي اتحمّلت
+function lesSubjOf(id) {
+  const all = [...(P.scur || []), ...Object.values(P.cur || {}).flat(), ...((typeof state !== 'undefined' && state.curAdmin) || [])];
+  for (const t of all) for (const u of (t.units || [])) if ((u.lessons || []).some(l => l.id === id)) return t.subject_key;
+  return null;
+}
+
+// كلمة: تعريفها → لعبة وصّل
+function lesPairs(summary) {
+  const out = [];
+  String(summary || '').split('\n').forEach(line => {
+    const s = lesClean(line), m = s.match(/^([^:→=]{2,28})\s*(?::|→)\s*(.{3,70})$/);
+    if (m && !/\d\s*$/.test(m[1]) && !/^(step|الخطوة)/i.test(m[1])) out.push([m[1].trim(), m[2].trim().replace(/\.$/, '')]);
+  });
+  return out;
+}
+
+function lesBuild(d) {
+  const secs = []; let cur = null;
+  String(d.summary || '').split('\n').forEach(raw => {
+    const line = raw.trim(); if (!line) return;
+    if (line.startsWith('#')) { cur = { title: lesClean(line), lines: [] }; secs.push(cur); return; }
+    if (!cur) { cur = { title: '', lines: [] }; secs.push(cur); }
+    cur.lines.push(lesClean(line));
+  });
+  // المحطة الطويلة تتقسم (4 أفكار بالكتير في المحطة)
+  const cards = [];
+  secs.forEach(s => { for (let i = 0; i < s.lines.length; i += 4) cards.push({ k: 'card', title: s.title, lines: s.lines.slice(i, i + 4) }); });
+  const qs = (d.questions || []).map(q => ({ ...q, type: q.type || 'mcq' }));
+  const nCheck = Math.min(cards.length, Math.max(1, Math.floor(qs.length / 2)));
+  const checks = qs.slice(0, nCheck), boss = qs.slice(nCheck);
+  // لعبة وصّل من الكلمات والتعريفات (لو فيه 3 على الأقل)
+  const pairs = lShuffle(lesPairs(d.summary)).slice(0, 4);
+  if (pairs.length >= 3) {
+    const right = lShuffle(pairs.map((p, i) => ({ t: p[1], i })));
+    boss.splice(Math.min(2, boss.length), 0, { type: 'match', q: lEn(pairs[0][0]) ? 'Match each word with its meaning' : 'وصّل كل كلمة بمعناها', left: pairs.map(p => p[0]), right: right.map(r => r.t), answer: pairs.map((_, i) => right.findIndex(r => r.i === i)), why: '' });
+  }
+  const steps = [{ k: 'hook' }];
+  cards.forEach((c, i) => { steps.push(c); if (checks[i]) steps.push({ k: 'check', q: checks[i] }); });
+  if (d.example) steps.push({ k: 'example', lines: String(d.example).split('\n').map(x => x.trim()).filter(Boolean) });
+  if (boss.length) steps.push({ k: 'boss', qs: boss });
+  return steps;
+}
+
+function lesStart(d, opt = {}) {
+  const subj = opt.subj || lesSubjOf(d.id) || (d.lang === 'en' ? 'en' : 'sci');
+  window._lp = { d, subj, th: LES_THEME[subj] || LES_THEME.sci, steps: lesBuild(d), i: 0, line: 0, ok: 0, n: 0, wrong: [], xp: 0, st: P.mode === 'student', admin: !!opt.admin, t0: Date.now() };
+  let el = document.getElementById('les'); if (!el) { el = document.createElement('div'); el.id = 'les'; document.body.appendChild(el); }
+  el.className = 'les ' + window._lp.th.sky; document.body.style.overflow = 'hidden';
+  lesRender();
+}
+function lesClose() {
+  try { speechSynthesis?.cancel(); } catch (e) {}
+  document.getElementById('les')?.remove(); document.body.style.overflow = ''; window._lp = null;
+  if (P.mode === 'student' && typeof studentRefresh === 'function') studentRefresh(); else if (typeof parentRender === 'function' && document.getElementById('view-parent') && !document.getElementById('view-parent').classList.contains('hidden')) parentRender();
+}
+const lesDir = L => L.d.lang === 'en' ? 'ltr' : 'rtl';
+const lesSayTxt = s => String(s || '').replace(/[•→↔✓✗⚡🔊]/g, ' ').replace(/\s+/g, ' ');
+function lesNarrate(text) { if (lesVoiceOn() && typeof lSay === 'function') lSay(lesSayTxt(text)); }
+
+// شريط الرحلة: نقطة لكل محطة
+function lesPath(L) {
+  const ic = { hook: '🚩', card: '📖', check: '⚡', example: '✏️', boss: '👾' };
+  return `<div class="les-path">${L.steps.map((s, i) => `<i class="${i < L.i ? 'done' : i === L.i ? 'now' : ''}">${ic[s.k]}</i>`).join('<b></b>')}</div>`;
+}
+function lesTop(L) {
+  return `<div class="les-top"><button class="les-x" onclick="lesClose()" aria-label="إغلاق">✕</button>${lesPath(L)}
+    <button class="les-vo ${lesVoiceOn() ? 'on' : ''}" onclick="lesVoiceOn(!lesVoiceOn()); this.classList.toggle('on', lesVoiceOn()); try{speechSynthesis.cancel()}catch(e){}" title="صوت صقّور">${lesVoiceOn() ? '🔊' : '🔇'}</button>
+    <span class="les-xp">⚡<b>${L.xp}</b></span></div>`;
+}
+
+function lesRender() {
+  const L = window._lp, el = document.getElementById('les'); if (!L || !el) return;
+  const s = L.steps[L.i]; if (!s) return lesEnd();
+  if (s.k === 'boss') return lesBoss(s);
+  const dir = lesDir(L), en = dir === 'ltr', k = (P.data?.kids || [])[0], nm = k ? String(k.name || '').split(/[\s(]/)[0] : '';
+  let body = '';
+  if (s.k === 'hook') {
+    const nCards = L.steps.filter(x => x.k === 'card').length, nQ = L.steps.reduce((a, x) => a + (x.k === 'check' ? 1 : x.k === 'boss' ? x.qs.length : 0), 0);
+    body = `<div class="les-hook">
+      <div class="les-world">${L.th.ic} ${esc(L.th.world)}</div>
+      <div class="les-hero">${sMascot(170, 'sq-fly')}</div>
+      <div class="les-bub" dir="rtl">أهلاً${nm ? ` يا ${esc(nm)}` : ''}! 👋 أنا صقّور، ودي رحلة النهارده:<br><b dir="${dir}" class="les-ttl">${esc(L.d.title)}</b></div>
+      <div class="les-mission">
+        <div><span>📖</span><b>${nCards}</b><small>محطات شرح</small></div>
+        <div><span>✏️</span><b>1</b><small>مثال محلول</small></div>
+        <div><span>👾</span><b>${nQ}</b><small>تحديات</small></div></div>
+      <button class="s-btn s-btn-go les-go" onclick="lesNext()">يلا نبدأ الرحلة 🚀</button>
+      ${L.st ? '' : `<div class="sub small" style="text-align:center;margin-top:8px">👀 وضع المعاينة — النتيجة مش بتتسجل</div>`}</div>`;
+    el.innerHTML = lesTop(L) + body; lSfx('whoosh'); setTimeout(() => lSfx('chirp'), 350);
+    lesNarrate(`أهلاً ${nm}! يلا نبدأ رحلة ${L.d.title}`); return;
+  }
+  if (s.k === 'card') {
+    const shown = s.lines.slice(0, L.line + 1), last = L.line + 1 >= s.lines.length, no = L.steps.slice(0, L.i + 1).filter(x => x.k === 'card').length;
+    body = `<div class="les-stage">
+      <div class="les-station">المحطة ${no}${s.title ? ` · <span dir="${dir}">${esc(s.title)}</span>` : ''}</div>
+      <div class="les-talk"><div class="les-m">${sMascot(84, L.line % 2 ? 'sq-cheer' : 'sq-wave')}</div>
+        <div class="les-bub big" dir="${dir}" id="les-say">${lesFmt(s.lines[L.line])}</div></div>
+      <div class="les-note" dir="${dir}"><div class="les-note-h">📒 ${en ? 'My notebook' : 'كشكول الرحلة'}</div>
+        ${shown.map((x, i) => `<div class="les-li ${i === L.line ? 'new' : ''}">${lesFmt(x)}</div>`).join('')}</div>
+      <div class="les-btns"><button class="s-btn s-btn-soft" onclick="lesNarrate(window._lp.steps[window._lp.i].lines[window._lp.line]); lSfx('tap')">🔊 ${en ? 'Again' : 'تاني'}</button>
+        <button class="s-btn s-btn-go les-go" onclick="lesNext()">${last ? 'فهمت ✓' : 'كمّل ➜'}</button></div></div>`;
+    el.innerHTML = lesTop(L) + body; lesType(document.getElementById('les-say')); lSfx(L.line ? 'pop' : 'flip');
+    lesNarrate(s.lines[L.line]); return;
+  }
+  if (s.k === 'check') {
+    const q = s.q, qen = lEn(q.q);
+    body = `<div class="les-stage"><div class="les-station">⚡ سؤال سريع</div>
+      <div class="les-talk"><div class="les-m" id="les-m">${sMascot(84, 'sq-wave')}</div><div class="les-bub big" dir="${qen ? 'ltr' : 'rtl'}">${esc(q.q)}</div></div>
+      <div class="les-opts" dir="${qen ? 'ltr' : 'rtl'}">${q.options.map((o, i) => `<button class="les-opt" style="--d:${i * 70}ms" data-k="${i}" onclick="lesPick(${i})">${esc(o)}</button>`).join('')}</div>
+      <div id="les-fb"></div></div>`;
+    el.innerHTML = lesTop(L) + body; lSfx('pop'); lesNarrate(q.q); return;
+  }
+  if (s.k === 'example') {
+    const shown = s.lines.slice(0, L.line + 1), last = L.line + 1 >= s.lines.length;
+    body = `<div class="les-stage"><div class="les-station">✏️ ${en ? 'Watch Saqqour solve it' : 'شوف صقّور بيحلّها'}</div>
+      <div class="les-board" dir="${dir}">${shown.map((x, i) => `<div class="les-step ${i === L.line ? 'new' : ''} ${last && i === shown.length - 1 ? 'final' : ''}"><span>${i + 1}</span>${lesFmt(x)}</div>`).join('')}
+        ${last ? '' : `<div class="les-step ghost"><span>${shown.length + 1}</span>…</div>`}</div>
+      <div class="les-talk mini"><div class="les-m">${sMascot(64, last ? 'sq-cheer' : 'sq-wave')}</div><div class="les-bub" dir="rtl">${last ? 'وصلنا للإجابة! 🎯 جاهز للتحدي الأخير؟' : 'بص على الخطوة دي كويس… 👀'}</div></div>
+      <div class="les-btns"><button class="s-btn s-btn-go les-go" onclick="lesNext()">${last ? 'للتحدي 👾' : 'الخطوة اللي بعدها ➜'}</button></div></div>`;
+    el.innerHTML = lesTop(L) + body; lSfx(last ? 'win' : 'tick');
+    lesNarrate(s.lines[L.line]); if (last) lSparks(document.querySelector('.les-step.final'), 18); return;
+  }
+}
+// **كلمة** = تمييز، وأي رقم/معادلة بتفضل زي ما هي
+function lesFmt(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(→|←)/g, '<span class="les-ar">$1</span>'); }
+function lesType(el) {
+  if (!el || lReduced()) return; let i = 0;
+  const walk = n => [...n.childNodes].forEach(c => { if (c.nodeType === 3) { const f = document.createDocumentFragment();
+    c.textContent.split(/(\s+)/).forEach(w => { if (!w) return; if (/^\s+$/.test(w)) return f.appendChild(document.createTextNode(w)); const sp = document.createElement('span'); sp.className = 'l-w'; sp.style.animationDelay = (i++ * 55) + 'ms'; sp.textContent = w; f.appendChild(sp); });
+    c.replaceWith(f); } else if (c.nodeType === 1) walk(c); });
+  walk(el);
+}
+function lesNext() {
+  const L = window._lp; if (!L) return; const s = L.steps[L.i];
+  if ((s.k === 'card' || s.k === 'example') && L.line + 1 < s.lines.length) { L.line++; return lesRender(); }
+  if (s.k === 'card') { L.xp += 1; lFloat(document.querySelector('.les-go'), '+1 ⚡'); }
+  L.i++; L.line = 0; lHaptic(15); lesRender();
+}
+function lesPick(k) {
+  const L = window._lp, s = L.steps[L.i], q = s.q; if (s.done) return; s.done = true;
+  const ok = k === q.answer; L.n++; if (ok) { L.ok++; L.xp += 2; } else L.wrong.push(L.i);
+  document.querySelectorAll('.les-opt').forEach(b => { const i = Number(b.dataset.k); b.disabled = true; b.classList.add(i === q.answer ? 'ok' : i === k ? 'bad' : 'dim'); });
+  document.getElementById('les-m').innerHTML = sMascot(84, ok ? 'sq-cheer' : 'sq-sad');
+  const qen = lEn(q.q);
+  document.getElementById('les-fb').innerHTML = `<div class="s-quiz-fb l-fb ${ok ? 'ok' : 'bad'}"><b>${ok ? lPick(L_PRAISE, q.q) : lPick(L_ENC, q.q)}</b>
+    ${q.why ? `<div class="small" dir="${qen ? 'ltr' : 'rtl'}">💡 ${esc(q.why)}</div>` : ''}<button class="s-btn s-btn-go" onclick="lesNext()">كمّل الرحلة ➜</button></div>`;
+  if (ok) { lSfx('ok'); lSparks(document.querySelector('.les-opt.ok'), 18); lFloat(document.querySelector('.les-opt.ok'), '+2 ⚡'); lHaptic(20); }
+  else { lSfx('bad'); lHaptic(120); const e = document.getElementById('les'); e?.classList.remove('l-shake'); void e?.offsetWidth; e?.classList.add('l-shake'); }
+  const xp = document.querySelector('.les-xp b'); if (xp) xp.textContent = L.xp;
+  if (q.why) setTimeout(() => lesNarrate(q.why), 500);
+}
+// 👾 التحدي الأخير — على محرك التمرين بتاع التطبيق (كومبو، شرارات، وصّل…)
+function lesBoss(s) {
+  const L = window._lp; try { speechSynthesis?.cancel(); } catch (e) {}
+  const set = { id: 'les:' + L.d.id, title: L.d.title, questions: s.qs };
+  window._sq = { mode: 'lesson', items: s.qs.map((_, qi) => ({ set, qi })), i: 0, combo: 0, best: 0, ok: 0, n: 0, t0: Date.now(), sel: null, wrong: [] };
+  document.getElementById('les').style.display = 'none';
+  lQuizOpen(); lQRender(); lScene({ k: 'intro' });
+}
+// المحرك بينده دي لما التحدي يخلص
+async function lesBossDone(st) {
+  const L = window._lp; if (!L) return;
+  L.ok += st.ok; L.n += st.n; L.best = st.best; L.xp += st.ok * 2;
+  st.wrong.forEach(it => L.wrong.push(100 + it.qi));
+  const q = document.getElementById('s-quiz'); if (q) q.classList.add('hidden'); window._sq = null;
+  const el = document.getElementById('les'); if (el) el.style.display = '';
+  L.i = L.steps.length; lesEnd();
+}
+async function lesEnd() {
+  const L = window._lp, el = document.getElementById('les'); if (!L || !el) return;
+  try { speechSynthesis?.cancel(); } catch (e) {}
+  const total = L.n || 1, pct = Math.round(100 * L.ok / total), stars = pct >= 90 ? 3 : pct >= 60 ? 2 : 1;
+  let xp = 0, saved = false;
+  if (L.st && !PORTAL_PREVIEW && !L.saved) {
+    L.saved = true;
+    try { const { data } = await sb.rpc('student_lesson_done', { p_token: P.token, p_lesson: L.d.id, p_score: L.ok, p_total: L.n, p_wrong: L.wrong });
+      if (data?.ok) { saved = true; xp = data.xp || 0; if (xp) (P.act ||= { log: [], ans: [] }).log.push({ k: 'lesson', n: L.ok, xp, at: new Date().toISOString() }); } } catch (e) {}
+  }
+  const secs = Math.round((Date.now() - L.t0) / 1000), head = stars === 3 ? 'خلّصت الرحلة كبطل! 🏆' : stars === 2 ? 'رحلة حلوة جداً 👏' : 'خلّصت الرحلة 💪 — المرة الجاية أحسن';
+  el.innerHTML = `<div class="les-end">
+    <div class="les-badge ${stars === 3 ? 'gold' : ''}">${L.th.ic}</div>
+    <div class="l-end-m">${sMascot(120, 'sq-cheer')}</div>
+    <div class="s-quiz-stars">${[1, 2, 3].map(i => `<span class="${i <= stars ? 'on' : ''}" style="animation-delay:${i * 0.25}s">⭐</span>`).join('')}</div>
+    <h2>${head}</h2><div class="sub" dir="${lesDir(L)}">${esc(L.d.title)}</div>
+    <div class="l-stats">
+      <div class="l-sc acc" style="--i:0"><small>إجابات صح</small><b><span data-to="${L.ok}">0</span>/${L.n}</b></div>
+      <div class="l-sc xp" style="--i:1"><small>نقط الرحلة</small><b><span data-to="${L.st ? xp : L.xp}">0</span>⚡</b></div>
+      <div class="l-sc time" style="--i:2"><small>الوقت</small><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b></div>
+      ${L.best >= 2 ? `<div class="l-sc combo" style="--i:3"><small>أطول كومبو</small><b>🔥<span data-to="${L.best}">0</span></b></div>` : ''}</div>
+    <div class="sub small">${L.st ? (saved && !xp ? 'النقط بتتحسب لأول مرة في اليوم — بس كل مرة بتذاكر فيها الدرس بيثبت أكتر 🧠' : stars === 3 ? 'ماما وبابا هيشوفوا إنك خلّصت الدرس ده ⭐' : 'الغلط بيعلّم — جرّب الرحلة تاني وهتجيبها كلها 💪') : '👀 معاينة — النتيجة مش بتتسجل'}</div>
+    <div class="l-end-btns"><button class="s-btn s-btn-soft" onclick="lesStart(window._lp.d, {subj: window._lp.subj, admin: window._lp.admin})">🔁 الرحلة تاني</button>
+      <button class="s-btn s-btn-go" onclick="lesClose()">تمام 🎉</button></div>
+    ${L.st ? `<button class="les-flag" onclick="pLessonFlag()">⚠️ لقيت غلط في الدرس؟ قولّنا</button>` : ''}</div>`;
+  el.querySelectorAll('[data-to]').forEach((s, i) => setTimeout(() => lCountUp(s, Number(s.dataset.to)), 400 + i * 150));
+  lSfx(stars === 3 ? 'level' : 'win'); if (stars >= 2) lConfetti(el.firstElementChild, stars === 3 ? 60 : 30); lHaptic([30, 40, 60]);
+  lesNarrate(stars === 3 ? 'برافو! خلّصت الرحلة كبطل' : 'شغل حلو! كمّل كده');
+}
+
+/* ================= 🛤️ قسم المذاكرة: طريق واحد لكل مادة + طريق تمارين الحصص ================= */
+// فوق: سويتش [🎯 تمارين حصصي] [🧮 رياضيات] [🔬 علوم]… — وتحت: الطريق بنفس شكل ديولينجو
+const LES_SUBJ_NAME = { math: 'رياضيات', sci: 'علوم', en: 'إنجليزي', ar: 'عربي' };
+function lesStudyHtml() {
+  const tracks = (P.scur || []).filter(t => t.total), prac = P.practice || [];
+  const pend = prac.some(x => (x.answers || []).length < (x.questions || []).length);
+  const tabs = [...(prac.length ? [{ k: 'prac', l: '🎯 تمارين حصصي', dot: pend }] : []), ...tracks.map(t => ({ k: t.id, l: `${(LES_THEME[t.subject_key] || {}).ic || '📘'} ${LES_SUBJ_NAME[t.subject_key] || t.title}` }))];
+  if (!tabs.length) return typeof lPathHtml === 'function' ? lPathHtml() : '';
+  if (!tabs.some(x => x.k === P.sRoad)) P.sRoad = pend || !tracks.length ? tabs[0].k : tracks[0].id;
+  const sw = tabs.length > 1 ? `<div class="les-sw">${tabs.map(x => `<button class="${x.k === P.sRoad ? 'on' : ''}" onclick="P.sRoad=${jsq(x.k)}; lSfx('tap'); parentRender()">${x.l}${x.dot ? '<i></i>' : ''}</button>`).join('')}</div>` : '';
+  if (P.sRoad === 'prac') return sw + (typeof lPathHtml === 'function' ? lPathHtml() : '');
+  return sw + lesMapHtml(tracks.find(t => t.id === P.sRoad));
+}
+function lesMapHtml(t) {
+  if (!t) return '';
+  const th = LES_THEME[t.subject_key] || LES_THEME.sci, best = t.best || {}, all = (t.units || []).flatMap(u => u.lessons || []);
+  const ready = all.filter(l => l.has), doneN = ready.filter(l => best[l.id] != null).length;
+  const cur = t.locked ? null : (ready.find(l => l.done && best[l.id] == null) || ready.find(l => best[l.id] == null));
+  const xs = [0, 46, 70, 46, 0, -46, -70, -46]; let j = 0;
+  const node = l => { const b = best[l.id], me = l === cur, st = b == null ? 0 : b >= 90 ? 3 : b >= 60 ? 2 : 1, off = xs[j++ % 8], can = l.has && !t.locked;
+    const tapd = can ? `lSfx('tap'); pLessonOpen(${jsq(l.id)})` : t.locked ? `showToast('🔒 الرحلات بتتفتح أول ما حصص المادة دي ترجع')` : `showToast('الرحلة دي بتتجهّز وهتنزل قريب 🛠️')`;
+    return `<div class="lp-row" style="--x:${off}px">
+      ${me ? `<div class="lp-tip">${l.done ? 'اتشرحت في الحصة — ذاكرها 👇' : 'رحلتك الجاية 👇'}</div>` : ''}
+      <button class="lp-node ${st ? 'done' : can ? 'open' : 'lock'} ${me ? 'cur' : ''} ${st === 3 ? 'gold' : ''}" onclick="${tapd}" aria-label="${esc(l.title)}">
+        ${me ? '<i class="lp-ring"></i>' : ''}<span class="lp-ic">${st ? (st === 3 ? '👑' : '✓') : can ? (me ? '★' : th.ic) : t.locked ? '🔒' : '🔜'}</span>
+        ${st ? `<span class="lp-stars">${'<b>★</b>'.repeat(st)}${'<b class="o">★</b>'.repeat(3 - st)}</span>` : ''}</button>
+      ${me ? `<span class="lp-mascot">${sMascot(70, 'sq-wave')}</span>` : ''}
+      <div class="lp-lbl"><b dir="auto">${esc(l.title)}</b><small>${l.done ? '✅ اتشرح في الحصة' : can ? '' : t.locked ? '' : 'قريباً'}</small></div></div>`; };
+  const html = (t.units || []).map((u, i) => { const [c1, c2] = L_UNIT_COL[i % L_UNIT_COL.length], ls = u.lessons || [], nd = ls.filter(l => best[l.id] != null).length, won = ls.length && ls.every(l => (best[l.id] ?? 0) >= 60);
+    return `<div class="lp-unit" style="--c:${c1};--d:${c2}">
+      <div class="lp-banner"><div><small>${u.no < 90 ? `الوحدة ${u.no}` : 'إضافي'}</small><b dir="auto">${esc(u.title)}</b><span>${nd} من ${ls.length} رحلات</span></div><span class="lp-bn-ic">${won ? '🏆' : th.ic}</span></div>
+      ${ls.map(node).join('')}
+      <div class="lp-row" style="--x:${xs[j++ % 8]}px"><div class="lp-node trophy ${won ? 'won' : ''}" onclick="lSfx('${won ? 'win' : 'tap'}'); showToast(${jsq(won ? 'كسبت كاس الوحدة دي 🏆' : 'خلّص رحلات الوحدة دي (2 نجمة على الأقل) وتكسب الكاس 🏆')})"><span class="lp-ic">🏆</span></div></div></div>`; }).join('');
+  return `<div class="s-card lp les-map ${th.sky}-soft"><div class="l-card-h"><b>${th.ic} ${esc(th.world)}</b><span class="sub small">${doneN}/${ready.length || all.length} رحلات</span></div>
+    ${t.locked ? `<div class="p-cur-lock small">🔒 الرحلات بتتفتح أول ما حصص المادة دي ترجع معانا</div>` : `<div class="l-pbar"><span style="width:${ready.length ? Math.round(doneN / ready.length * 100) : 0}%"></span><em>${ready.length ? (doneN === ready.length ? 'خلّصت كل الرحلات 🎉' : `كل رحلة: شرح بصوت صقّور + أسئلة سريعة + تحدي ⚡`) : 'الرحلات بتتجهّز وهتنزل قريب 🛠️'}</em></div>`}
+    <div class="lp-path">${html}</div></div>`;
+}

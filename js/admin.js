@@ -1411,5 +1411,7 @@ async function aLessonOpen(id) {
   const { data: d } = await sb.rpc('admin_lesson', { p_lesson: id });
   if (!d) return showToast('الدرس ده مش متاح', true);
   if ((d.flags || []).length) showToast(`⚠️ على الدرس ده ${d.flags.length} بلاغ من الطلاب`, true);
-  pLessonShuffle(d); window._les = { d, i: -1, score: 0, wrong: [], picked: null, st: false, admin: true }; pLessonRender();
+  pLessonShuffle(d); window._les = { d, i: -1, score: 0, wrong: [], picked: null, st: false, admin: true };
+  closeModal(); const t = (state.curAdmin || []).find(x => (x.units || []).some(u => (u.lessons || []).some(l => l.id === id)));
+  lesStart(d, { admin: true, subj: t?.subject_key });
 }
