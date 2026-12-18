@@ -13,9 +13,7 @@ function lines(c: any): string[] {
   return [...new Set(out.map(norm).filter(Boolean))];
 }
 // جمل صقّور الثابتة (لازم تفضل نفس القايمة اللي في js/lesson.js → LES_UI)
-const UI = ['برافو! خلّصت الرحلة كبطل', 'الله عليك! ولا غلطة… إنت بطل', 'تلات نجوم! أنا فخور بيك',
-  'شغل حلو! كمّل كده', 'حلو أوي! المرة الجاية هتجيبها كلها', 'برافو عليك! جرّب تاني وهتاخد التلات نجوم',
-  'أنا معاك', 'وصّل كل كلمة بمعناها', 'Match each word with its meaning'].map(norm);
+const UI = ["برافو عليك، خلصت الرحلة زي البطل.", "ممتاز، ولا غلطة واحدة.", "ثلاث نجوم، أنا فخور بيك.", "شغل حلو، كمل كده.", "كويس جدا، المرة الجاية هتجيبها كلها.", "برافو، جرب تاني علشان تاخد ثلاث نجوم.", "أنا معاك", "اربط كل كلمة بمعناها", "Match each word with its meaning"].map(norm);
 const J = (o: any, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' } });
 Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);

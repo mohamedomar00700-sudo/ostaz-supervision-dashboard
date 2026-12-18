@@ -52,7 +52,7 @@ function lesBuild(d) {
   const pairs = lShuffle(lesPairs(d.summary)).slice(0, 4);
   if (pairs.length >= 3) {
     const right = lShuffle(pairs.map((p, i) => ({ t: p[1], i })));
-    boss.splice(Math.min(2, boss.length), 0, { type: 'match', q: lEn(pairs[0][0]) ? 'Match each word with its meaning' : 'وصّل كل كلمة بمعناها', left: pairs.map(p => p[0]), right: right.map(r => r.t), answer: pairs.map((_, i) => right.findIndex(r => r.i === i)), why: '' });
+    boss.splice(Math.min(2, boss.length), 0, { type: 'match', q: lEn(pairs[0][0]) ? 'Match each word with its meaning' : 'اربط كل كلمة بمعناها', left: pairs.map(p => p[0]), right: right.map(r => r.t), answer: pairs.map((_, i) => right.findIndex(r => r.i === i)), why: '' });
   }
   const steps = [{ k: 'hook' }];
   cards.forEach((c, i) => { steps.push(c); if (checks[i]) steps.push({ k: 'check', q: checks[i] }); });
@@ -78,11 +78,12 @@ const lesDir = L => L.d.lang === 'en' ? 'ltr' : 'rtl';
 const lesSayTxt = s => String(s || '').replace(/[•→↔✓✗⚡🔊]/g, ' ').replace(/\s+/g, ' ').trim();
 // بصمة الجملة — نفس الحساب اللي في السيرفر (lesson-voice) علشان نلاقي ملف الصوت بتاعها
 const lesKey = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
-// 🎉 جمل صقّور الثابتة (آخر الرحلة / تشغيل الصوت / وصّل) — ليها أصوات متسجّلة برضه (نفس القايمة في voice-upload)
+// 🎉 جمل صقّور الثابتة — مكتوبة من غير شدّة/علامات تعجب وكلمات واضحة علشان صوت مايكروسوفت ينطقها صح.
+// (آخر الرحلة / تشغيل الصوت / وصّل) — ليها أصوات متسجّلة برضه (نفس القايمة في voice-upload)
 const LES_UI = {
-  star3: ['برافو! خلّصت الرحلة كبطل', 'الله عليك! ولا غلطة… إنت بطل', 'تلات نجوم! أنا فخور بيك'],
-  good: ['شغل حلو! كمّل كده', 'حلو أوي! المرة الجاية هتجيبها كلها', 'برافو عليك! جرّب تاني وهتاخد التلات نجوم'],
-  misc: ['أنا معاك', 'وصّل كل كلمة بمعناها', 'Match each word with its meaning']
+  star3: ['برافو عليك، خلصت الرحلة زي البطل.', 'ممتاز، ولا غلطة واحدة.', 'ثلاث نجوم، أنا فخور بيك.'],
+  good: ['شغل حلو، كمل كده.', 'كويس جدا، المرة الجاية هتجيبها كلها.', 'برافو، جرب تاني علشان تاخد ثلاث نجوم.'],
+  misc: ['أنا معاك', 'اربط كل كلمة بمعناها', 'Match each word with its meaning']
 };
 const LES_UI_K = new Set([...LES_UI.star3, ...LES_UI.good, ...LES_UI.misc].map(t => lesKey(lesSayTxt(t))));
 const lesRnd = a => a[Math.floor(Math.random() * a.length)];
