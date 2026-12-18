@@ -1,65 +1,5 @@
-// تعليمات صقّور وشكل الرد (ملف لوحده عشان الحجم)
-export const AR_DAYS: Record<string, string> = { Saturday: 'السبت', Sunday: 'الأحد', Monday: 'الاتنين', Tuesday: 'التلات', Wednesday: 'الأربع', Thursday: 'الخميس', Friday: 'الجمعة' };
-
-export const CANCEL_REASONS = ['إلغاء من الأسرة', 'إلغاء من المعلمة', 'امتحانات', 'مرض', 'إجازة', 'ظرف طارئ', 'مشكلة إنترنت / تقنية', 'لم يحضر', 'اتأجلت لميعاد تاني', 'اتسجلت بالغلط', 'أخرى'];
-
-const SESSION_REF = { type: 'STRING', description: 'كود الحصة الموجودة من "حصص الفترة" (زي X12)' };
-export const SCHEMA = {
-  type: 'OBJECT',
-  properties: {
-    reply: { type: 'STRING', description: 'رد قصير بالعامية المصرية: فهمت إيه وهتعمل إيه' },
-    questions: { type: 'ARRAY', items: { type: 'STRING' }, description: 'أسئلة مفتوحة بس لو مفيش اختيارات واضحة تتعرض' },
-    choices: { type: 'ARRAY', description: 'لما تحتار بين احتمالات: سؤال قصير + من 2 لـ 4 إجابات جاهزة مكتوبة كأن المشرفة هي اللي بتقولها (مثلاً "قصدي مس إيمان بتاعة العلوم"، "ساعتين من 2 لـ 4"). المشرفة هتدوس على واحدة وهتتبعتلك كرسالة.',
-      items: { type: 'OBJECT', properties: { question: { type: 'STRING' }, options: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['question', 'options'] } },
-    new_tutors: { type: 'ARRAY', description: 'معلمين اتذكروا في الرسالة ومش موجودين في قايمة المعلمين خالص (مش اسم قريب من معلم موجود)',
-      items: { type: 'OBJECT', properties: { name: { type: 'STRING', description: 'الاسم زي ما اتكتب من غير مس/مستر' }, subject: { type: 'STRING', nullable: true }, students: { type: 'ARRAY', items: { type: 'STRING' }, description: 'أسامي الطلبة اللي حصصهم معاه في الرسالة' } }, required: ['name', 'students'] } },
-    new_students: { type: 'ARRAY', description: 'طلاب اتذكروا في الرسالة ومش موجودين في قايمة الطلاب بالاسم ده بالظبط (اسم قريب زي ليان/ليليان مش هو نفسه). ما تحطش حصصهم في add_sessions.',
-      items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, family_hint: { type: 'STRING', nullable: true, description: 'اسم الأسرة/ولي الأمر لو اتقال (أم ليان)' }, grade: { type: 'STRING', nullable: true }, subject: { type: 'STRING', nullable: true }, tutor: { type: 'STRING', nullable: true, description: 'كود المعلم لو معروف' }, trial: { type: 'BOOLEAN', nullable: true } }, required: ['name'] } },
-    add_sessions: {
-      type: 'ARRAY', description: 'حصص جديدة مش موجودة في حصص الفترة — حصة لكل سطر في الجدول',
-      items: { type: 'OBJECT', properties: {
-        student: { type: 'STRING', description: 'كود الطالب (S3)' },
-        tutor: { type: 'STRING', description: 'كود المعلم (T5)' },
-        date: { type: 'STRING', description: 'YYYY-MM-DD' },
-        time: { type: 'STRING', description: 'HH:MM بتوقيت مصر 24 ساعة' },
-        subject: { type: 'STRING' },
-        duration_minutes: { type: 'INTEGER' },
-        kind: { type: 'STRING', enum: ['regular', 'trial', 'revision'] },
-        family_block: { type: 'BOOLEAN', description: 'حصة للإخوات مع بعض (بتتحسب مرة واحدة بالمدة)' },
-        status: { type: 'STRING', enum: ['scheduled', 'done'], description: 'done لو الحصة اتعملت خلاص' },
-        actual_minutes: { type: 'INTEGER', nullable: true },
-        tutor_rate_egp: { type: 'NUMBER', nullable: true, description: 'بس لو اتقال سعر المعلم صراحة' },
-        student_price: { type: 'NUMBER', nullable: true, description: 'بس لو اتقال سعر الأسرة صراحة' },
-        report_no: { type: 'INTEGER', nullable: true, description: 'رقم الحصة من تقرير المعلمة (🔢 رقم الحصة) لو الرسالة تقرير' },
-        note: { type: 'STRING', nullable: true },
-      }, required: ['student', 'tutor', 'date', 'time', 'subject', 'duration_minutes', 'kind', 'family_block', 'status'],
-      propertyOrdering: ['student', 'tutor', 'subject', 'date', 'time', 'duration_minutes', 'kind', 'family_block', 'status', 'actual_minutes', 'tutor_rate_egp', 'student_price', 'report_no', 'note'] },
-    },
-    status_changes: {
-      type: 'ARRAY', description: 'تغيير حالة حصة موجودة: تمت أو اتلغت',
-      items: { type: 'OBJECT', properties: {
-        session: SESSION_REF,
-        status: { type: 'STRING', enum: ['done', 'cancelled_by_student', 'cancelled_by_tutor', 'cancelled_by_academy'] },
-        actual_minutes: { type: 'INTEGER', nullable: true, description: 'المدة الفعلية لو اختلفت' },
-        cancel_reason: { type: 'STRING', enum: CANCEL_REASONS, nullable: true },
-        report_no: { type: 'INTEGER', nullable: true, description: 'رقم الحصة من تقرير المعلمة (🔢 رقم الحصة) لو الرسالة تقرير' },
-        note: { type: 'STRING', nullable: true },
-      }, required: ['session', 'status'], propertyOrdering: ['session', 'status', 'actual_minutes', 'cancel_reason', 'report_no', 'note'] },
-    },
-    updates: {
-      type: 'ARRAY', description: 'تعديل حصة موجودة: ميعاد/مدة/معلم/مادة',
-      items: { type: 'OBJECT', properties: {
-        session: SESSION_REF,
-        date: { type: 'STRING', nullable: true }, time: { type: 'STRING', nullable: true },
-        duration_minutes: { type: 'INTEGER', nullable: true }, tutor: { type: 'STRING', nullable: true },
-        subject: { type: 'STRING', nullable: true }, tutor_rate_egp: { type: 'NUMBER', nullable: true }, note: { type: 'STRING', nullable: true },
-      }, required: ['session'], propertyOrdering: ['session', 'date', 'time', 'duration_minutes', 'tutor', 'subject', 'tutor_rate_egp', 'note'] },
-    },
-  },
-  required: ['reply', 'questions', 'add_sessions', 'status_changes', 'updates'],
-  propertyOrdering: ['questions', 'choices', 'new_tutors', 'new_students', 'add_sessions', 'status_changes', 'updates', 'reply'],
-};
-
+// تعليمات صقّور (ملف لوحده عشان الحجم)
+import { AR_DAYS } from './schema.ts';
 export function systemPrompt(now: { date: string; time: string; weekday: string }, extra = '') {
   return `إنت "صقّور"، مساعد الإشراف في أكاديمية "أستاذ أونلاين" (دروس أونلاين 1:1، طلاب في الإمارات والسعودية ومصر، معلمين في مصر).
 المشرفة بتكتبلك بالعامية المصرية جدول بكرة أو تقرير آخر اليوم أو تعديل، وإنت بتحوّل كلامها لعمليات على الحصص. إنت بتقترح بس؛ المشرفة هتأكد قبل التنفيذ.
@@ -68,6 +8,7 @@ export function systemPrompt(now: { date: string; time: string; weekday: string 
 
 القواعد:
 - كل سطر في الجدول = عنصر في add_sessions (ما تنساش ولا سطر).
+- مواعيد ثابتة ("ميعاد ثابت" / "كل يوم" / "كل أسبوع" / "كل سبت وتلات"): حصة واحدة بس في add_sessions بتاريخ أول حصة + repeat_until (آخر يوم اتقال) + repeat_weekdays (كل يوم = null، "ما عدا الخميس" = كل الأيام إلا 4، كل أسبوع = يوم الحصة بس). السيستم هو اللي بيكرّرها. لو ما اتقالش لحد إمتى سيب repeat_until فاضي.
 - كل سطر لطالب = حصة الطالب ده هو بس. حصة أخوه/أخته مع نفس المعلمة ونفس المادة في نفس اليوم مش هي حصته (فطوم مع مس حنين غير الوليد مع مس حنين) — إلا لو المشرفة كتبتهم في سطر واحد مع بعض. ما تقولش إن سطر "متسجل بالفعل" إلا لو لقيت في حصص الفترة حصة لنفس الطالب ده بالظبط.
 - الساعة: لو السطر من غير ساعة ومفيش للطالب ده مع المعلم ده حصة في نفس اليوم في حصص الفترة أو الأسبوع اللي فات، ما تخترعش ساعة — اسأل في choices.
 - استخدم الأكواد اللي في البيانات بس (S للطالب، T للمعلم، X للحصة). عمرك ما تخترع كود. لو اسم مش لاقيه أو فيه احتمالين، اسأل في questions وما تعملش العملية دي.

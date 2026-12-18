@@ -3,7 +3,8 @@
 // → Gemini بيحوّل الكلام لعمليات مقترحة على الحصص → التطبيق بيعرضها كارت تأكيد → المشرفة تأكد → التطبيق ينفّذ.
 // الفانكشن دي ما بتكتبش أي حاجة في الحصص — بتقترح بس. التنفيذ من التطبيق بصلاحيات المشرفة نفسها.
 import { admin, CORS, loadConfig, checkCaller, aiCred, gHeaders, saveModel } from './env.ts';
-import { AR_DAYS, CANCEL_REASONS, SCHEMA, systemPrompt } from './prompt.ts'; // الصلاحيات والمفاتيح في ملف صغير لوحده
+import { AR_DAYS, CANCEL_REASONS, SCHEMA } from './schema.ts';
+import { systemPrompt } from './prompt.ts'; // الصلاحيات والمفاتيح في ملف صغير لوحده
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -164,6 +165,31 @@ Deno.serve(async (req) => {
     const bare = (n: string) => String(n || '').replace(/^(أ|د|م)\.\s*/, '').replace(/\s*\(.*?\)/g, '').trim();
     const tTitle = (n: string) => (/^د\./.test(n) ? 'د. ' : 'مس ') + bare(n);
     const winBy = new Map((win || []).map(s => [s.id, s]));
+    // 🔁 المواعيد الثابتة: «كل يوم / ثابت / كل أسبوع» → الموديل بيرجّع حصة واحدة + repeat_until (+ أيام) والسيستم بيفردها
+    // (17/12: «سجل ميعاد ثابت … كل يوم» اتسجّل يوم واحد بس من غير ما حد ياخد باله)
+    const RECUR = /كل\s*يوم|يومي|يوميا|(?<!ال)ثابت|كل\s*(اسبوع|أسبوع|سبت|احد|أحد|اتنين|اثنين|تلات|ثلاث|اربع|أربع|خميس|جمع)/;
+    const hasEnd = /لحد|لغاية|لغايه|حتى|لمدة|لمده|اسابيع|أسابيع|شهر/.test(text);
+    { const exp: any[] = [];
+      const recurAsk = RECUR.test(text) && !hasEnd && !confirmed;
+      for (const a of (out.add_sessions || [])) {
+        if (a.repeat_until && /^\d{4}-\d{2}-\d{2}$/.test(a.repeat_until) && /^\d{4}-\d{2}-\d{2}$/.test(a.date || '')) {
+          const days = Array.isArray(a.repeat_weekdays) && a.repeat_weekdays.length ? new Set(a.repeat_weekdays.map(Number)) : null;
+          let d = new Date(a.date + 'T12:00:00Z'); const end = new Date(a.repeat_until + 'T12:00:00Z'); let n = 0;
+          while (d <= end && n < 70) { const ds = d.toISOString().slice(0, 10);
+            if (!days || days.has(d.getUTCDay())) { exp.push({ ...a, date: ds, repeat_until: null, repeat_weekdays: null }); n++; }
+            d = new Date(d.getTime() + 864e5); }
+        } else if (recurAsk) { a._recurAsk = true; exp.push(a); } else exp.push(a);
+      }
+      if (recurAsk && exp.some((a: any) => a._recurAsk)) {
+        out.add_sessions = exp.filter((a: any) => !a._recurAsk); blocked++;
+        const eom = (() => { const d = new Date(nowC.date + 'T12:00:00Z'); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10); })();
+        const fmt = (s: string) => `${Number(s.slice(8))}/${Number(s.slice(5, 7))}`;
+        const p4 = new Date(new Date(nowC.date + 'T12:00:00Z').getTime() + 27 * 864e5).toISOString().slice(0, 10);
+        warnings.push('🔁 دي مواعيد ثابتة — قولّي لحد إمتى علشان أسجّلها كلها مرة واحدة (ما سجّلتش حاجة لسه) 👇');
+        extraChoices.push({ question: 'المواعيد الثابتة دي لحد إمتى؟', options: [`${text.slice(0, 900)}\nلحد آخر الشهر (${fmt(eom)})`, `${text.slice(0, 900)}\nلمدة 4 أسابيع (لحد ${fmt(p4)})`] });
+      } else out.add_sessions = exp;
+      if ((out.add_sessions || []).length >= 8) warnings.push(`🔁 هيتسجّل ${(out.add_sessions || []).length} حصة (مواعيد ثابتة) — راجع الأيام قبل ما تأكد`);
+    }
     const raw = [...(out.add_sessions || []).map((a: any) => ({ ...a, op: 'add_session' })), ...(out.status_changes || []).map((a: any) => ({ ...a, op: 'set_status' })), ...(out.updates || []).map((a: any) => ({ ...a, op: 'update_session' }))];
     const nz = (x: string) => String(x || '').replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, '');
     const textN = nz(text);
