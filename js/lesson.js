@@ -75,7 +75,20 @@ function lesClose() {
 }
 const lesDir = L => L.d.lang === 'en' ? 'ltr' : 'rtl';
 const lesSayTxt = s => String(s || '').replace(/[•→↔✓✗⚡🔊]/g, ' ').replace(/\s+/g, ' ');
-function lesNarrate(text) { if (lesVoiceOn() && typeof lSay === 'function') lSay(lesSayTxt(text)); }
+// 🔊 صوت صقّور — متظبط للآيفون: لازم يبدأ من ضغطة إيد، وما ينفعش نوقف ونبدأ في نفس اللحظة
+function lesSpeak(text) {
+  const ss = window.speechSynthesis; if (!ss || !text) return;
+  const go = () => { try { ss.resume?.(); } catch (e) {}
+    const u = new SpeechSynthesisUtterance(text), en = /[a-z]/i.test(text) && !/[\u0600-\u06FF]/.test(text);
+    u.lang = en ? 'en-US' : 'ar-SA'; u.rate = en ? 0.9 : 0.95;
+    const vs = ss.getVoices(), v = vs.find(x => x.lang && x.lang.toLowerCase().startsWith(en ? 'en' : 'ar')); if (v) u.voice = v;
+    let started = false; u.onstart = () => { started = true; window._lesVoiceOk = true; };
+    window._lesU = u; ss.speak(u); // نحتفظ بيه علشان الآيفون ما يرميهوش
+    if (!window._lesVoiceOk && !window._lesVoiceTip) setTimeout(() => { if (!started && !window._lesVoiceOk && !window._lesVoiceTip && lesVoiceOn() && window._lp) { window._lesVoiceTip = 1;
+      showToast(vs.length && !v && !en ? '🔇 الموبايل مفيهوش صوت عربي — من الإعدادات ← تسهيلات الاستخدام ← المحتوى المنطوق ← الأصوات ضيف العربي' : '🔇 لو صوت صقّور مش طالع: اتأكد إن الموبايل مش على الصامت وإن الصوت عالي'); } }, 2500); };
+  if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(go, 120); } else go();
+}
+function lesNarrate(text) { if (lesVoiceOn()) lesSpeak(lesSayTxt(text)); }
 
 // شريط الرحلة: نقطة لكل محطة
 function lesPath(L) {
@@ -84,7 +97,7 @@ function lesPath(L) {
 }
 function lesTop(L) {
   return `<div class="les-top"><button class="les-x" onclick="lesClose()" aria-label="إغلاق">✕</button>${lesPath(L)}
-    <button class="les-vo ${lesVoiceOn() ? 'on' : ''}" onclick="lesVoiceOn(!lesVoiceOn()); this.classList.toggle('on', lesVoiceOn()); try{speechSynthesis.cancel()}catch(e){}" title="صوت صقّور">${lesVoiceOn() ? '🔊' : '🔇'}</button>
+    <button class="les-vo ${lesVoiceOn() ? 'on' : ''}" onclick="lesVoiceOn(!lesVoiceOn()); this.classList.toggle('on', lesVoiceOn()); this.textContent = lesVoiceOn() ? '🔊' : '🔇'; try{speechSynthesis.cancel()}catch(e){}; if (lesVoiceOn()) lesSpeak('أنا معاك')" title="صوت صقّور">${lesVoiceOn() ? '🔊' : '🔇'}</button>
     <span class="les-xp">⚡<b>${L.xp}</b></span></div>`;
 }
 
@@ -106,8 +119,7 @@ function lesRender() {
         <div><span>👾</span><b>${nQ}</b><small>تحديات</small></div></div>
       <button class="s-btn s-btn-go les-go" onclick="lesNext()">يلا نبدأ الرحلة 🚀</button>
       ${L.st ? '' : `<div class="sub small" style="text-align:center;margin-top:8px">👀 وضع المعاينة — النتيجة مش بتتسجل</div>`}</div>`;
-    el.innerHTML = lesTop(L) + body; lSfx('whoosh'); setTimeout(() => lSfx('chirp'), 350);
-    lesNarrate(`أهلاً ${nm}! يلا نبدأ رحلة ${L.d.title}`); return;
+    el.innerHTML = lesTop(L) + body; lSfx('whoosh'); setTimeout(() => lSfx('chirp'), 350); return;
   }
   if (s.k === 'card') {
     const shown = s.lines.slice(0, L.line + 1), last = L.line + 1 >= s.lines.length, no = L.steps.slice(0, L.i + 1).filter(x => x.k === 'card').length;
@@ -118,7 +130,7 @@ function lesRender() {
       <div class="les-note" dir="${dir}"><div class="les-note-h">📒 ${en ? 'My notebook' : 'كشكول الرحلة'}</div>
         ${shown.map((x, i) => `<div class="les-li ${i === L.line ? 'new' : ''}">${lesFmt(x)}</div>`).join('')}</div>
       <div class="les-btns"><button class="s-btn s-btn-soft" onclick="lesNarrate(window._lp.steps[window._lp.i].lines[window._lp.line]); lSfx('tap')">🔊 ${en ? 'Again' : 'تاني'}</button>
-        <button class="s-btn s-btn-go les-go" onclick="lesNext()">${last ? 'فهمت ✓' : 'كمّل ➜'}</button></div></div>`;
+        <button class="s-btn s-btn-go les-go" onclick="lesNext()">${last ? 'فهمت ✓' : 'كمّل ⬅'}</button></div></div>`;
     el.innerHTML = lesTop(L) + body; lesType(document.getElementById('les-say')); lSfx(L.line ? 'pop' : 'flip');
     lesNarrate(s.lines[L.line]); return;
   }
@@ -136,7 +148,7 @@ function lesRender() {
       <div class="les-board" dir="${dir}">${shown.map((x, i) => `<div class="les-step ${i === L.line ? 'new' : ''} ${last && i === shown.length - 1 ? 'final' : ''}"><span>${i + 1}</span>${lesFmt(x)}</div>`).join('')}
         ${last ? '' : `<div class="les-step ghost"><span>${shown.length + 1}</span>…</div>`}</div>
       <div class="les-talk mini"><div class="les-m">${sMascot(64, last ? 'sq-cheer' : 'sq-wave')}</div><div class="les-bub" dir="rtl">${last ? 'وصلنا للإجابة! 🎯 جاهز للتحدي الأخير؟' : 'بص على الخطوة دي كويس… 👀'}</div></div>
-      <div class="les-btns"><button class="s-btn s-btn-go les-go" onclick="lesNext()">${last ? 'للتحدي 👾' : 'الخطوة اللي بعدها ➜'}</button></div></div>`;
+      <div class="les-btns"><button class="s-btn s-btn-go les-go" onclick="lesNext()">${last ? 'للتحدي 👾' : 'الخطوة اللي بعدها ⬅'}</button></div></div>`;
     el.innerHTML = lesTop(L) + body; lSfx(last ? 'win' : 'tick');
     lesNarrate(s.lines[L.line]); if (last) lSparks(document.querySelector('.les-step.final'), 18); return;
   }
@@ -163,7 +175,7 @@ function lesPick(k) {
   document.getElementById('les-m').innerHTML = sMascot(84, ok ? 'sq-cheer' : 'sq-sad');
   const qen = lEn(q.q);
   document.getElementById('les-fb').innerHTML = `<div class="s-quiz-fb l-fb ${ok ? 'ok' : 'bad'}"><b>${ok ? lPick(L_PRAISE, q.q) : lPick(L_ENC, q.q)}</b>
-    ${q.why ? `<div class="small" dir="${qen ? 'ltr' : 'rtl'}">💡 ${esc(q.why)}</div>` : ''}<button class="s-btn s-btn-go" onclick="lesNext()">كمّل الرحلة ➜</button></div>`;
+    ${q.why ? `<div class="small" dir="${qen ? 'ltr' : 'rtl'}">💡 ${esc(q.why)}</div>` : ''}<button class="s-btn s-btn-go" onclick="lesNext()">كمّل الرحلة ⬅</button></div>`;
   if (ok) { lSfx('ok'); lSparks(document.querySelector('.les-opt.ok'), 18); lFloat(document.querySelector('.les-opt.ok'), '+2 ⚡'); lHaptic(20); }
   else { lSfx('bad'); lHaptic(120); const e = document.getElementById('les'); e?.classList.remove('l-shake'); void e?.offsetWidth; e?.classList.add('l-shake'); }
   const xp = document.querySelector('.les-xp b'); if (xp) xp.textContent = L.xp;
