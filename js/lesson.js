@@ -62,6 +62,7 @@ function lesBuild(d) {
 }
 
 function lesStart(d, opt = {}) {
+  lesLoadVoices();
   const subj = opt.subj || lesSubjOf(d.id) || (d.lang === 'en' ? 'en' : 'sci');
   window._lp = { d, subj, th: LES_THEME[subj] || LES_THEME.sci, steps: lesBuild(d), i: 0, line: 0, ok: 0, n: 0, wrong: [], xp: 0, st: P.mode === 'student', admin: !!opt.admin, t0: Date.now() };
   let el = document.getElementById('les'); if (!el) { el = document.createElement('div'); el.id = 'les'; document.body.appendChild(el); }
@@ -78,12 +79,17 @@ const lesSayTxt = s => String(s || '').replace(/[•→↔✓✗⚡🔊]/g, ' ')
 // بصمة الجملة — نفس الحساب اللي في السيرفر (lesson-voice) علشان نلاقي ملف الصوت بتاعها
 const lesKey = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
 // 🎙️ لو الجملة ليها صوت بشري متسجّل → نشغّله (أوضح بكتير، وبيشتغل والموبايل صامت)
+// قايمة الأصوات الجاهزة (بتتولّد على GitHub بأصوات مايكروسوفت وبتتحفظ جوه موقع التطبيق في audio/v)
+function lesLoadVoices() {
+  if (window._lesVoices || window._lesVoicesP) return;
+  window._lesVoicesP = fetch('audio/index.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).then(a => { window._lesVoices = new Set(a || []); }).catch(() => { window._lesVoices = new Set(); });
+}
 function lesTryAudio(text) {
-  const L = window._lp, t = lesSayTxt(text); if (!L || !t || !(L.d.audio || []).length) return false;
-  const k = lesKey(t); if (!L.d.audio.includes(k)) return false;
+  const L = window._lp, t = lesSayTxt(text); if (!L || !t) return false;
+  const k = lesKey(t), gh = window._lesVoices?.has(k), sb = (L.d.audio || []).includes(k); if (!gh && !sb) return false;
   try { window.speechSynthesis?.cancel(); } catch (e) {}
   const a = window._lesAud ||= new Audio(); try { a.pause(); } catch (e) {}
-  a.src = `${SUPABASE_URL}/storage/v1/object/public/lesson-audio/${L.d.id}/${k}.mp3`; a.playbackRate = 1;
+  a.src = gh ? `audio/v/${k}.mp3` : `${SUPABASE_URL}/storage/v1/object/public/lesson-audio/${L.d.id}/${k}.mp3`; a.playbackRate = 1;
   const p = a.play(); if (p && p.catch) p.catch(() => {}); window._lesVoiceOk = true; return true;
 }
 function lesStopAudio() { try { window._lesAud?.pause(); } catch (e) {} try { window.speechSynthesis?.cancel(); } catch (e) {} }

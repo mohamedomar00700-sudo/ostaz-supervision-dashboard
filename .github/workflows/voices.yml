@@ -1,0 +1,27 @@
+name: 🔊 Saqqour voices
+on:
+  push:
+    branches: [main]
+    paths: ['audio/manifest.json', 'scripts/gen_voices.py']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: voices, cancel-in-progress: false }
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install edge-tts==7.*
+      - run: python scripts/gen_voices.py
+      - name: Commit voices
+        run: |
+          git config user.name "saqqour-voices"
+          git config user.email "actions@users.noreply.github.com"
+          git add audio
+          git diff --cached --quiet && exit 0
+          git commit -m "🔊 Saqqour voices: $(ls audio/v | wc -l) clips"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
