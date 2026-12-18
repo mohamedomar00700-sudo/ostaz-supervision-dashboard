@@ -667,7 +667,8 @@ function sHome() {
   const first = String(k.name).split(' ')[0];
   // ⬆️ مستوى جديد → احتفال (مرة واحدة)
   try { const lk = 's_lvl_' + k.id, raw = localStorage.getItem(lk); localStorage.setItem(lk, String(g.level.i));
-    if (raw !== null && Number(raw) < g.level.i) setTimeout(() => sCelebrate({ title: '⬆️ وصلت مستوى جديد!', sub: `${g.level.icon} «${g.level.name}» — كمّل كده 💪`, kind: 'level' }), 700); } catch (e) {}
+    if (raw !== null && Number(raw) < g.level.i) { const nu = sAvOk() ? AV.LIST.filter(a => a.lvl > Number(raw) && a.lvl <= g.level.i).pop() : null;
+      setTimeout(() => sCelebrate({ title: '⬆️ وصلت مستوى جديد!', sub: `${g.level.icon} «${g.level.name}» — كمّل كده 💪${nu ? ` — 🎭 واتفتحلك ${nu.kind} جديد: «${nu.name}» — اختاره من جوايزي` : ''}`, kind: 'level', big: nu ? AV.svg(nu.id, 130, { lvl: g.level.i, cls: 'av-live' }) : '' }), 700); } } catch (e) {}
   let mood = 'sq-wave', say = '', hero = '';
   if (next) {
     const t = new Date(next.scheduled_at).getTime(), end = t + (next.duration_minutes || 60) * 60e3, live = now >= t - 15 * 60e3 && now < end, mins = Math.round((t - now) / 60e3);
@@ -687,7 +688,7 @@ function sHome() {
   const wg = sWeekGoal(k), hw = (d.past || []).find(s => s.report && s.report.homework), rest = up.slice(1, 6);
   const tab = sTabNow(), has = f => typeof window[f] === 'function';
   const page = {
-    home: () => `<div class="s-top">
+    home: () => `${sAvMeHtml(k, g)}<div class="s-top">
       <div class="s-mascot">${sMascot(112, mood)}${mood === 'sq-sleep' ? '<span class="s-zzz">z<b>z</b><i>z</i></span>' : ''}</div>
       <div class="s-bubble"><div class="s-greet">${esc(sGreet(k))}</div><div>${say}</div></div>
     </div>
@@ -714,6 +715,7 @@ function sHome() {
       <span class="s-lv-next">${L.to ? `${G_LEVELS[L.i + 1][2]} ${esc(G_LEVELS[L.i + 1][1])}` : '👑 القمة!'}</span></div>
       <div class="s-bar"><span style="width:${pct}%"></span></div>
       <div class="sub small">${L.to ? `باقي ${fmt(L.to - g.xp)} نقطة للمستوى الجاي — كل حصة = 10 نقط، وكل واجب = 5 ⭐` : 'وصلت أعلى مستوى 👏'}</div></div>
+    ${sAvCardHtml(k, g)}
     ${has('lChallengeHtml') ? lChallengeHtml() : ''}
     ${wg.n ? `<div class="s-card s-goal"><b>🎯 هدف الأسبوع</b><div class="s-goal-dots">${Array.from({ length: wg.n }, (_, i) => `<span class="${i < wg.done ? 'on' : ''}">${i < wg.done ? '✓' : ''}</span>`).join('')}</div>
       <div class="sub small">${wg.done >= wg.n ? 'خلّصت كل حصص الأسبوع 🎉' : `${wg.done} من ${wg.n} حصص الأسبوع ده`}</div></div>` : ''}
@@ -757,6 +759,44 @@ function sTabsRender() {
   nav.innerHTML = `<div class="s-tabs-in">${S_TABS.map(([id, ic, name, col]) => {
     const dot = id === 'study' && c.study ? `<i class="s-tdot">${c.study}</i>` : id === 'games' && c.games ? '<i class="s-tdot pulse"></i>' : '';
     return `<button class="s-tb ${cur === id ? 'on' : ''}" style="--c:${col}" onclick="sTab('${id}')" aria-label="${name}"><span class="s-tb-ic">${ic}${dot}</span><span class="s-tb-l">${name}</span></button>`; }).join('')}</div>`;
+}
+/* 🎭 أفاتار الطالب (js/avatars.js): 12 شخصية، 6 مفتوحين من الأول و6 بتتفتح مع المستوى، والإطار بيتغيّر مع المستوى.
+   الاختيار بيتحفظ على الجهاز (savatar_<kid>) — في المعاينة مش بيتحفظ */
+const sAvOk = () => !!(window.AV && AV.svg);
+function sAvGet(k) {
+  if (!sAvOk()) return null; let v = (P._av || {})[k.id];
+  if (v === undefined) try { v = localStorage.getItem('savatar_' + k.id); } catch (e) { v = null; }
+  return AV.LIST.some(a => a.id === v) ? v : null;
+}
+function sAvSet(k, id) { (P._av ||= {})[k.id] = id; if (!PORTAL_PREVIEW) try { localStorage.setItem('savatar_' + k.id, id); } catch (e) {} }
+function sAvMeHtml(k, g) {
+  if (!sAvOk()) return '';
+  const id = sAvGet(k), f = k.gender === 'f', first = String(k.name || '').split(' ')[0];
+  return `<button class="s-me" onclick="sAvPick()" aria-label="${f ? 'اختاري' : 'اختار'} صورتك"><span class="s-me-av">${id ? AV.svg(id, 60, { lvl: g.level.i, cls: 'av-live' }) : '<span class="s-av-add">＋</span>'}</span>
+    <span class="s-me-t"><b>${esc(first)}</b><small>${id ? `${g.level.icon} ${esc(g.level.name)} · ${f ? 'غيّري' : 'غيّر'} صورتك` : `${f ? 'اختاري' : 'اختار'} صورتك ✨`}</small></span></button>`;
+}
+function sAvGridHtml(k, g) {
+  const cur = sAvGet(k);
+  return `<div class="s-avg">${AV.LIST.map(a => { const open = g.level.i >= a.lvl, L = G_LEVELS[a.lvl];
+    return `<button class="s-avc${cur === a.id ? ' on' : ''}${open ? '' : ' lock'}" onclick="sAvChoose(${jsq(a.id)})" aria-label="${a.kind} ${a.name}${open ? '' : ' (مقفول)'}">${AV.svg(a.id, 64)}${open ? '' : '<i class="s-avl">🔒</i>'}<b>${a.name}</b><small>${open ? a.kind : `${L[2]} ${L[1]}`}</small></button>`; }).join('')}</div>`;
+}
+function sAvCardHtml(k, g) {
+  if (!sAvOk()) return '';
+  const n = AV.LIST.filter(a => g.level.i >= a.lvl).length;
+  return `<div class="s-card s-avcard"><div class="l-card-h"><b>🎭 صورتي</b><span class="sub small">${n} من ${AV.LIST.length} مفتوحين</span></div>${sAvGridHtml(k, g)}
+    <div class="sub small mt">كل مستوى جديد بيفتحلك شخصية جديدة، وإطار صورتك بيتغيّر معاه 👑</div></div>`;
+}
+function sAvPick() {
+  const k = P.data.kids[0]; if (!k || !sAvOk()) return; const g = pGame(k.id), f = k.gender === 'f';
+  openModal(f ? 'اختاري صورتك 🎭' : 'اختار صورتك 🎭', `<p class="sub small" style="margin:0 0 10px">${f ? 'دوسي' : 'دوس'} على الشخصية اللي ${f ? 'تحبيها' : 'تحبها'}. المقفولة بتتفتح مع المستويات.</p>${sAvGridHtml(k, g)}`);
+  sChime('tap');
+}
+function sAvChoose(id) {
+  const k = P.data.kids[0], a = sAvOk() && AV.LIST.find(x => x.id === id); if (!k || !a) return;
+  const g = pGame(k.id), f = k.gender === 'f';
+  if (g.level.i < a.lvl) { const L = G_LEVELS[a.lvl]; sChime('tap'); return showToast(`🔒 «${a.name}» بيتفتح في مستوى ${L[1]} ${L[2]} — فاضل ${fmt(Math.max(0, L[0] - g.xp))} نقطة`); }
+  sAvSet(k, id); closeModal(); sChime('win'); parentRender();
+  showToast(`${a.name} بقى صورتك ✨`);
 }
 function sTabHead(ic, title, sub, mood) {
   return `<div class="s-thead"><div class="s-thead-m">${sMascot(64, mood)}</div><div><b><span class="s-thead-ic">${ic}</span> ${title}</b><div class="sub small">${sub}</div></div></div>`;
@@ -881,9 +921,9 @@ function sHwRecStop() { const R = window._srec; if (!R?.mr) return; clearInterva
 function sHwRecClose() { const R = window._srec; if (R) { clearInterval(R.timer); try { R.mr?.state === 'recording' && R.mr.stop(); } catch (e) {} R.stream?.getTracks().forEach(t => t.stop()); } window._srec = null; const el = document.getElementById('s-hw-rec'); if (el) el.classList.add('hidden'); document.body.style.overflow = ''; }
 function sHwRecSend() { const R = window._srec; if (!R?.blob) return; const { sid, blob } = R; sHwRecClose(); sHwUpload(sid, [blob]); }
 /* 🎯 التمرين نفسه (كل أنواع الأسئلة) والمراجعة والألعاب في learn.js */
-function sCelebrate({ title, sub, kind }) {
+function sCelebrate({ title, sub, kind, big }) {
   if (typeof tCelebrate !== 'function') return;
-  tCelebrate({ big: sMascot(120, 'sq-happy'), title, sub, btn: 'يا سلام 🎉' });
+  tCelebrate({ big: big || sMascot(120, 'sq-happy'), title, sub, btn: 'يا سلام 🎉' });
   const b = document.querySelector('#t-cel .t-cel-btn'); if (b) b.addEventListener('click', () => sChime(kind || 'win'), { once: true });
   document.getElementById('t-cel')?.addEventListener('click', () => sChime(kind || 'win'), { once: true });
 }
