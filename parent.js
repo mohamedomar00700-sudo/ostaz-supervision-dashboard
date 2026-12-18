@@ -157,10 +157,11 @@ function pSessCard(s, opts = {}) {
       <div class="sub small">مع ${esc(s.tutor_name || 'المعلم/ة')} · ${pDur(s.duration_minutes)}${s.group_name ? ' · 👥 ' + esc(s.group_name) : ''}</div></div>
       <div class="p-time">${esc(fmtTime(s.scheduled_at, P.tz))}${live ? '<div class="small pos">الآن</div>' : when ? `<div class="small warn-txt">${when}</div>` : ''}</div></div>
     <div class="actions">
-      ${link && live ? `<a class="btn btn-brand sm" href="${esc(link)}" target="_blank" rel="noopener" onclick="parentAck(${id}, 'join', true)">🎥 ادخلوا الحصة</a>` : ''}
+      ${link && live ? `<a class="btn btn-brand sm" href="${esc(link)}" target="_blank" rel="noopener" onclick="parentAck(${id}, 'join', true)">🎥 ادخلوا الحصة</a>`
+        : !live && mins < 18 * 60 ? `<button class="btn btn-ghost sm" disabled>🎥 ادخلوا الحصة</button>` : ''}
       ${s.acked ? '<span class="pos small">✓ تم التأكيد</span>' : (t - now < 26 * 3600e3 ? `<button class="btn ${live || soon ? 'btn-brand' : 'btn-ghost'} sm" onclick="parentAck(${id})">✅ تم، سنحضر</button>` : '')}
       ${!live ? `<button class="btn btn-ghost sm" onclick="parentRequestForm({session:${id}, cat:'postpone'})">🗓️ طلب تغيير</button>` : ''}
-    </div></div>`;
+    </div>${(!live && mins < 18 * 60) || (live && !link) ? `<div class="sub small mt">${link ? '🔗 زرار دخول الحصة بيفتح هنا قبل الحصة بربع ساعة' : '🔗 لينك الحصة لسه مش متسجل — هيوصلكم من الإشراف قبل الحصة'}</div>` : ''}</div>`;
 }
 function pKidChips() {
   const kids = P.data.kids || []; if (kids.length < 2) return '';
