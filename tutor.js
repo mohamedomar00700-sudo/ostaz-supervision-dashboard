@@ -824,10 +824,10 @@ function tLessonPicker(R) {
   return `<div class="field t-cur"><label>📖 الدرس من كتاب الوزارة <span class="sub small">(${esc(t.title)} · ${t.done}/${t.total} اتشرحوا)</span></label>
     ${units.map(u => { const open = R.unitOpen === u.no, ls = u.lessons || [], dn = ls.filter(l => l.done).length;
       return `<div class="t-cur-unit"><button type="button" class="t-cur-uh" onclick="_tr.unitOpen=_tr.unitOpen===${u.no}?null:${u.no}; _trRender()">${open ? '▾' : '▸'} الوحدة ${u.no}: ${esc(u.title)} <span class="sub small">${dn}/${ls.length}</span></button>
-        ${open ? `<div class="chips" style="margin:6px 0 0">${ls.map(l => `<button type="button" class="chip ${R.lessons.has(l.id) ? 'active' : ''}" onclick="tLessonToggle(${jsq(l.id)})">${l.done && !R.lessons.has(l.id) ? '✓ ' : ''}${esc(l.title)}${l.kind !== 'reading' ? ` <span class="sub small">· ${esc(T_LKIND[l.kind] || '')}</span>` : ''}</button>`).join('')}</div>` : ''}</div>`; }).join('')}
+        ${open ? `<div class="chips" style="margin:6px 0 0">${ls.map(l => `<button type="button" class="chip ${R.lessons.has(l.id) ? 'active' : ''}" onclick="tLessonToggle(${jsq(l.id)})">${l.done && !R.lessons.has(l.id) ? '✓ ' : ''}${esc(l.title)}${T_LKIND[l.kind] && l.kind !== 'reading' ? ` <span class="sub small">· ${esc(T_LKIND[l.kind])}</span>` : ''}</button>`).join('')}</div>` : ''}</div>`; }).join('')}
     <div class="hint">اختاري الدرس اللي شرحتيه — ولي الأمر بيشوف ابنه وصل فين في المنهج، والتمرين بيتعمل على نفس الدرس. (✓ = اتشرح قبل كده)</div></div>`;
 }
-const T_LKIND = { reading: 'قراءة', listening: 'استماع', speaking: 'محادثة', writing: 'كتابة', grammar: 'نحو', intro: 'مدخل', lesson: '' };
+const T_LKIND = { reading: 'قراءة', listening: 'استماع', speaking: 'محادثة', writing: 'كتابة', grammar: 'نحو', intro: 'مدخل', problem: 'حل مسائل', lesson: '' };
 function tLessonToggle(id) {
   const R = window._tr; if (!R) return; R.lessons.has(id) ? R.lessons.delete(id) : R.lessons.add(id);
   const all = (R.track.units || []).flatMap(u => u.lessons || []), names = all.filter(l => R.lessons.has(l.id)).map(l => l.title);
