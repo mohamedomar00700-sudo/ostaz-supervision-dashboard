@@ -254,7 +254,7 @@ function pHome() {
   const today = up.filter(s => s !== next && pDayKey(s.scheduled_at, P.tz) === todayK);
   return `${(P.ann || []).map(a => annCardHtml(a, 'parent')).join('')}${(P.occ || []).map(o => occCardHtml(o, `parentOccSeen(${jsq(o.id)})`)).join('')}${banner}
     <div class="p-hello"><h2>أهلاً بكم 🌷</h2><div class="sub small">${esc((d.kids || []).map(k => k.name).join(' · '))}</div></div>
-    ${next ? pSessCard(next, { hero: true }) : '<div class="card empty">لا توجد حصص قادمة مسجلة حالياً.</div>'}
+    ${next ? pSessCard(next, { hero: true }) : pBackHtml()}
     ${today.length ? `<h3 class="p-day">باقي حصص اليوم</h3><div class="list">${today.map(s => pSessCard(s)).join('')}</div>` : ''}
     ${(d.kids || []).map(k => pGameCard(k, true)).filter(Boolean).length ? `<div class="g-strip">${(d.kids || []).map(k => pGameCard(k, true)).join('')}</div>` : ''}
     <div class="p-stats">
@@ -322,7 +322,19 @@ function pKids() {
 const P_SUBJ = { ar: '📖 اللغة العربية', math: '🔢 الرياضيات', en: '🔤 الإنجليزي', sci: '🔬 العلوم', isl: '🕌 التربية الإسلامية', soc: '🌍 الدراسات الاجتماعية' };
 function pCurHtml(tracks, key, kid) {
   if (!tracks || !tracks.length) return '';
-  return tracks.map(t => { const pct = t.total ? Math.round(100 * t.done / t.total) : 0, id = key + t.id, open = (P.curOpen ||= new Set()).has(id),
+  const kidId = String(key).slice(1);
+  return tracks.map(t => { if (t.locked && !kid) return pCurTeaser(t, kidId);
+    return pCurFull(t, key, kid); }).join('');
+}
+// 🔒 مادة مقفولة: تشويق + رحلة مجانية + زرار نفتحها
+function pCurTeaser(t, kidId) {
+  const nh = (t.units || []).reduce((a, u) => a + (u.lessons || []).filter(l => l.has).length, 0), nm = P_SUBJ[t.subject_key] || '';
+  return `<div class="p-cur p-tease mt"><div class="p-tease-h"><span class="p-tease-ic">🔒</span><div><b>${esc(nm)} — ${nh || t.total} رحلة لمنهج الفصل الجاي</b>
+      <div class="sub small">${t.taking ? 'بتتفتح أول ما حصص المادة دي ترجع معانا' : 'متاحة لو الابن بياخد المادة دي معانا'} · شرح بصوت صقّور + أسئلة + تحدي</div></div></div>
+    <div class="row-gap mt" style="flex-wrap:wrap">${t.sample ? `<button class="btn btn-ghost sm" onclick="pLessonOpen(${jsq(t.sample)})">🎁 جرّبوا أول رحلة مجانًا</button>` : ''}
+      <button class="btn btn-brand sm" onclick="pUnlock(${jsq(kidId)}, ${jsq(t.subject_key)}, ${t.taking ? 'true' : 'false'})">🔓 ${t.taking ? 'نرجّع حصص المادة دي' : 'نضيف المادة دي'}</button></div></div>`;
+}
+function pCurFull(t, key, kid) { return [t].map(t => { const pct = t.total ? Math.round(100 * t.done / t.total) : 0, id = key + t.id, open = (P.curOpen ||= new Set()).has(id),
       nh = (t.units || []).reduce((a, u) => a + (u.lessons || []).filter(l => l.has).length, 0);
     return `<div class="p-cur mt"><div class="p-cur-h" onclick="P.curOpen.has(${jsq(id)}) ? P.curOpen.delete(${jsq(id)}) : P.curOpen.add(${jsq(id)}); parentRender()">
         <b>${kid ? '🗺️ خريطة منهجك — ' : '🗺️ مسار المنهج — '}${esc(P_SUBJ[t.subject_key] || '')}</b><span class="sub small"> · ${esc(t.title)}</span>
@@ -681,6 +693,43 @@ function pGameCard(k, compact) {
     ${next.length ? `<div class="mt">${next.map(({ b, p }) => `<div class="g-next"><span>${b.icon}</span><div style="flex:1"><div class="small"><b>${esc(b.name)}</b> <span class="sub">— ${esc(b.desc)}</span></div><div class="p-bar thin"><span style="width:${Math.round(Math.min(1, p[0] / p[1]) * 100)}%"></span></div></div><small class="sub">${fmt(Math.floor(Math.min(p[0], p[1])))}/${p[1]}</small></div>`).join('')}</div>` : ''}
     <div class="row-gap mt" style="flex-wrap:wrap">${P.mode !== 'student' && typeof parentMonthReport === 'function' ? `<button class="btn btn-brand sm" onclick="parentMonthReport(${jsq(k.id)})">📊 تقرير الشهر</button>` : ''}<button class="btn ${P.mode !== 'student' ? 'btn-ghost' : 'btn-brand'} sm" onclick="parentCertificate(${jsq(k.id)})">📜 شهادة الشهر</button></div>
   </div>`;
+}
+
+/* ✨ مفيش حصص قادمة: نوريهم اللي مستنيهم بدل صفحة فاضية */
+function pBackHtml() {
+  const samples = Object.values(P.cur || {}).flat().filter(t => t.sample);
+  return `<div class="card p-back"><div class="p-back-h">✨ اللي مستني أولادكم مع أستاذ أونلاين</div>
+    <div class="p-back-g">
+      <div><span>🗺️</span><b>رحلات منهج المدرسة</b><small>كل درس رحلة بشرح بصوت صقّور وأسئلة وتحدي</small></div>
+      <div><span>🎯</span><b>تمرين بعد كل حصة</b><small>يحلّه الابن زي اللعبة وتشوفوا نتيجته</small></div>
+      <div><span>📝</span><b>تقرير بعد كل حصة</b><small>اتشرح إيه، والواجب، والمستوى</small></div>
+      <div><span>⏰</span><b>تذكير ورنّة</b><small>قبل كل حصة علشان محدش يفوّت</small></div>
+      <div><span>🏆</span><b>أوسمة وشهادة شهرية</b><small>تشجّع الابن يكمّل</small></div>
+      <div><span>💬</span><b>إشراف متابع</b><small>أي طلب بيوصلنا على طول</small></div></div>
+    <div class="row-gap mt" style="flex-wrap:wrap;justify-content:center">
+      <button class="btn btn-ghost" onclick="${samples.length ? `pLessonOpen(${jsq(samples[0].sample)})` : 'pDemoLesson()'}">🎁 جرّبوا رحلة مجانًا</button>
+      <button class="btn btn-brand" onclick="pUnlock(null, null, true)">📅 نحجز حصص من جديد</button></div></div>`;
+}
+async function pDemoLesson() {
+  let d; try { const r = await sb.rpc('parent_demo_lesson', { p_token: P.token }); d = r.data; } catch (e) {}
+  if (!d) return showToast('العينة مش متاحة دلوقتي', true);
+  pLessonShuffle(d); if (typeof lesStart === 'function') lesStart(d, { subj: 'sci' });
+}
+// 🔓 طلب نرجّع الحصص / نضيف مادة — بيوصل للإشراف كطلب عادي
+function pUnlock(kid, subj, taking) {
+  const k = (P.data.kids || []).find(x => x.id === kid), nm = k ? String(k.name).split(' (')[0] : '', sn = subj ? P_SUBJ[subj] || '' : '';
+  const txt = subj ? `${taking ? 'نحب نرجّع' : 'نحب نضيف'} حصص ${sn}${nm ? ` لـ ${nm}` : ''} 🌷` : 'نحب نرجّع الحصص من جديد 🌷';
+  openModal('🔓 نفتحها لكم', `<p>هنبعت للإشراف الرسالة دي، وهيتواصلوا معاكم يرتّبوا المواعيد والمعلم:</p>
+    <textarea id="pu-text" class="input" rows="3">${esc(txt)}</textarea>
+    <div class="modal-foot"><button class="btn btn-brand" id="pu-send" onclick="pUnlockSend(${jsq(kid)})">إرسال ✓</button><button class="btn btn-ghost" onclick="closeModal()">مش دلوقتي</button></div>`);
+}
+async function pUnlockSend(kid) {
+  const text = document.getElementById('pu-text').value.trim(); if (!text) return;
+  const b = document.getElementById('pu-send'); b.disabled = true;
+  try { const { data, error } = await sb.rpc('parent_request', { p_token: P.token, p_student: kid || null, p_session: null, p_category: 'other', p_text: '[🔓 طلب رجوع / إضافة مادة]\n' + text });
+    if (error) throw error; if (data) sb.functions.invoke('parent-notify', { body: { token: P.token, id: data } }).catch(() => {});
+    closeModal(); showToast('وصل طلبكم 🌷 — الإشراف هيتواصل معاكم قريب');
+  } catch (e) { b.disabled = false; showToast('حصلت مشكلة، جرّبوا تاني', true); }
 }
 
 /* 📲 لينك صفحة الابن — من صفحة الأسرة، علشان كل ابن ياخد لينكه هو بس */

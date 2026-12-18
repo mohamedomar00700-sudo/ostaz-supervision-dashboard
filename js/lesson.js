@@ -210,6 +210,7 @@ async function lesEnd() {
     <div class="sub small">${L.st ? (saved && !xp ? 'النقط بتتحسب لأول مرة في اليوم — بس كل مرة بتذاكر فيها الدرس بيثبت أكتر 🧠' : stars === 3 ? 'ماما وبابا هيشوفوا إنك خلّصت الدرس ده ⭐' : 'الغلط بيعلّم — جرّب الرحلة تاني وهتجيبها كلها 💪') : '👀 معاينة — النتيجة مش بتتسجل'}</div>
     <div class="l-end-btns"><button class="s-btn s-btn-soft" onclick="lesStart(window._lp.d, {subj: window._lp.subj, admin: window._lp.admin})">🔁 الرحلة تاني</button>
       <button class="s-btn s-btn-go" onclick="lesClose()">تمام 🎉</button></div>
+    ${lesTeaserEnd(L)}
     ${L.st ? `<button class="les-flag" onclick="pLessonFlag()">⚠️ لقيت غلط في الدرس؟ قولّنا</button>` : ''}</div>`;
   el.querySelectorAll('[data-to]').forEach((s, i) => setTimeout(() => lCountUp(s, Number(s.dataset.to)), 400 + i * 150));
   lSfx(stars === 3 ? 'level' : 'win'); if (stars >= 2) lConfetti(el.firstElementChild, stars === 3 ? 60 : 30); lHaptic([30, 40, 60]);
@@ -222,9 +223,9 @@ const LES_SUBJ_NAME = { math: 'رياضيات', sci: 'علوم', en: 'إنجلي
 function lesStudyHtml() {
   const tracks = (P.scur || []).filter(t => t.total), prac = P.practice || [];
   const pend = prac.some(x => (x.answers || []).length < (x.questions || []).length);
-  const tabs = [...(prac.length ? [{ k: 'prac', l: '🎯 تمارين حصصي', dot: pend }] : []), ...tracks.map(t => ({ k: t.id, l: `${(LES_THEME[t.subject_key] || {}).ic || '📘'} ${LES_SUBJ_NAME[t.subject_key] || t.title}` }))];
+  const tabs = [...(prac.length ? [{ k: 'prac', l: '🎯 تمارين حصصي', dot: pend }] : []), ...tracks.map(t => ({ k: t.id, l: `${t.locked ? '🔒' : (LES_THEME[t.subject_key] || {}).ic || '📘'} ${LES_SUBJ_NAME[t.subject_key] || t.title}` }))];
   if (!tabs.length) return typeof lPathHtml === 'function' ? lPathHtml() : '';
-  if (!tabs.some(x => x.k === P.sRoad)) P.sRoad = pend || !tracks.length ? tabs[0].k : tracks[0].id;
+  if (!tabs.some(x => x.k === P.sRoad)) P.sRoad = pend || !tracks.length ? tabs[0].k : (tracks.find(t => !t.locked) || tracks[0]).id;
   const sw = tabs.length > 1 ? `<div class="les-sw">${tabs.map(x => `<button class="${x.k === P.sRoad ? 'on' : ''}" onclick="P.sRoad=${jsq(x.k)}; lSfx('tap'); parentRender()">${x.l}${x.dot ? '<i></i>' : ''}</button>`).join('')}</div>` : '';
   if (P.sRoad === 'prac') return sw + (typeof lPathHtml === 'function' ? lPathHtml() : '');
   return sw + lesMapHtml(tracks.find(t => t.id === P.sRoad));
@@ -233,14 +234,14 @@ function lesMapHtml(t) {
   if (!t) return '';
   const th = LES_THEME[t.subject_key] || LES_THEME.sci, best = t.best || {}, all = (t.units || []).flatMap(u => u.lessons || []);
   const ready = all.filter(l => l.has), doneN = ready.filter(l => best[l.id] != null).length;
-  const cur = t.locked ? null : (ready.find(l => l.done && best[l.id] == null) || ready.find(l => best[l.id] == null));
+  const cur = t.locked ? ready.find(l => l.id === t.sample && best[l.id] == null) || null : (ready.find(l => l.done && best[l.id] == null) || ready.find(l => best[l.id] == null));
   const xs = [0, 46, 70, 46, 0, -46, -70, -46]; let j = 0;
-  const node = l => { const b = best[l.id], me = l === cur, st = b == null ? 0 : b >= 90 ? 3 : b >= 60 ? 2 : 1, off = xs[j++ % 8], can = l.has && !t.locked;
+  const node = l => { const b = best[l.id], me = l === cur, st = b == null ? 0 : b >= 90 ? 3 : b >= 60 ? 2 : 1, off = xs[j++ % 8], free = t.locked && l.id === t.sample, can = l.has && (!t.locked || free);
     const tapd = can ? `lSfx('tap'); pLessonOpen(${jsq(l.id)})` : t.locked ? `showToast('🔒 الرحلات بتتفتح أول ما حصص المادة دي ترجع')` : `showToast('الرحلة دي بتتجهّز وهتنزل قريب 🛠️')`;
     return `<div class="lp-row" style="--x:${off}px">
-      ${me ? `<div class="lp-tip">${l.done ? 'اتشرحت في الحصة — ذاكرها 👇' : 'رحلتك الجاية 👇'}</div>` : ''}
+      ${me ? `<div class="lp-tip">${free ? 'رحلة مجانية 🎁 جرّبها' : l.done ? 'اتشرحت في الحصة — ذاكرها 👇' : 'رحلتك الجاية 👇'}</div>` : ''}
       <button class="lp-node ${st ? 'done' : can ? 'open' : 'lock'} ${me ? 'cur' : ''} ${st === 3 ? 'gold' : ''}" onclick="${tapd}" aria-label="${esc(l.title)}">
-        ${me ? '<i class="lp-ring"></i>' : ''}<span class="lp-ic">${st ? (st === 3 ? '👑' : '✓') : can ? (me ? '★' : th.ic) : t.locked ? '🔒' : '🔜'}</span>
+        ${me ? '<i class="lp-ring"></i>' : ''}<span class="lp-ic">${st ? (st === 3 ? '👑' : '✓') : free ? '🎁' : can ? (me ? '★' : th.ic) : t.locked ? '🔒' : '🔜'}</span>
         ${st ? `<span class="lp-stars">${'<b>★</b>'.repeat(st)}${'<b class="o">★</b>'.repeat(3 - st)}</span>` : ''}</button>
       ${me ? `<span class="lp-mascot">${sMascot(70, 'sq-wave')}</span>` : ''}
       <div class="lp-lbl"><b dir="auto">${esc(l.title)}</b><small>${l.done ? '✅ اتشرح في الحصة' : can ? '' : t.locked ? '' : 'قريباً'}</small></div></div>`; };
@@ -250,6 +251,17 @@ function lesMapHtml(t) {
       ${ls.map(node).join('')}
       <div class="lp-row" style="--x:${xs[j++ % 8]}px"><div class="lp-node trophy ${won ? 'won' : ''}" onclick="lSfx('${won ? 'win' : 'tap'}'); showToast(${jsq(won ? 'كسبت كاس الوحدة دي 🏆' : 'خلّص رحلات الوحدة دي (2 نجمة على الأقل) وتكسب الكاس 🏆')})"><span class="lp-ic">🏆</span></div></div></div>`; }).join('');
   return `<div class="s-card lp les-map ${th.sky}-soft"><div class="l-card-h"><b>${th.ic} ${esc(th.world)}</b><span class="sub small">${doneN}/${ready.length || all.length} رحلات</span></div>
-    ${t.locked ? `<div class="p-cur-lock small">🔒 الرحلات بتتفتح أول ما حصص المادة دي ترجع معانا</div>` : `<div class="l-pbar"><span style="width:${ready.length ? Math.round(doneN / ready.length * 100) : 0}%"></span><em>${ready.length ? (doneN === ready.length ? 'خلّصت كل الرحلات 🎉' : `كل رحلة: شرح بصوت صقّور + أسئلة سريعة + تحدي ⚡`) : 'الرحلات بتتجهّز وهتنزل قريب 🛠️'}</em></div>`}
+    ${t.locked ? `<div class="p-cur-lock small">${t.taking ? '🔒 باقي الرحلات بتتفتح أول ما حصص المادة دي ترجع — قول لبابا وماما 🙂' : '🔒 المادة دي لسه مش معاك في الأكاديمية — جرّب الرحلة المجانية 🎁 ولو عجبتك قول لبابا وماما'}</div>` : `<div class="l-pbar"><span style="width:${ready.length ? Math.round(doneN / ready.length * 100) : 0}%"></span><em>${ready.length ? (doneN === ready.length ? 'خلّصت كل الرحلات 🎉' : `كل رحلة: شرح بصوت صقّور + أسئلة سريعة + تحدي ⚡`) : 'الرحلات بتتجهّز وهتنزل قريب 🛠️'}</em></div>`}
     <div class="lp-path">${html}</div></div>`;
+}
+
+// 🎁 بعد الرحلة المجانية: دعوة لطيفة للاشتراك
+function lesTeaserEnd(L) {
+  const all = [...(P.scur || []), ...Object.entries(P.cur || {}).flatMap(([kid, ts]) => ts.map(t => ({ ...t, kid })))];
+  const t = all.find(x => x.locked && x.sample === L.d.id);
+  if (!t && !L.d.demo) return '';
+  const nh = t ? (t.units || []).reduce((a, u) => a + (u.lessons || []).filter(l => l.has).length, 0) : 0;
+  if (L.st) return `<div class="les-cta">🎁 دي كانت رحلة مجانية!${nh ? ` فيه <b>${nh - 1}</b> رحلة تانية مستنياك` : ''} — قول لبابا وماما يفتحوها لك 🔓</div>`;
+  return `<div class="les-cta">🎁 دي كانت رحلة مجانية من ${nh ? `<b>${nh}</b> رحلة` : 'رحلات منهج المدرسة'} — مع الحصص بتتفتح كلها، ومعاها تمرين بعد كل حصة وتقرير المعلم.
+    <button class="s-btn s-btn-go" style="margin-top:10px;width:100%" onclick="lesClose(); setTimeout(() => pUnlock(${jsq(t?.kid || null)}, ${jsq(t?.subject_key || null)}, ${t?.taking ? 'true' : 'false'}), 250)">🔓 عايزين نفتحها</button></div>`;
 }

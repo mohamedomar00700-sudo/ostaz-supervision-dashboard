@@ -1490,3 +1490,12 @@ body:has(.cert-ov) .toast{z-index:10060}
 .les-sw button i{position:absolute;top:-4px;inset-inline-end:-4px;width:12px;height:12px;border-radius:50%;background:#ff4b4b;border:2px solid #fff}
 .lp-node.lock{background:#e5e7eb;box-shadow:0 6px 0 #cbd5e1;filter:grayscale(.4)}
 .les-map .lp-lbl b{unicode-bidi:plaintext}
+
+.p-tease{background:linear-gradient(135deg,#f8fafc,#eef2ff);border:2px dashed #c7d2fe}
+.p-tease-h{display:flex;gap:10px;align-items:flex-start}.p-tease-ic{font-size:26px}
+.p-back{text-align:center;background:linear-gradient(160deg,#eff6ff,#fdf4ff)}
+.p-back-h{font-weight:800;font-size:18px;margin-bottom:10px}
+.p-back-g{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;text-align:start}
+.p-back-g div{background:#fff;border-radius:14px;padding:10px;box-shadow:0 2px 0 #e5e7eb}
+.p-back-g span{font-size:22px;display:block}.p-back-g b{display:block;font-size:14px}.p-back-g small{color:#64748b;font-size:12px}
+.les-cta{margin-top:14px;background:#fff7d6;border:2px solid #fde68a;border-radius:16px;padding:12px;font-weight:600;line-height:1.7}
