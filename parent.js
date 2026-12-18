@@ -28,7 +28,7 @@ function parentManifest(token) {
 }
 
 /* 👁 وضع المعاينة (?pv=1 من لوحة الإشراف): نفس التجربة بالظبط، بس مفيش أي حاجة بتتسجل ولا "آخر فتح" بيتغير */
-const PV_READ = new Set(['student_demo_lesson', 'parent_demo_lesson', 'parent_kid_links', 'parent_curriculum', 'student_curriculum', 'student_lesson', 'parent_lesson', 'parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework', 'student_activity', 'parent_activity']);
+const PV_READ = new Set(['student_demo_lesson', 'parent_demo_lesson', 'parent_kid_links', 'parent_curriculum', 'student_curriculum', 'student_lesson', 'parent_lesson', 'parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework', 'student_activity', 'parent_activity', 'student_house']);
 function portalPreviewGuard() {
   if (!PORTAL_PREVIEW || window._pvOn) return; window._pvOn = true;
   const rpc = sb.rpc.bind(sb);
@@ -776,6 +776,7 @@ async function studentRefresh() {
     try { const hw = await sb.rpc('student_hw', { p_token: P.token }); P.hw = hw.data || []; } catch (e) { P.hw = []; }
     try { const ac = await sb.rpc('student_activity', { p_token: P.token }); P.act = ac.data || { log: [], ans: [] }; } catch (e) { P.act = { log: [], ans: [] }; }
     try { const cu = await sb.rpc('student_curriculum', { p_token: P.token }); P.scur = cu.data || []; } catch (e) { P.scur = []; }
+    try { const ho = await sb.rpc('student_house', { p_token: P.token }); P.house = ho.data || []; } catch (e) { P.house = []; }
     document.getElementById('parent-family').textContent = data.kids[0]?.name || '';
     parentRender();
     sWhoCheck(data.kids[0]?.name);
@@ -870,6 +871,7 @@ function sHome() {
       <div class="s-stat badge" onclick="sTab('prizes')"><span>🏅</span><b>${has('lAllBadges') ? lAllBadges(k.id, g).filter(b => b.earned).length : earned.length}</b><small>وسام</small></div>
     </div>
     ${has('lQuestsHtml') ? lQuestsHtml() : ''}
+    ${has('hsCardHtml') ? hsCardHtml() : ''}
     ${!pUpcoming().length && has('sBackHtml') ? sBackHtml() : hero}
     ${sPracticeHtml('open')}
     ${sHwHtml(hw, 'todo')}
