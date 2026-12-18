@@ -69,12 +69,24 @@ function lesStart(d, opt = {}) {
   lesRender();
 }
 function lesClose() {
-  try { speechSynthesis?.cancel(); } catch (e) {}
+  lesStopAudio();
   document.getElementById('les')?.remove(); document.body.style.overflow = ''; window._lp = null;
   if (P.mode === 'student' && typeof studentRefresh === 'function') studentRefresh(); else if (typeof parentRender === 'function' && document.getElementById('view-parent') && !document.getElementById('view-parent').classList.contains('hidden')) parentRender();
 }
 const lesDir = L => L.d.lang === 'en' ? 'ltr' : 'rtl';
-const lesSayTxt = s => String(s || '').replace(/[•→↔✓✗⚡🔊]/g, ' ').replace(/\s+/g, ' ');
+const lesSayTxt = s => String(s || '').replace(/[•→↔✓✗⚡🔊]/g, ' ').replace(/\s+/g, ' ').trim();
+// بصمة الجملة — نفس الحساب اللي في السيرفر (lesson-voice) علشان نلاقي ملف الصوت بتاعها
+const lesKey = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
+// 🎙️ لو الجملة ليها صوت بشري متسجّل → نشغّله (أوضح بكتير، وبيشتغل والموبايل صامت)
+function lesTryAudio(text) {
+  const L = window._lp, t = lesSayTxt(text); if (!L || !t || !(L.d.audio || []).length) return false;
+  const k = lesKey(t); if (!L.d.audio.includes(k)) return false;
+  try { window.speechSynthesis?.cancel(); } catch (e) {}
+  const a = window._lesAud ||= new Audio(); try { a.pause(); } catch (e) {}
+  a.src = `${SUPABASE_URL}/storage/v1/object/public/lesson-audio/${L.d.id}/${k}.mp3`; a.playbackRate = 1;
+  const p = a.play(); if (p && p.catch) p.catch(() => {}); window._lesVoiceOk = true; return true;
+}
+function lesStopAudio() { try { window._lesAud?.pause(); } catch (e) {} try { window.speechSynthesis?.cancel(); } catch (e) {} }
 // 🔊 صوت صقّور — متظبط للآيفون: لازم يبدأ من ضغطة إيد، وما ينفعش نوقف ونبدأ في نفس اللحظة
 function lesSpeak(text) {
   const ss = window.speechSynthesis; if (!ss || !text) return;
@@ -88,7 +100,7 @@ function lesSpeak(text) {
       showToast(vs.length && !v && !en ? '🔇 الموبايل مفيهوش صوت عربي — من الإعدادات ← تسهيلات الاستخدام ← المحتوى المنطوق ← الأصوات ضيف العربي' : '🔇 لو صوت صقّور مش طالع: اتأكد إن الموبايل مش على الصامت وإن الصوت عالي'); } }, 2500); };
   if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(go, 120); } else go();
 }
-function lesNarrate(text) { if (lesVoiceOn()) lesSpeak(lesSayTxt(text)); }
+function lesNarrate(text) { if (!lesVoiceOn()) return; if (!lesTryAudio(text)) lesSpeak(lesSayTxt(text)); }
 
 // شريط الرحلة: نقطة لكل محطة
 function lesPath(L) {
@@ -97,7 +109,7 @@ function lesPath(L) {
 }
 function lesTop(L) {
   return `<div class="les-top"><button class="les-x" onclick="lesClose()" aria-label="إغلاق">✕</button>${lesPath(L)}
-    <button class="les-vo ${lesVoiceOn() ? 'on' : ''}" onclick="lesVoiceOn(!lesVoiceOn()); this.classList.toggle('on', lesVoiceOn()); this.textContent = lesVoiceOn() ? '🔊' : '🔇'; try{speechSynthesis.cancel()}catch(e){}; if (lesVoiceOn()) lesSpeak('أنا معاك')" title="صوت صقّور">${lesVoiceOn() ? '🔊' : '🔇'}</button>
+    <button class="les-vo ${lesVoiceOn() ? 'on' : ''}" onclick="lesVoiceOn(!lesVoiceOn()); this.classList.toggle('on', lesVoiceOn()); this.textContent = lesVoiceOn() ? '🔊' : '🔇'; lesStopAudio(); if (lesVoiceOn()) lesSpeak('أنا معاك')" title="صوت صقّور">${lesVoiceOn() ? '🔊' : '🔇'}</button>
     <span class="les-xp">⚡<b>${L.xp}</b></span></div>`;
 }
 
@@ -183,7 +195,7 @@ function lesPick(k) {
 }
 // 👾 التحدي الأخير — على محرك التمرين بتاع التطبيق (كومبو، شرارات، وصّل…)
 function lesBoss(s) {
-  const L = window._lp; try { speechSynthesis?.cancel(); } catch (e) {}
+  const L = window._lp; lesStopAudio();
   const set = { id: 'les:' + L.d.id, title: L.d.title, questions: s.qs };
   window._sq = { mode: 'lesson', items: s.qs.map((_, qi) => ({ set, qi })), i: 0, combo: 0, best: 0, ok: 0, n: 0, t0: Date.now(), sel: null, wrong: [] };
   document.getElementById('les').style.display = 'none';
@@ -200,7 +212,7 @@ async function lesBossDone(st) {
 }
 async function lesEnd() {
   const L = window._lp, el = document.getElementById('les'); if (!L || !el) return;
-  try { speechSynthesis?.cancel(); } catch (e) {}
+  lesStopAudio();
   const total = L.n || 1, pct = Math.round(100 * L.ok / total), stars = pct >= 90 ? 3 : pct >= 60 ? 2 : 1;
   let xp = 0, saved = false;
   if (L.st && !PORTAL_PREVIEW && !L.saved) {
