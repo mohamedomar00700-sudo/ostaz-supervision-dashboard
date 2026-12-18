@@ -89,7 +89,7 @@ function lesTryAudio(text) {
   const k = lesKey(t), gh = window._lesVoices?.has(k), sb = (L.d.audio || []).includes(k); if (!gh && !sb) return false;
   try { window.speechSynthesis?.cancel(); } catch (e) {}
   const a = window._lesAud ||= new Audio(); try { a.pause(); } catch (e) {}
-  a.src = gh ? `audio/v/${k}.mp3` : `${SUPABASE_URL}/storage/v1/object/public/lesson-audio/${L.d.id}/${k}.mp3`; a.playbackRate = 1;
+  a.src = gh ? `audio/v/${k}.mp3` : `${SUPABASE_URL}/storage/v1/object/public/lesson-audio/v/${k}.mp3`; a.playbackRate = 1;
   const p = a.play(); if (p && p.catch) p.catch(() => {}); window._lesVoiceOk = true; return true;
 }
 function lesStopAudio() { try { window._lesAud?.pause(); } catch (e) {} try { window.speechSynthesis?.cancel(); } catch (e) {} }

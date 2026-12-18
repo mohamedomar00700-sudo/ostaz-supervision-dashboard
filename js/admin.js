@@ -1399,7 +1399,10 @@ async function openCurriculum(trackId) {
   if (!state.curAdmin || !trackId) { const { data, error } = await sb.rpc('admin_curriculum'); if (error) return showToast('مش قادر أجيب المناهج دلوقتي', true); state.curAdmin = data || []; }
   const T = state.curAdmin;
   if (!trackId) {
-    return openModal('📚 المناهج', `<p class="sub small">دي المناهج اللي متسجلة على السيستم للفصل الجاي. الطالب بيشوف منهج مادته تلقائياً لو عنده حصص فيها، والمعلم بيعلّم على الدروس اللي شرحها في تقرير الحصة.</p>
+    const vs = await sb.rpc('admin_voice_stats').then(r => r.data).catch(() => null);
+    return openModal('📚 المناهج', `${vs ? `<div class="card item"><div class="item-head"><div><b>🔊 صوت صقّور</b><div class="sub small">${vs.clips ? `${vs.clips} جملة متسجلة بصوت بشري · ${vs.lessons} من ${vs.total_lessons} درس` : 'لسه مفيش أصوات متسجلة — الرحلات شغالة بصوت الموبايل'}</div></div>
+        <button class="btn btn-brand sm" onclick="openVoiceGen()">ولّد الأصوات</button></div></div>` : ''}
+      <p class="sub small">دي المناهج اللي متسجلة على السيستم للفصل الجاي. الطالب بيشوف منهج مادته تلقائياً لو عنده حصص فيها، والمعلم بيعلّم على الدروس اللي شرحها في تقرير الحصة.</p>
       ${T.map(t => { const nh = (t.units || []).reduce((a, u) => a + (u.lessons || []).filter(l => l.has).length, 0);
         return `<div class="card mt" style="cursor:pointer" onclick="openCurriculum(${jsq(t.id)})">
           <b>${esc(CUR_SUBJ[t.subject_key] || t.subject_key)} — الصف ${esc(String(t.grade))}${t.level === 'advanced' ? ' متقدم' : t.level === 'general' ? ' عام' : ''}</b> <span class="sub small">· ${esc(t.title)}</span>
@@ -1420,4 +1423,16 @@ async function aLessonOpen(id) {
   pLessonShuffle(d); window._les = { d, i: -1, score: 0, wrong: [], picked: null, st: false, admin: true };
   closeModal(); const t = (state.curAdmin || []).find(x => (x.units || []).some(u => (u.lessons || []).some(l => l.id === id)));
   lesStart(d, { admin: true, subj: t?.subject_key });
+}
+
+// 🔊 توليد صوت صقّور: كود مؤقت (24 ساعة) + ملف Colab بيولّد الأصوات ويرفعها
+async function openVoiceGen() {
+  const { data } = await sb.rpc('admin_voice_code'); if (!data?.code) return showToast('مش قادر أعمل كود دلوقتي', true);
+  const colab = 'https://colab.research.google.com/github/mohamedomar00700-sudo/ostaz-supervision-dashboard/blob/main/scripts/saqqour-voices.ipynb';
+  openModal('🔊 توليد صوت صقّور', `<ol class="small" style="line-height:2">
+      <li>انسخ الكود ده: <b dir="ltr" style="font-size:18px;letter-spacing:1px">${esc(data.code)}</b> <button class="btn btn-ghost sm" onclick="copyText(${jsq(data.code)}, 'اتنسخ ✓')">📋 نسخ</button></li>
+      <li>افتح <a href="${colab}" target="_blank" rel="noopener"><b>ملف Colab</b></a> وادخل بحساب جوجل بتاعك.</li>
+      <li>الزق الكود في خانة <b>CODE</b> ودوس ▶️ (لو سألك «Run anyway» دوس عليها).</li>
+      <li>سيبه يشتغل (حوالي 10–20 دقيقة) لحد ما يكتب «🎉 خلصت». لو وقف، دوس ▶️ تاني وهيكمّل.</li></ol>
+    <p class="sub small">الكود صالح 24 ساعة بس، ومحدش يقدر يرفع بيه غير أصوات جمل الرحلات نفسها.</p>`);
 }
