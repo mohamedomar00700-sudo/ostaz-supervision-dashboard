@@ -342,7 +342,7 @@ Deno.serve(async (req) => {
         const subs = await subsOf(tu.user_id); if (!subs.length) continue;
         nagReport.push(await pushToSubs(subs as Sub[], {
           title: list.length === 1 ? `📝 صباح الخير — فاضل تقرير حصة ${who(list[0])}` : `📝 صباح الخير — فاضل ${list.length} تقارير حصص`,
-          body: list.slice(0, 5).map((s: any) => `• ${who(s)} — ${dayTime(s.scheduled_at)}`).join('\n') + '\nافتحي البوابة واكتبيهم 🙏',
+          body: list.slice(0, 5).map((s: any) => `• ${who(s)} — ${dayTime(s.scheduled_at)}`).join('\n') + '\n' + tg(tu, 'افتحي البوابة واكتبيهم 🙏', 'افتح البوابة واكتبهم 🙏'),
           tag: `t:repday:${tid}`, url: list.length === 1 ? `./?rep=${list[0].id}` : './', requireInteraction: true,
         }, vapid));
       }
@@ -424,7 +424,7 @@ ${acked ? 'نتمنى لكم حصة موفقة 🌟' : 'اضغطوا «تم» ل
           const sig = await ackSig(S.cron_secret, `${s0.id}|tutor|${s0.tutor_id}`);
           ackReport.push(await pushToSubs(tsubs as Sub[], {
             title: rn === 0 ? `⏰ حصتك بعد ${mins} دقيقة — ${cairoTime(s0.scheduled_at)}` : m > 0.5 ? `🔔 تذكير: حصتك بعد ${mins} دقايق` : `🔴 حصتك بدأت — ${cairoTime(s0.scheduled_at)}`,
-            body: `${names}${s0.subject ? ' — ' + s0.subject : ''}${s0.kind === 'trial' ? '\n🧪 حصة تجريبية لطالب جديد' : ''}\n${acked ? (link ? 'دوسي هنا وادخلي الحصة 🎥' : '') : 'دوسي «تمام» علشان التذكير يقف'}`,
+            body: `${names}${s0.subject ? ' — ' + s0.subject : ''}${s0.kind === 'trial' ? '\n🧪 حصة تجريبية لطالب جديد' : ''}\n${acked ? (link ? tg(tu, 'دوسي هنا وادخلي الحصة 🎥', 'دوس هنا وادخل الحصة 🎥') : '') : tg(tu, 'دوسي «تمام» علشان التذكير يقف', 'دوس «تمام» علشان التذكير يقف')}`,
             tag: `t:${s0.id}:rem`, url: link || './', requireInteraction: !acked,
             actions: acked ? undefined : [{ action: 'ack', title: '✅ تمام' }],
             ack: acked ? undefined : { url: FN_URL, body: { action: 'ack', s: s0.id, p: 'tutor', id: s0.tutor_id, sig } },
@@ -485,7 +485,7 @@ ${acked ? 'نتمنى لكم حصة موفقة 🌟' : 'اضغطوا «تم» ل
   const tutIds = [...new Set(claimed.map((c: any) => byId[c.session_id].tutor_id))];
   const [{ data: students }, { data: tutors }, { data: supervisors }] = await Promise.all([
     admin.from('students').select('id,name,family_id,families(name)').in('id', stuIds),
-    admin.from('tutors').select('id,name,user_id').in('id', tutIds),
+    admin.from('tutors').select('id,name,user_id,gender').in('id', tutIds),
     admin.from('supervisors').select('id').eq('active', true),
   ]);
   const activeIds = (supervisors || []).map((s: any) => s.id);
@@ -530,7 +530,7 @@ ${acked ? 'نتمنى لكم حصة موفقة 🌟' : 'اضغطوا «تم» ل
       if (tsubs?.length) {
         const names = s.group_key ? `👥 ${s.group_name || 'مجموعة'}` : (st?.name || 'الطالب');
         tutorPush = await pushToSubs(tsubs as Sub[], {
-          title: `📝 حصة ${names} خلصت — اكتبي التقرير`,
+          title: `📝 حصة ${names} خلصت — ${tg(tu, 'اكتبي', 'اكتب')} التقرير`,
           body: `${s.subject ? s.subject + ' · ' : ''}دقيقة واحدة: الطالب حضر؟ اتشرح إيه؟ والواجب.\nالإشراف بيبعته لولي الأمر.`,
           tag: `t:${s.id}:rep`, url: `./?rep=${s.id}`, requireInteraction: true,
         }, vapid);

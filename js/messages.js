@@ -314,7 +314,7 @@ function renderAttention() {
   if (sa) items.push(`<button class="att" onclick="openSelfAdded()">📌 <b>${sa}</b> ${sa === 1 ? 'حصة سجلها معلم' : 'حصص سجلها المعلمين'} بنفسهم — راجعها</button>`);
   if (pc) items.push(`<button class="att att-warn" onclick="openClaims()">💳 <b>${pc}</b> ${pc === 1 ? 'دفعة مستنية تأكيد' : 'دفعات مستنية تأكيد'} — ولي الأمر رفع إيصال</button>`);
   const mr = (state.missingReports || []).length;
-  if (mr) items.push(`<button class="att att-warn" onclick="openMissingReports()">⏳ <b>${mr}</b> ${mr === 1 ? 'حصة لسه مالهاش تقرير' : 'حصص لسه مالهاش تقرير'} من المعلمة</button>`);
+  if (mr) items.push(`<button class="att att-warn" onclick="openMissingReports()">⏳ <b>${mr}</b> ${mr === 1 ? 'حصة لسه مالهاش تقرير' : 'حصص لسه مالهاش تقرير'}</button>`);
   const _ls = allLoadedSessions();
   const nr = (state.reports || []).filter(r => !r.sent_at || _ls.some(x => (x.id === r.session_id || (r.group_key && x.group_key === r.group_key)) && (x.status === 'scheduled' || x.status === 'in_progress'))).length;
   const rb = document.getElementById('btn-reports'); if (rb) { rb.textContent = nr ? `📝 التقارير (${nr} جديد)` : '📝 التقارير'; rb.classList.toggle('btn-brand', !!nr); rb.classList.toggle('btn-ghost', !nr); }
@@ -498,7 +498,7 @@ function familyDayMessage(fam, list) {
 
 ${lines}
 
-برجاء الدخول قبل الموعد بدقيقتين 🙏 ولو فيه أي اعتذار أو تعديل بلّغونا هنا بدري عشان نرتّب مع المعلمة.
+برجاء الدخول قبل الموعد بدقيقتين 🙏 ولو فيه أي اعتذار أو تعديل بلّغونا هنا بدري عشان نلحق نرتّب.
 ${SIGN_F}`;
 }
 function openFamilyDaySchedules() {
