@@ -156,14 +156,15 @@ async function tutorRefresh() {
   if (T.preview) {
     try {
       const now = new Date(); const from = new Date(now.getFullYear(), now.getMonth(), now.getDate()); const mr = tMonthRange(T.month);
-      const [w, m, po] = await Promise.all([tutorPreviewRows(new Date(from.getTime() - 7 * 864e5), new Date(from.getTime() + 8 * 864e5)), tutorPreviewRows(mr.from, mr.to),
-        q(sb.from('tutor_payouts').select('*').eq('tutor_id', T.preview).eq('paid', true).order('paid_at', { ascending: false }))]);
-      T.week = w; T.monthRows = m;
+      const [w, m, po, hs] = await Promise.all([tutorPreviewRows(new Date(from.getTime() - 7 * 864e5), new Date(from.getTime() + 8 * 864e5)), tutorPreviewRows(mr.from, mr.to),
+        q(sb.from('tutor_payouts').select('*').eq('tutor_id', T.preview).eq('paid', true).order('paid_at', { ascending: false })),
+        tutorPreviewRows(new Date(from.getTime() - 45 * 864e5), from).catch(() => [])]);
+      T.week = w; T.monthRows = m; T.hist = hs;
       try { const rq = await q(sb.from('tutor_requests').select('*').eq('tutor_id', T.preview).order('created_at', { ascending: false }).limit(20));
         T.requests = rq.map(r => ({ ...r, student_name: byId(state.students, r.student_id)?.name || (r.kind === 'new_student' ? r.old_value : r.new_value), session_at: (w.concat(m).find(x => x.id === r.session_id) || {}).scheduled_at })); } catch (e) { T.requests = []; }
       T.payouts = po.map(p => ({ ...p, paid_at: p.paid_at || p.created_at }));
       try { const nowI = new Date().toISOString(); T.occ = await q(sb.from('occasions').select('*').eq('target', 'tutor').eq('tutor_id', T.preview).is('seen_at', null).lte('show_from', nowI).gte('show_until', nowI).order('created_at', { ascending: false }).limit(3)); } catch (e) { T.occ = []; }
-      try { T.reports = await q(sb.from('session_reports').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 40 * 864e5).toISOString())); } catch (e) { T.reports = []; }
+      try { T.reports = await q(sb.from('session_reports').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 46 * 864e5).toISOString())); } catch (e) { T.reports = []; }
       T.students = (await tPreviewStudents())
         .sort((a, b) => (a.student_name || '').localeCompare(b.student_name || '', 'ar'));
       try { const ns = await q(sb.from('tutor_nudges').select('*').eq('tutor_id', T.preview).gte('created_at', new Date(Date.now() - 21 * 864e5).toISOString()).order('created_at', { ascending: false }).limit(20));
@@ -172,6 +173,7 @@ async function tutorRefresh() {
       try { T.monthAcks = await q(sb.from('tutor_month_acks').select('*').eq('tutor_id', T.preview)); } catch (e) { T.monthAcks = []; }
       await tPreviewPracticeHw();
       await tAvailLoad();
+      T._insStamp = Date.now();
       tutorRender();
     } catch (e) { showToast(dbError(e), true); }
     return;
@@ -191,7 +193,9 @@ async function tutorRefresh() {
     const enfix = r => { const en = / · EN$/.test(r.grade || ''); return { ...r, en, grade: (r.grade || '').replace(/ · EN$/, '') }; };
     T.week = a.data.map(enfix); T.students = b.data.map(enfix); T.payouts = c.data; T.monthRows = d.data.map(enfix);
     await Promise.all([tAttachFamily(T.week, new Date(from.getTime() - 7 * 864e5), to), tAttachFamily(T.monthRows, mr.from, mr.to)]);
-    try { const rr = await sb.rpc('tutor_reports_mine', { p_from: new Date(from.getTime() - 40 * 864e5).toISOString(), p_to: to.toISOString() }); T.reports = rr.data || []; } catch (e) { T.reports = []; }
+    try { const rr = await sb.rpc('tutor_reports_mine', { p_from: new Date(from.getTime() - 45 * 864e5).toISOString(), p_to: to.toISOString() }); T.reports = rr.data || []; } catch (e) { T.reports = []; }
+    // 📂 ملف الطالب: حصص آخر 45 يوم (عشان آخر تقرير ومستوى كل طالب قبل حصته)
+    try { const hs = await sb.rpc('tutor_sessions', { p_from: new Date(from.getTime() - 45 * 864e5).toISOString(), p_to: from.toISOString() }); T.hist = (hs.data || []).map(enfix); } catch (e) { T.hist = []; }
     try { const soonIds = T.week.filter(r => r.status === 'scheduled' && new Date(r.scheduled_at).getTime() > Date.now() - 3 * 3600e3).map(r => r.id);
       T.acks = new Set(soonIds.length ? (await q(sb.from('session_acks').select('session_id').eq('party', 'tutor').in('session_id', soonIds))).map(a => a.session_id) : []); } catch (e) { T.acks = new Set(); }
     try { const nn = await sb.rpc('tutor_nudges_mine'); T.nudges = nn.data || []; } catch (e) { T.nudges = []; }
@@ -201,6 +205,7 @@ async function tutorRefresh() {
     try { const hw = await sb.rpc('tutor_hw_mine'); T.hw = hw.data || []; } catch (e) { T.hw = []; }
     try { T.monthAcks = await q(sb.from('tutor_month_acks').select('*').eq('tutor_id', T.me.id)); } catch (e) { T.monthAcks = []; }
     await tAvailLoad();
+    T._insStamp = Date.now();
     tutorRender();
     tutorReportPrompt();
     tutorBadge();
@@ -254,6 +259,7 @@ function tutorSessionCard(s, compact) {
       ${s.self_added && !s.reviewed && !tCancelled(s) ? `<div class="sub small mt">📌 إنتي اللي سجلتيها — الإشراف هيراجعها${s.status === 'scheduled' && !T.preview ? ` · <a href="#" onclick="event.preventDefault(); tutorSessionRemove(${jsq(s.id)})">شيليها لو اتسجلت غلط</a>` : ''}</div>` : ''}
       ${!tCancelled(s) && s.status !== 'done' ? `<div class="actions">
         ${tRepBtn(s)}
+        ${!s.group_key && !s.family_block && typeof tStudentFile === 'function' ? `<button class="btn btn-ghost sm" onclick="tStudentFile(${jsq(s.student_id)})">📂 الملف</button>` : ''}
         ${!tPendingFor(s) ? `<button class="btn btn-ghost sm" onclick="tutorRequest(${jsq(s.id)})">✏️ طلب تغيير</button>` : ''}
         ${!T.preview && start - now < 26 * 3600e3 && now < end ? (tAcked(s) ? '<span class="pos small">✓ أكدتي</span>' : `<button class="btn ${live || soon ? 'btn-brand' : 'btn-ghost'} sm" onclick="tutorAck(${jsq(s.id)})">✅ تمام، شفت</button>`) : ''}
         ${s.meeting_link ? `<a class="btn ${live || soon ? 'btn-brand' : 'btn-ghost'} sm" href="${esc(linkHref(s.meeting_link))}" target="_blank" rel="noopener" onclick="${T.preview ? '' : `tutorAck(${jsq(s.id)}, true)`}">🎥 دخول الحصة</a>`
@@ -308,6 +314,7 @@ function tutorRender() {
     const next = occ.find(s => !tCancelled(s) && s.status === 'scheduled' && new Date(s.scheduled_at).getTime() > Date.now());
     const needRep = tOcc(T.week).filter(s => !tCancelled(s) && tStarted(s) && !tRepFor(s) && new Date(s.scheduled_at).getTime() > Date.now() - 7 * 864e5);
     el.innerHTML = `${(T.ann || []).filter(a => !(a.cta === 'link' && (T.students || []).length && T.students.every(r => r.meeting_link))).map(a => annCardHtml(a, 'tutor')).join('')}${(T.occ || []).map(o => o.kind === 'feature_avail' || o.kind === 'feature_newstu' ? tFeatAvailCard(o) : occCardHtml(o, `tutorOccSeen(${jsq(o.id)})`)).join('')}
+      ${typeof tInsNextHtml === 'function' ? tInsNextHtml() : ''}
       ${tNudgesHtml()}
       ${tThanksHtml()}
       ${tHwHtml()}
@@ -335,18 +342,18 @@ function tutorRender() {
     el.innerHTML = tAvailHtml(); tGridBind();
   } else if (T.tab === 'students') {
     const rows = T.students;
-    el.innerHTML = `<div class="card item t-new-stu"><div class="item-head"><div><b>🆕 بدأتي مع طالب مش في القايمة؟</b>
+    el.innerHTML = `${typeof tInsStuHead === 'function' ? tInsStuHead() : ''}<div class="card item t-new-stu"><div class="item-head"><div><b>🆕 بدأتي مع طالب مش في القايمة؟</b>
         <div class="sub small">سجّلي أول حصة معاه (الاسم والمادة واللي اتعمل)، والإشراف يربطه بملفه وهيظهر هنا.</div></div>
         <button class="btn btn-brand sm" onclick="tutorNewStudent()">سجّليه</button></div></div>
       <p class="sub small">حطي لينك الحصة الثابت (زوم / جوجل ميت) لكل طالب مرة واحدة، وهيظهر في كل حصصه الجاية وفي رسايل التذكير.</p>
       <div class="list">${rows.map(r => `<div class="card item"><div class="item-head"><div><div class="item-title">${esc(r.student_name)}</div>
-          <div class="sub small">${esc(r.grade || '')} · ${esc(r.subject || '')}${r.en ? ' <span class="badge b-en">EN</span>' : ''}${r.weekly ? ` · ${r.weekly} حصص/أسبوع` : ''}</div></div>
+          <div class="sub small">${esc(r.grade || '')} · ${esc(r.subject || '')}${r.en ? ' <span class="badge b-en">EN</span>' : ''}${r.weekly ? ` · ${r.weekly} حصص/أسبوع` : ''}</div>${typeof tInsStuLine === 'function' ? tInsStuLine(r.student_id) : ''}</div>
           <span class="sub small">${r.rate != null ? fmt(r.rate) + ' ج/ساعة' : ''}</span></div>
-        <div class="actions">${r.meeting_link ? `<a class="btn btn-ghost sm" href="${esc(linkHref(r.meeting_link))}" target="_blank" rel="noopener">🎥 اللينك</a>` : '<span class="neg small">مفيش لينك</span>'}
+        <div class="actions">${typeof tStudentFile === 'function' ? `<button class="btn btn-brand sm" onclick="tStudentFile(${jsq(r.student_id)})">📂 ملف الطالب</button>` : ''}${r.meeting_link ? `<a class="btn btn-ghost sm" href="${esc(linkHref(r.meeting_link))}" target="_blank" rel="noopener">🎥 اللينك</a>` : '<span class="neg small">مفيش لينك</span>'}
           <button class="btn btn-ghost sm" onclick="tutorEditLink(${jsq(r.student_id)}, ${jsq(r.subject)}, ${jsq(r.meeting_link || '')})">${r.meeting_link ? '✏️ تعديل اللينك' : '🔗 ضيفي لينك'}</button>
           <button class="btn btn-ghost sm" onclick="tutorRequest(null, ${jsq(r.student_id)}, ${jsq(r.subject || '')}, 'add_session')">➕ حصة إضافية</button>
           <button class="btn btn-ghost sm" onclick="tutorRequest(null, ${jsq(r.student_id)}, ${jsq(r.subject || '')})">📨 طلب بخصوص الطالب</button>
-          <button class="btn btn-brand sm" onclick="tMaterial(${jsq(r.student_id)}, ${jsq(r.student_name)})">📎 ابعتي ملف لولي الأمر</button></div>
+          <button class="btn btn-ghost sm" onclick="tMaterial(${jsq(r.student_id)}, ${jsq(r.student_name)})">📎 ابعتي ملف لولي الأمر</button></div>
       </div>`).join('') || '<div class="card empty">لسه مفيش طلاب متسجلين معاكي.</div>'}</div>`;
   } else {
     const mr = tMonthRange(T.month);

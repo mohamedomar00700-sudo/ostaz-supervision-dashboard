@@ -261,6 +261,7 @@ function pHome() {
       ${bal != null ? `<div class="card p-stat" onclick="parentTab('money')"><div class="p-num ${bal < 0 ? 'neg' : 'pos'}">${fmt(Math.abs(bal), 2)}</div><div class="sub small">${pkg ? 'رصيد الباقة' : bal < 0 ? 'المستحق' : 'رصيدكم'} (${P_CUR[cur] || cur})</div></div>` : ''}
       ${pkg ? `<div class="card p-stat" onclick="parentTab('money')"><div class="p-num">${fmt(pkg.left, 2)}</div><div class="sub small">حصة متبقية من الباقة</div></div>` : ''}
     </div>
+    ${typeof pInsWeekHtml === 'function' ? (d.kids || []).map(pInsWeekHtml).join('') : ''}
     ${lastRep ? `<div class="section-title"><h2>📝 آخر تقرير</h2></div>${pPastCard(lastRep)}` : ''}
     <div class="section-title"><h2>تحتاجون شيئاً؟</h2></div>
     <div class="p-quick">
@@ -302,6 +303,7 @@ function pKids() {
       <div class="item-head"><div><div class="item-title">🎒 ${esc(k.name)}</div><div class="sub small">${esc(k.grade || '')}${k.curriculum && typeof CURRICULA !== 'undefined' ? ' · ' + esc(CURRICULA[k.curriculum] || '') : ''}</div></div></div>
       ${pGameCard(k)}
       ${typeof lParentLearn === 'function' ? lParentLearn(k) : ''}
+      ${typeof pInsLevelsHtml === 'function' ? pInsLevelsHtml(k) : ''}
       ${pJourneyHtml(k)}
       ${(k.subjects || []).length ? `<div class="p-subj">${k.subjects.map(x => `<div><b>${esc(x.subject || '')}</b><span class="sub small"> · ${esc(x.tutor_name || '')}${x.weekly ? ` · ${x.weekly === 1 ? 'حصة واحدة' : x.weekly === 2 ? 'حصتان' : x.weekly + ' حصص'} أسبوعياً` : ''}</span></div>`).join('')}</div>` : ''}
       <div class="meta mt"><span>هذا الشهر: <b>${pUnits(doneM.reduce((a, s) => a + (Number(s.minutes) || 0), 0))}</b></span>${withRep.length ? `<span>الحضور: <b>${att} من ${withRep.length}</b></span>` : ''}${next ? `<span>القادمة: <b>${esc(pDayLabel(next.scheduled_at))} ${esc(fmtTime(next.scheduled_at, P.tz))}</b></span>` : ''}</div>
@@ -592,7 +594,7 @@ function pGameCard(k, compact) {
     <div class="small sub mt">${fmt(g.xp)} نقطة${L.to ? ` · باقي ${fmt(L.to - g.xp)} للوصول إلى «${esc(G_LEVELS[L.i + 1][1])}» ${G_LEVELS[L.i + 1][2]}` : ' · أعلى مستوى 👏'}${g.best > g.streak && g.best >= 5 ? ` · أفضل سلسلة: ${g.best}` : ''}</div>
     ${earned.length ? `<div class="g-badges mt">${earned.map(b => `<div class="g-badge" title="${esc(b.desc)}"><span>${b.icon}</span><small>${esc(b.name)}</small></div>`).join('')}</div>` : ''}
     ${next.length ? `<div class="mt">${next.map(({ b, p }) => `<div class="g-next"><span>${b.icon}</span><div style="flex:1"><div class="small"><b>${esc(b.name)}</b> <span class="sub">— ${esc(b.desc)}</span></div><div class="p-bar thin"><span style="width:${Math.round(Math.min(1, p[0] / p[1]) * 100)}%"></span></div></div><small class="sub">${fmt(Math.floor(Math.min(p[0], p[1])))}/${p[1]}</small></div>`).join('')}</div>` : ''}
-    <button class="btn btn-brand sm mt" onclick="parentCertificate(${jsq(k.id)})">📜 شهادة الشهر</button>
+    <div class="row-gap mt" style="flex-wrap:wrap">${P.mode !== 'student' && typeof parentMonthReport === 'function' ? `<button class="btn btn-brand sm" onclick="parentMonthReport(${jsq(k.id)})">📊 تقرير الشهر</button>` : ''}<button class="btn ${P.mode !== 'student' ? 'btn-ghost' : 'btn-brand'} sm" onclick="parentCertificate(${jsq(k.id)})">📜 شهادة الشهر</button></div>
   </div>`;
 }
 
