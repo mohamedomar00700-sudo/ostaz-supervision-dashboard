@@ -771,7 +771,7 @@ function reportLine(s) {
   if (!r) {
     const tu = byId(state.tutors, s.tutor_id);
     const ended = sEnd(s) < Date.now() - 15 * 60e3 && sEnd(s) > Date.now() - 7 * 864e5;
-    return tu?.user_id && ended && !(isCancelled(s) && s.status !== 'done') ? `<div class="rep-line mt warn-txt">⏳ ${tg(tu, 'لسه المعلمة ماكتبتش', 'لسه المعلم ماكتبش')} تقرير الحصة <a href="javascript:void(0)" onclick="nudgeReport(${jsq(s.id)})">📲 ${tg(tu, 'فكّرها', 'فكّره')}</a></div>` : '';
+    return tu?.user_id && ended && !(isCancelled(s) && s.status !== 'done') ? `<div class="rep-line mt warn-txt">⏳ ${tu.gender ? tg(tu, 'لسه المعلمة ماكتبتش تقرير الحصة', 'لسه المعلم ماكتبش تقرير الحصة') : 'لسه تقرير الحصة ماتكتبش'} <a href="javascript:void(0)" onclick="nudgeReport(${jsq(s.id)})">📲 ${tu.gender ? tg(tu, 'فكّرها', 'فكّره') : 'ابعت تذكير'}</a></div>` : '';
   }
   const planned = s.duration_minutes || 60;
   return `<div class="rep-line mt">📝 تقرير ${tg(byId(state.tutors, s.tutor_id), 'المعلمة', 'المعلم')}: ${r.attended ? `<b>${durLabel(r.minutes)}</b>${r.minutes !== planned ? ` <span class="${r.minutes > planned ? 'pos' : 'neg'}">(المخطط ${durLabel(planned)})</span>` : ''}${r.absent_ids?.length ? ` · غاب ${r.absent_ids.length}` : ''}${r.present_ids?.length ? ` · 👨‍👩‍👧 حضر: <b>${esc(r.present_ids.map(id => byId(state.students, id)?.name).filter(Boolean).join('، '))}</b>` : ''}` : '<b class="neg">الطالب ماحضرش</b>'}
@@ -947,7 +947,7 @@ function openMissingReports() {
   const list = state.missingReports || [];
   const byT = {}; list.forEach(x => (byT[x.tutor_id] ||= []).push(x));
   openModal(`⏳ حصص لسه مالهاش تقرير (${list.length})`, `
-    <p class="sub small">حصص خلصت من أكتر من ساعة (آخر 3 أيام) والمعلمة لسه ماكتبتش تقريرها. المعلمة بيوصلها تذكير لوحده بعد الحصة وبعدها بساعتين — ولو لسه، ابعتلها الرسالة دي.</p>
+    <p class="sub small">حصص خلصت من أكتر من ساعة (آخر 3 أيام) ولسه تقريرها ماتكتبش. المعلم/ة بيوصله تذكير لوحده بعد الحصة وبعدها بساعتين — ولو لسه، ابعت الرسالة دي.</p>
     <div class="list">${Object.entries(byT).map(([tid, ss]) => { const tu = byId(state.tutors, tid);
       return msgBlock(`${tu?.name || ''} — ${ss.length} ${ss.length === 1 ? 'حصة' : 'حصص'}`, nudgeText(ss), { group: tu?.whatsapp_group, phone: tu?.phone, editTutor: tu?.id }); }).join('')}</div>`);
   if (Object.keys(byT).length === 1) document.querySelectorAll('.msg-item').forEach(d => d.open = true);
