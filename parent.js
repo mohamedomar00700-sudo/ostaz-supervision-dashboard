@@ -28,7 +28,7 @@ function parentManifest(token) {
 }
 
 /* 👁 وضع المعاينة (?pv=1 من لوحة الإشراف): نفس التجربة بالظبط، بس مفيش أي حاجة بتتسجل ولا "آخر فتح" بيتغير */
-const PV_READ = new Set(['parent_curriculum', 'student_curriculum', 'student_lesson', 'parent_lesson', 'parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework', 'student_activity', 'parent_activity']);
+const PV_READ = new Set(['parent_kid_links', 'parent_curriculum', 'student_curriculum', 'student_lesson', 'parent_lesson', 'parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework', 'student_activity', 'parent_activity']);
 function portalPreviewGuard() {
   if (!PORTAL_PREVIEW || window._pvOn) return; window._pvOn = true;
   const rpc = sb.rpc.bind(sb);
@@ -308,6 +308,7 @@ function pKids() {
       ${typeof pInsLevelsHtml === 'function' ? pInsLevelsHtml(k) : ''}
       ${pJourneyHtml(k)}
       ${pCurHtml((P.cur || {})[k.id] || [], 'p' + k.id)}
+      ${P.mode !== 'student' ? `<div class="row-gap mt"><button class="btn btn-ghost sm" onclick="pKidLink(${jsq(k.id)})">📲 صفحة ${esc(String(k.name).split(' (')[0])} على جهازه</button></div>` : ''}
       ${(k.subjects || []).length ? `<div class="p-subj">${k.subjects.map(x => `<div><b>${esc(x.subject || '')}</b><span class="sub small"> · ${esc(x.tutor_name || '')}${x.weekly ? ` · ${x.weekly === 1 ? 'حصة واحدة' : x.weekly === 2 ? 'حصتان' : x.weekly + ' حصص'} أسبوعياً` : ''}</span></div>`).join('')}</div>` : ''}
       <div class="meta mt"><span>هذا الشهر: <b>${pUnits(doneM.reduce((a, s) => a + (Number(s.minutes) || 0), 0))}</b></span>${withRep.length ? `<span>الحضور: <b>${att} من ${withRep.length}</b></span>` : ''}${next ? `<span>القادمة: <b>${esc(pDayLabel(next.scheduled_at))} ${esc(fmtTime(next.scheduled_at, P.tz))}</b></span>` : ''}</div>
       ${reps[0] ? `<div class="p-lastrep mt"><div class="small sub">آخر تقرير · ${esc(reps[0].subject || '')} · ${esc(pDate(reps[0].scheduled_at, { day: 'numeric', month: 'long' }))}</div>${pReportHtml(reps[0].report) + pThanksBtn(reps[0])}</div>` : ''}
@@ -327,12 +328,13 @@ function pCurHtml(tracks, key, kid) {
         <b>${kid ? '🗺️ خريطة منهجك — ' : '🗺️ مسار المنهج — '}${esc(P_SUBJ[t.subject_key] || '')}</b><span class="sub small"> · ${esc(t.title)}</span>
         <div class="p-cur-bar"><i style="width:${pct}%"></i></div>
         <div class="small">${t.done ? `${kid ? 'خلّصت' : 'اتشرح'} <b>${t.done}</b> من ${t.total} درس${pct >= 100 ? ' 🎉' : ''}` : `${t.total} درس في الفصل ده — ${kid ? 'أول ما تبدأ هتتعلّم هنا ✨' : 'هيتعلّم عليها أول بأول بعد كل حصة'}`} <span class="sub">${open ? '▾' : '▸ التفاصيل'}</span></div>
-        ${nh ? `<div class="p-cur-has small">📘 فيه شرح وتدريب جاهز لـ <b>${nh}</b> درس — ${open ? 'دوس على الدرس اللي عليه 📘' : 'افتح التفاصيل ودوس على أي درس'}</div>` : `<div class="sub small">📘 الشرح والتدريب للمادة دي بيتجهّز وهينزل قريب</div>`}</div>
+        ${t.locked ? `<div class="p-cur-lock small">🔒 الشرح والتدريب بيتفتح للمادة دي أول ما حصصها ترجع معانا</div>` : nh ? `<div class="p-cur-has small">📘 فيه شرح وتدريب جاهز لـ <b>${nh}</b> درس — ${open ? 'دوس على الدرس اللي عليه 📘' : 'افتح التفاصيل ودوس على أي درس'}</div>` : `<div class="sub small">📘 الشرح والتدريب للمادة دي بيتجهّز وهينزل قريب</div>`}</div>
       ${open ? (t.units || []).map(u => { const ls = u.lessons || [], dn = ls.filter(l => l.done).length;
         return `<div class="p-cur-u"><div class="small"><b>${u.no < 90 ? `الوحدة ${u.no}: ` : ''}${esc(u.title)}</b> <span class="sub">${dn}/${ls.length}</span></div>
           <div class="p-cur-ls">${ls.map(l => { const b = (t.best || {})[l.id];
-            return `<span class="${l.done ? 'on' : ''}${l.has ? ' has' : ''}" onclick="${l.has ? `pLessonOpen(${jsq(l.id)})` : `showToast('شرح الدرس ده لسه بيتجهّز 📘 — الدروس اللي عليها 📘 جاهزة دلوقتي')`}">${l.done ? '✅' : '⬜'} ${esc(l.title)}${l.has ? ` <b class="p-cur-go">${b != null ? `⭐ ${b}%` : (kid ? '📘 ذاكر' : '📘')}</b>` : ''}</span>`; }).join('')}</div></div>`; }).join('') : ''}
-      ${open && (t.units || []).some(u => (u.lessons || []).some(l => l.has)) ? `<div class="sub small mt">📘 دوس على أي درس عليه علامة 📘 ${kid ? 'تذاكر ملخصه وتحل أسئلته — حتى لو لسه ماخدتهوش، ولو ذاكرته قبل الحصة يبقى إنت سابق ⭐' : 'تشوفوا ملخصه وأسئلته'}</div>` : ''}</div>`; }).join('');
+            const has = l.has && !t.locked;
+            return `<span class="${l.done ? 'on' : ''}${has ? ' has' : ''}" onclick="${t.locked ? `showToast('🔒 الشرح والتدريب متاح أثناء الاشتراك في المادة دي — كلّموا الإشراف لو حابين ترجعوا الحصص')` : has ? `pLessonOpen(${jsq(l.id)})` : `showToast('شرح الدرس ده لسه بيتجهّز 📘 — الدروس اللي عليها 📘 جاهزة دلوقتي')`}">${l.done ? '✅' : '⬜'} ${esc(l.title)}${has ? ` <b class="p-cur-go">${b != null ? `⭐ ${b}%` : (kid ? '📘 ذاكر' : '📘')}</b>` : ''}</span>`; }).join('')}</div></div>`; }).join('') : ''}
+      ${open && !t.locked && (t.units || []).some(u => (u.lessons || []).some(l => l.has)) ? `<div class="sub small mt">📘 دوس على أي درس عليه علامة 📘 ${kid ? 'تذاكر ملخصه وتحل أسئلته — حتى لو لسه ماخدتهوش، ولو ذاكرته قبل الحصة يبقى إنت سابق ⭐' : 'تشوفوا ملخصه وأسئلته'}</div>` : ''}</div>`; }).join('');
 }
 
 /* 📘 الدرس: ملخص + مثال محلول + تدريب (سؤال سؤال مع شرح الإجابة) */
@@ -681,6 +683,21 @@ function pGameCard(k, compact) {
   </div>`;
 }
 
+/* 📲 لينك صفحة الابن — من صفحة الأسرة، علشان كل ابن ياخد لينكه هو بس */
+async function pKidLink(kid) {
+  if (!P.kidLinks) { try { const r = await sb.rpc('parent_kid_links', { p_token: P.token }); P.kidLinks = r.data || []; } catch (e) { P.kidLinks = []; } }
+  const x = (P.kidLinks || []).find(y => y.id === kid); if (!x) return showToast('مش قادر أجيب اللينك دلوقتي — جرّبوا تاني', true);
+  const url = new URL('./', location.href).href + '?s=' + x.token, nm = String(x.name).split(' (')[0];
+  const txt = `🎒 صفحة ${nm} في أستاذ أونلاين — حصصه وزرار دخول الحصة ورحلته:\n${url}`;
+  openModal(`📲 صفحة ${nm}`, `<p>افتحوا اللينك ده على <b>جهاز ${esc(nm)}</b> اللي بيحضر منه (التابلت أو اللابتوب) — أو ابعتوه له هو بس.</p>
+    <div class="msg-preview" dir="ltr" style="word-break:break-all">${esc(url)}</div>
+    <div class="row-gap mt" style="flex-wrap:wrap">
+      ${navigator.share ? `<button class="btn btn-brand" onclick="navigator.share({text:${jsq(txt)}}).catch(()=>{})">📤 ابعته</button>` : ''}
+      <a class="btn btn-brand" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">واتساب</a>
+      <button class="btn btn-ghost" onclick="copyText(${jsq(url)}, 'اتنسخ ✓')">📋 نسخ</button></div>
+    ${x.seen ? `<p class="sub small mt">✅ الصفحة دي اتفتحت قبل كده</p>` : `<p class="sub small mt">لسه محدش فتحها</p>`}`);
+}
+
 /* ================= 🎒 بوابة الطالب ================= */
 async function enterStudent(token) {
   portalPreviewGuard();
@@ -712,8 +729,28 @@ async function studentRefresh() {
     try { const cu = await sb.rpc('student_curriculum', { p_token: P.token }); P.scur = cu.data || []; } catch (e) { P.scur = []; }
     document.getElementById('parent-family').textContent = data.kids[0]?.name || '';
     parentRender();
+    sWhoCheck(data.kids[0]?.name);
     if (typeof lClaimQuests === 'function') setTimeout(lClaimQuests, 900);
   } catch (e) { el.innerHTML = `<div class="card empty">تعذر التحميل — اتأكد من الإنترنت وحدّث الصفحة.<br><span class="sub small">${esc(e.message || String(e))}</span></div>`; }
+}
+/* 🙋 أول مرة الصفحة تتفتح على جهاز: "إنت فلان؟" — علشان محدش يدخل على لينك أخوه بالغلط */
+function sWhoCheck(name) {
+  if (!name || PORTAL_PREVIEW || document.getElementById('s-who')) return;
+  const k = 's_who_' + String(P.token).slice(0, 12); try { if (localStorage.getItem(k)) return; } catch (e) { return; }
+  const first = String(name).split(' (')[0].split(' ')[0];
+  const ov = document.createElement('div'); ov.id = 's-who'; ov.className = 's-who';
+  ov.innerHTML = `<div class="s-who-box"><div style="font-size:54px">👋</div><h2>إنت ${esc(first)}؟</h2>
+    <p class="sub">الصفحة دي خاصة بـ <b>${esc(name)}</b> — فيها حصصه ورحلته ونقطه.</p>
+    <button class="btn btn-brand" style="width:100%" onclick="try{localStorage.setItem('${k}','1')}catch(e){}; document.getElementById('s-who').remove()">✅ أيوه، أنا ${esc(first)}</button>
+    <button class="btn btn-ghost mt" style="width:100%" onclick="sWhoNo(${jsq(first)})">لأ، أنا مش ${esc(first)}</button></div>`;
+  document.body.appendChild(ov);
+}
+function sWhoNo(first) {
+  const b = document.querySelector('#s-who .s-who-box');
+  b.innerHTML = `<div style="font-size:54px">🙂</div><h2>اللينك ده بتاع ${esc(first)}</h2>
+    <p>ارجع لرسالة الأكاديمية ودوس على اللينك اللي <b>جنب اسمك إنت</b>.</p>
+    <p class="sub small">ولو ماما أو بابا: صفحة الأسرة فيها زرار «📲 صفحة الابن» لكل ابن — ابعتوا لكل واحد لينكه على جهازه.</p>
+    <button class="btn btn-ghost mt" style="width:100%" onclick="location.reload()">↩️ رجوع</button>`;
 }
 async function studentJoin(id) { try { await sb.rpc('student_join', { p_token: P.token, p_session: id }); } catch (e) {} }
 /* أصوات خفيفة (من غير ملفات) — بتشتغل بعد أول لمسة بس، وتتقفل من 🔊 */

@@ -1417,3 +1417,8 @@ body:has(.cert-ov) .toast{z-index:10060}
 .p-cur-has{margin-top:6px;padding:6px 10px;border-radius:10px;background:#eef4ff;color:#1d4ed8;font-weight:600}
 .p-cur-ls span{cursor:pointer}
 .p-cur-ls span{unicode-bidi:plaintext}
+
+.p-cur-lock{margin-top:6px;padding:6px 10px;border-radius:10px;background:#f3f4f6;color:#4b5563;font-weight:600}
+.s-who{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.72);display:flex;align-items:center;justify-content:center;padding:20px}
+.s-who-box{background:#fff;border-radius:22px;padding:26px 22px;max-width:360px;width:100%;text-align:center}
+.s-who-box h2{margin:8px 0}
