@@ -28,7 +28,7 @@ function parentManifest(token) {
 }
 
 /* 👁 وضع المعاينة (?pv=1 من لوحة الإشراف): نفس التجربة بالظبط، بس مفيش أي حاجة بتتسجل ولا "آخر فتح" بيتغير */
-const PV_READ = new Set(['parent_curriculum', 'student_curriculum', 'parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework', 'student_activity', 'parent_activity']);
+const PV_READ = new Set(['parent_curriculum', 'student_curriculum', 'student_lesson', 'parent_lesson', 'parent_thank_replies', 'student_hw', 'parent_hw', 'student_practice', 'parent_practice', 'parent_portal', 'student_portal', 'parent_occasions', 'parent_announcements', 'parent_claims', 'parent_payment_methods', 'parent_thanked', 'parent_prev_homework', 'student_activity', 'parent_activity']);
 function portalPreviewGuard() {
   if (!PORTAL_PREVIEW || window._pvOn) return; window._pvOn = true;
   const rpc = sb.rpc.bind(sb);
@@ -328,7 +328,50 @@ function pCurHtml(tracks, key, kid) {
         <div class="small">${t.done ? `${kid ? 'خلّصت' : 'اتشرح'} <b>${t.done}</b> من ${t.total} درس${pct >= 100 ? ' 🎉' : ''}` : `${t.total} درس في الفصل ده — ${kid ? 'أول ما تبدأ هتتعلّم هنا ✨' : 'هيتعلّم عليها أول بأول بعد كل حصة'}`} <span class="sub">${open ? '▾' : '▸ التفاصيل'}</span></div></div>
       ${open ? (t.units || []).map(u => { const ls = u.lessons || [], dn = ls.filter(l => l.done).length;
         return `<div class="p-cur-u"><div class="small"><b>${u.no < 90 ? `الوحدة ${u.no}: ` : ''}${esc(u.title)}</b> <span class="sub">${dn}/${ls.length}</span></div>
-          <div class="p-cur-ls">${ls.map(l => `<span class="${l.done ? 'on' : ''}">${l.done ? '✅' : '⬜'} ${esc(l.title)}</span>`).join('')}</div></div>`; }).join('') : ''}</div>`; }).join('');
+          <div class="p-cur-ls">${ls.map(l => { const b = (t.best || {})[l.id];
+            return `<span class="${l.done ? 'on' : ''}${l.has ? ' has' : ''}"${l.has ? ` onclick="pLessonOpen(${jsq(l.id)})"` : ''}>${l.done ? '✅' : '⬜'} ${esc(l.title)}${l.has ? ` <b class="p-cur-go">${b != null ? `⭐ ${b}%` : (kid ? '📘 ذاكر' : '📘')}</b>` : ''}</span>`; }).join('')}</div></div>`; }).join('') : ''}
+      ${open && (t.units || []).some(u => (u.lessons || []).some(l => l.has)) ? `<div class="sub small mt">📘 دوس على أي درس عليه علامة 📘 ${kid ? 'تذاكر ملخصه وتحل أسئلته — حتى لو لسه ماخدتهوش، ولو ذاكرته قبل الحصة يبقى إنت سابق ⭐' : 'تشوفوا ملخصه وأسئلته'}</div>` : ''}</div>`; }).join('');
+}
+
+/* 📘 الدرس: ملخص + مثال محلول + تدريب (سؤال سؤال مع شرح الإجابة) */
+async function pLessonOpen(id) {
+  const st = P.mode === 'student';
+  let d; try { const r = await sb.rpc(st ? 'student_lesson' : 'parent_lesson', { p_token: P.token, p_lesson: id }); d = r.data; } catch (e) { d = null; }
+  if (!d) return showToast('الدرس ده مش متاح دلوقتي', true);
+  // الاختيارات بتتلخبط كل مرة علشان الطالب ما يحفظش مكان الإجابة
+  d.questions = (d.questions || []).map(q => { const o = (q.options || []).map((t, k) => ({ t, ok: k === q.answer }));
+    for (let k = o.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [o[k], o[j]] = [o[j], o[k]]; }
+    return { ...q, options: o.map(x => x.t), answer: o.findIndex(x => x.ok) }; });
+  const L = window._les = { d, i: -1, score: 0, wrong: [], picked: null, st };
+  pLessonRender();
+}
+function pLessonRender() {
+  const L = window._les; if (!L) return; const d = L.d, qs = d.questions || [], dir = d.lang === 'en' ? 'ltr' : 'rtl';
+  const lines = String(d.summary || '').split('\n').map(x => x.trim()).filter(Boolean);
+  let body;
+  if (L.i < 0) body = `<div dir="${dir}" class="les-sum">${lines.map(x => x.startsWith('#') ? `<h4>${esc(x.replace(/^#+\s*/, ''))}</h4>` : `<p>${esc(x.replace(/^[-•]\s*/, '• '))}</p>`).join('')}
+      ${d.example ? `<div class="les-ex"><b>${d.lang === 'en' ? '✏️ Worked example' : '✏️ مثال محلول'}</b>${String(d.example).split('\n').map(x => `<div>${esc(x)}</div>`).join('')}</div>` : ''}</div>
+    ${qs.length ? `<button class="btn btn-brand mt" style="width:100%" onclick="_les.i=0; _les.score=0; _les.wrong=[]; _les.picked=null; pLessonRender()">🎯 ${L.st ? 'يلا نتدرّب' : 'شوفوا أسئلة التدريب'} (${qs.length} أسئلة)</button>` : ''}
+    ${d.best != null ? `<div class="sub small mt" style="text-align:center">أحسن نتيجة ليك: ⭐ ${d.best} من ${qs.length}</div>` : ''}`;
+  else if (L.i < qs.length) { const q = qs[L.i], pk = L.picked;
+    body = `<div class="sub small">سؤال ${L.i + 1} من ${qs.length} · ✅ ${L.score}</div><div class="les-bar"><i style="width:${Math.round(100 * L.i / qs.length)}%"></i></div>
+      <div dir="${dir}" class="les-q">${esc(q.q)}</div>
+      <div dir="${dir}" class="les-opts">${(q.options || []).map((o, k) => `<button class="les-opt ${pk == null ? '' : k === q.answer ? 'ok' : k === pk ? 'bad' : 'dim'}" ${pk == null ? `onclick="pLessonPick(${k})"` : 'disabled'}>${esc(o)}</button>`).join('')}</div>
+      ${pk != null ? `<div dir="${dir}" class="les-why ${pk === q.answer ? 'ok' : 'bad'}"><b>${pk === q.answer ? (d.lang === 'en' ? '✅ Correct!' : '✅ صح!') : (d.lang === 'en' ? '❌ Not quite' : '❌ مش دي')}</b> ${esc(q.why || '')}</div>
+        <button class="btn btn-brand mt" style="width:100%" onclick="_les.i++; _les.picked=null; pLessonRender()">${L.i + 1 < qs.length ? 'السؤال اللي بعده ⬅️' : 'النتيجة 🏁'}</button>
+        ${L.st ? `<button class="btn btn-ghost sm mt" onclick="pLessonFlag()">⚠️ في غلط في السؤال ده؟</button>` : ''}` : ''}`; }
+  else { const pct = Math.round(100 * L.score / qs.length);
+    if (L.st && !L.saved) { L.saved = true; sb.rpc('student_lesson_attempt', { p_token: P.token, p_lesson: d.id, p_score: L.score, p_total: qs.length, p_wrong: L.wrong }).then(() => { if (typeof studentRefresh === 'function') setTimeout(studentRefresh, 400); }, () => null); }
+    body = `<div class="les-end"><div style="font-size:56px">${pct >= 80 ? '🏆' : pct >= 50 ? '👏' : '💪'}</div><h3>${L.score} من ${qs.length}</h3>
+      <p>${pct >= 80 ? 'ممتاز! إنت فاهم الدرس ده كويس 🌟' : pct >= 50 ? 'كويس! راجع الملخص تاني وجرّب كمان مرة' : 'ولا يهمك — اقرا الملخص بهدوء وجرّب تاني، كل مرة هتبقى أحسن'}</p>
+      <button class="btn btn-brand" onclick="_les.i=0; _les.score=0; _les.wrong=[]; _les.picked=null; _les.saved=false; pLessonRender()">🔁 جرّب تاني</button>
+      <button class="btn btn-ghost" onclick="_les.i=-1; pLessonRender()">📘 الملخص</button></div>`; }
+  openModal(`📘 \u2068${d.title}\u2069`, body);
+}
+function pLessonPick(k) { const L = window._les, q = L.d.questions[L.i]; L.picked = k; if (k === q.answer) L.score++; else L.wrong.push(L.i); pLessonRender(); }
+async function pLessonFlag() {
+  const L = window._les; const note = prompt('إيه الغلط اللي لاحظته؟ (اختياري)') ; if (note === null) return;
+  try { await sb.rpc('student_lesson_flag', { p_token: P.token, p_lesson: L.d.id, p_q: L.i, p_note: note || '' }); showToast('شكراً! هنراجع السؤال ده 🙏'); } catch (e) { showToast('ماتبعتش — جرّب تاني', true); }
 }
 
 /* ---------- الحساب ---------- */
