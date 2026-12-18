@@ -1505,3 +1505,52 @@ body:has(.cert-ov) .toast{z-index:10060}
 .s-back-g div{background:#fff;border-radius:14px;padding:8px;text-align:center;box-shadow:0 2px 0 #e5e7eb}
 .s-back-g span{font-size:24px;display:block}.s-back-g b{display:block;font-size:13px}.s-back-g small{color:#64748b;font-size:11px}
 .les-btns .s-btn{margin-top:0}.les-btns .s-btn-soft{width:auto;flex:0 0 auto;padding:15px 18px;font-size:18px}.les-btns .les-go{flex:1;width:auto}
+/* 👨‍🏫 صقّور المعلم — سبورة + عصاية + منقار بيتكلم */
+.les-class{position:relative;margin-bottom:14px}
+.les-bd{position:relative;background:radial-gradient(120% 90% at 30% 20%,#2f6b50,#1f4a37 60%,#173a2b);color:#ecfdf5;border:9px solid #8b5e34;border-radius:18px;
+  box-shadow:inset 0 0 30px rgba(0,0,0,.35),0 6px 0 #6b4423,0 10px 18px rgba(0,0,0,.15);padding:14px 16px 34px;min-height:170px;font-family:'Comic Sans MS','Segoe Print',inherit}
+.les-bd:before{content:'';position:absolute;inset:0;border-radius:9px;pointer-events:none;opacity:.12;
+  background:repeating-linear-gradient(115deg,transparent 0 14px,rgba(255,255,255,.25) 15px,transparent 17px)}
+.les-bd-h{font-weight:800;color:#fde68a;font-size:15px;margin-bottom:8px;display:inline-block;border-bottom:2px dashed rgba(253,230,138,.6);padding-bottom:2px}
+.les-ln{font-size:15px;line-height:1.75;opacity:.62;padding:4px 8px;border-radius:10px;transition:opacity .3s}
+.les-ln b{color:#fde68a}
+.les-ln.now{opacity:1;font-size:19px;font-weight:700;background:rgba(255,255,255,.07);box-shadow:0 0 0 2px rgba(253,230,138,.25);animation:lesChalkIn .5s ease both}
+.les-ln.ghost{opacity:.3;letter-spacing:4px}
+@keyframes lesChalkIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.les-ln.now.kara .l-w{opacity:.28;animation:none;transition:opacity .18s,color .18s,text-shadow .18s}
+.les-ln.now.kara .l-w.lit{opacity:1}
+.les-ln.now.kara .l-w.cur{color:#fde047;text-shadow:0 0 10px rgba(253,224,71,.7)}
+.les-tray{position:absolute;bottom:-9px;inset-inline:18px;height:9px;background:#6b4423;border-radius:0 0 6px 6px;display:flex;gap:10px;padding-inline-start:14px;align-items:flex-start}
+.les-tray i{width:22px;height:5px;border-radius:3px;background:#f8fafc;margin-top:-3px}.les-tray i:nth-child(2){background:#fde68a;width:14px}.les-tray i:nth-child(3){background:#f9a8d4;width:18px}
+.les-prof{position:relative;display:flex;justify-content:flex-start;margin-top:-38px;padding-inline-start:2px;z-index:2;pointer-events:none}
+.les-prof .sq-svg{filter:drop-shadow(0 4px 4px rgba(0,0,0,.18))}
+.les-stick{position:fixed;height:5px;transform-origin:0 50%;border-radius:3px;background:linear-gradient(#b7791f,#7c4a14);transition:transform .45s cubic-bezier(.3,1.4,.5,1),width .45s cubic-bezier(.3,1.4,.5,1),left .3s,top .3s;z-index:3;pointer-events:none}
+.les-class .les-stick{position:absolute}
+.les-stick i{position:absolute;inset-inline-end:-3px;top:-1.5px;width:9px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 6px #fff}
+[dir] .les-stick i{right:-3px;left:auto}
+.les-stick.tap i{animation:lesTap .5s ease .35s 2}
+@keyframes lesTap{50%{transform:translateX(5px) scale(1.25)}}
+.les-prof:not(:has(.sq-svg)) .les-stick{display:none}
+/* منقار بيتكلم */
+.sq-svg .sq-mouth{opacity:0;transform-origin:59.5px 66px;transform-box:view-box}
+.les-prof.talk .sq-mouth{animation:sqMouth .2s ease-in-out infinite alternate}
+.les-prof.talk .sq-beak{animation:sqBeak .2s ease-in-out infinite alternate;transform-origin:60px 58px;transform-box:view-box}
+.les-prof.talk .sq-all{animation:sqBob .9s ease-in-out infinite}
+@keyframes sqMouth{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1.1)}}
+@keyframes sqBeak{from{transform:translateY(0)}to{transform:translateY(-1.6px) scaleY(.94)}}
+@keyframes sqBob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-3px) rotate(-1.5deg)}}
+/* حركات المعلم */
+.sq-svg.sq-point .sq-wing-r,.sq-svg.sq-point .sq-wing-l{transform-box:view-box}
+.sq-svg.sq-point .sq-wing-l{transform:rotate(38deg);transform-origin:31px 68px}
+[dir=rtl] .sq-svg.sq-point .sq-wing-l{transform:none}[dir=rtl] .sq-svg.sq-point .sq-wing-r{transform:rotate(-38deg);transform-origin:89px 68px}
+.sq-svg.sq-warn .sq-wing-l{animation:sqWarn .5s ease-in-out 3;transform-origin:31px 68px;transform-box:view-box}
+.sq-svg.sq-warn .sq-wing-r{animation:sqWarnR .5s ease-in-out 3;transform-origin:89px 68px;transform-box:view-box}
+.sq-svg.sq-warn .sq-cap{transform:rotate(-16deg)}
+@keyframes sqWarn{50%{transform:rotate(50deg)}}@keyframes sqWarnR{50%{transform:rotate(-50deg)}}
+.sq-svg.sq-wow .sq-pupils{animation:sqWow .5s ease both;transform-origin:60px 52px;transform-box:view-box}
+.sq-svg.sq-wow .sq-all{animation:lJump .6s cubic-bezier(.3,1.6,.5,1) 1}
+@keyframes sqWow{to{transform:scale(.7)}}
+.les-class.ex .les-board{margin-bottom:0}
+.les-ex-row{display:flex;gap:8px;align-items:flex-end;margin-top:-30px}
+.les-ex-row .les-prof{margin-top:0;flex:0 0 auto}.les-ex-row .les-bub{flex:1;margin:40px 0 8px;font-weight:600}
+@media (prefers-reduced-motion:reduce){.les-prof.talk .sq-beak,.les-prof.talk .sq-all,.les-prof.talk .sq-mouth{animation:none}.les-stick{transition:none}}

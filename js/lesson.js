@@ -100,6 +100,8 @@ function lesTryAudio(text) {
   const a = window._lesAud ||= new Audio(); try { a.pause(); } catch (e) {}
   a.src = gh ? `audio/v/${k}.mp3` : `${SUPABASE_URL}/storage/v1/object/public/lesson-audio/v/${k}.mp3`; a.playbackRate = 1;
   const my = a.src; a.onerror = () => { if (a.src === my) lesSpeak(t); }; // لو الملف مش موجود → صوت الموبايل
+  a.onplay = () => lesTalk(true); a.onpause = a.onended = () => { lesTalk(false); if (a.ended) lesKara(1); };
+  a.ontimeupdate = () => { if (a.duration) lesKara(a.currentTime / a.duration); };
   const p = a.play(); if (p && p.catch) p.catch(() => {}); window._lesVoiceOk = true; return true;
 }
 function lesStopAudio() { try { window._lesAud?.pause(); } catch (e) {} try { window.speechSynthesis?.cancel(); } catch (e) {} }
@@ -110,13 +112,51 @@ function lesSpeak(text) {
     const u = new SpeechSynthesisUtterance(text), en = /[a-z]/i.test(text) && !/[\u0600-\u06FF]/.test(text);
     u.lang = en ? 'en-US' : 'ar-SA'; u.rate = en ? 0.9 : 0.95;
     const vs = ss.getVoices(), v = vs.find(x => x.lang && x.lang.toLowerCase().startsWith(en ? 'en' : 'ar')); if (v) u.voice = v;
-    let started = false; u.onstart = () => { started = true; window._lesVoiceOk = true; };
+    let started = false; u.onstart = () => { started = true; window._lesVoiceOk = true; lesTalk(true); lesKaraTimer(text); };
+    u.onend = u.onerror = () => { lesTalk(false); lesKara(1); };
+    u.onboundary = e => { if (e.charIndex) lesKara(e.charIndex / text.length, true); };
     window._lesU = u; ss.speak(u); // نحتفظ بيه علشان الآيفون ما يرميهوش
     if (!window._lesVoiceOk && !window._lesVoiceTip) setTimeout(() => { if (!started && !window._lesVoiceOk && !window._lesVoiceTip && lesVoiceOn() && window._lp) { window._lesVoiceTip = 1;
       showToast(vs.length && !v && !en ? '🔇 الموبايل مفيهوش صوت عربي — من الإعدادات ← تسهيلات الاستخدام ← المحتوى المنطوق ← الأصوات ضيف العربي' : '🔇 لو صوت صقّور مش طالع: اتأكد إن الموبايل مش على الصامت وإن الصوت عالي'); } }, 2500); };
   if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(go, 120); } else go();
 }
-function lesNarrate(text) { if (!lesVoiceOn()) return; if (!lesTryAudio(text)) lesSpeak(lesSayTxt(text)); }
+function lesNarrate(text) { if (!lesVoiceOn()) return lesKara(1); if (!lesTryAudio(text)) lesSpeak(lesSayTxt(text));
+  clearTimeout(window._lesKaraSafe); window._lesKaraSafe = setTimeout(() => { if (!window._lesTalking) lesKara(1); }, 1800); } // لو الصوت ما اشتغلش → الكلام كله يبان
+
+/* ================= 👨‍🏫 صقّور المعلم: سبورة + عصاية + منقار بيتكلم + الكلمة بتنوّر وهو بيقولها ================= */
+function lesTalk(on) { window._lesTalking = on; document.getElementById('les-prof')?.classList.toggle('talk', !!on); }
+// الكلمات بتنوّر بالتدريج مع الصوت (الكلمة الطويلة بتاخد وقت أطول)
+function lesKara(p, exact) {
+  const ws = [...document.querySelectorAll('#les-say .l-w')]; if (!ws.length) return;
+  const tot = ws.reduce((a, w) => a + w.textContent.length + 2, 0); let acc = 0; const lead = exact ? 0 : 0.04;
+  ws.forEach(w => { const st = acc / tot; acc += w.textContent.length + 2; const on = p >= 1 || st <= p + lead; w.classList.toggle('lit', on); w.classList.toggle('cur', on && p < 1 && acc / tot > p + lead); });
+}
+// صوت الموبايل مش دايمًا بيقول هو فين في الجملة → نقدّر بالوقت
+function lesKaraTimer(text) {
+  clearInterval(window._lesKT); const t0 = Date.now(), dur = Math.max(1200, String(text).split(/\s+/).length * 430);
+  window._lesKT = setInterval(() => { const p = (Date.now() - t0) / dur; if (p >= 1 || !window._lesTalking) { clearInterval(window._lesKT); return; } lesKara(p); }, 120);
+}
+// حركة صقّور حسب الجملة
+function lesMood(line, i) {
+  const t = String(line || '');
+  if (/⚠|خلي بالك|خد بالك|انتبه|احذر|ممنوع|مش بـ|غلط شائع|careful|remember|don't|never|note/i.test(t)) return 'sq-warn';
+  if (/[?؟]|تعرف|تخيّل|تخيل|ليه|إزاي|did you know|imagine|why/i.test(t)) return 'sq-wow';
+  if (/✓|=|برافو|great|يعني|الخلاصة|so /i.test(t) && i) return 'sq-point';
+  return i % 2 ? 'sq-point' : 'sq-wave';
+}
+function lesProf(mood, sz = 112) { return `<div class="les-prof" id="les-prof">${sMascot(sz, mood)}<div class="les-stick" id="les-stick"><i></i></div></div>`; }
+// العصاية: من جناح صقّور للسطر اللي بيتشرح
+function lesAim(sel) {
+  const cls = document.getElementById('les-class'), st = document.getElementById('les-stick'), sv = document.querySelector('#les-prof .sq-svg'), tg = cls && cls.querySelector(sel);
+  if (!cls || !st || !sv || !tg) return;
+  const c = (st.offsetParent || cls).getBoundingClientRect(), r = sv.getBoundingClientRect(), g = tg.getBoundingClientRect();
+  const left = g.left + g.width / 2 < r.left + r.width / 2;
+  const x0 = (left ? r.left + r.width * .2 : r.left + r.width * .8) - c.left, y0 = r.top + r.height * .64 - c.top;
+  const tx = (left ? g.right - g.width * .28 : g.left + g.width * .28) - c.left, ty = g.bottom - 5 - c.top; // ركن السطر من ناحية صقّور — من غير ما تغطي الكلام
+  const dx = tx - x0, dy = ty - y0, len = Math.min(Math.hypot(dx, dy) - 2, 260), ang = Math.atan2(dy, dx) * 180 / Math.PI;
+  st.style.cssText = `left:${x0}px;top:${y0}px;width:${Math.max(40, len)}px;transform:rotate(${ang}deg)`;
+  st.classList.remove('tap'); void st.offsetWidth; st.classList.add('tap');
+}
 
 // شريط الرحلة: نقطة لكل محطة
 function lesPath(L) {
@@ -150,17 +190,20 @@ function lesRender() {
     el.innerHTML = lesTop(L) + body; lSfx('whoosh'); setTimeout(() => lSfx('chirp'), 350); return;
   }
   if (s.k === 'card') {
-    const shown = s.lines.slice(0, L.line + 1), last = L.line + 1 >= s.lines.length, no = L.steps.slice(0, L.i + 1).filter(x => x.k === 'card').length;
+    const shown = s.lines.slice(0, L.line + 1), last = L.line + 1 >= s.lines.length, no = L.steps.slice(0, L.i + 1).filter(x => x.k === 'card').length, left = s.lines.length - shown.length;
     body = `<div class="les-stage">
-      <div class="les-station">المحطة ${no}${s.title ? ` · <span dir="${dir}">${esc(s.title)}</span>` : ''}</div>
-      <div class="les-talk"><div class="les-m">${sMascot(84, L.line % 2 ? 'sq-cheer' : 'sq-wave')}</div>
-        <div class="les-bub big" dir="${dir}" id="les-say">${lesFmt(s.lines[L.line])}</div></div>
-      <div class="les-note" dir="${dir}"><div class="les-note-h">📒 ${en ? 'My notebook' : 'كشكول الرحلة'}</div>
-        ${shown.map((x, i) => `<div class="les-li ${i === L.line ? 'new' : ''}">${lesFmt(x)}</div>`).join('')}</div>
-      <div class="les-btns"><button class="s-btn s-btn-soft" onclick="lesNarrate(window._lp.steps[window._lp.i].lines[window._lp.line]); lSfx('tap')">🔊 ${en ? 'Again' : 'تاني'}</button>
+      <div class="les-station">المحطة ${no} · ${L.line + 1}/${s.lines.length}</div>
+      <div class="les-class" id="les-class">
+        <div class="les-bd" dir="${dir}">
+          ${s.title ? `<div class="les-bd-h">${esc(s.title)}</div>` : ''}
+          ${shown.map((x, i) => i === L.line ? `<div class="les-ln now" id="les-say">${lesFmt(x)}</div>` : `<div class="les-ln">${lesFmt(x)}</div>`).join('')}
+          ${left ? `<div class="les-ln ghost">${'• '.repeat(Math.min(left, 3)).trim()}</div>` : ''}
+          <div class="les-tray"><i></i><i></i><i></i></div></div>
+        ${lesProf(lesMood(s.lines[L.line], L.line))}</div>
+      <div class="les-btns"><button class="s-btn s-btn-soft" onclick="lesAgain()">🔊 ${en ? 'Again' : 'تاني'}</button>
         <button class="s-btn s-btn-go les-go" onclick="lesNext()">${last ? 'فهمت ✓' : 'كمّل ⬅'}</button></div></div>`;
-    el.innerHTML = lesTop(L) + body; lesType(document.getElementById('les-say')); lSfx(L.line ? 'pop' : 'flip');
-    lesNarrate(s.lines[L.line]); return;
+    el.innerHTML = lesTop(L) + body; lesPrep(); lSfx(L.line ? 'pop' : 'flip');
+    requestAnimationFrame(() => lesAim('.les-ln.now')); lesNarrate(s.lines[L.line]); return;
   }
   if (s.k === 'check') {
     const q = s.q, qen = lEn(q.q);
@@ -173,16 +216,22 @@ function lesRender() {
   if (s.k === 'example') {
     const shown = s.lines.slice(0, L.line + 1), last = L.line + 1 >= s.lines.length;
     body = `<div class="les-stage"><div class="les-station">✏️ ${en ? 'Watch Saqqour solve it' : 'شوف صقّور بيحلّها'}</div>
-      <div class="les-board" dir="${dir}">${shown.map((x, i) => `<div class="les-step ${i === L.line ? 'new' : ''} ${last && i === shown.length - 1 ? 'final' : ''}"><span>${i + 1}</span>${lesFmt(x)}</div>`).join('')}
+      <div class="les-class ex" id="les-class"><div class="les-board" dir="${dir}">${shown.map((x, i) => `<div class="les-step ${i === L.line ? 'new' : ''} ${last && i === shown.length - 1 ? 'final' : ''}"><span>${i + 1}</span>${lesFmt(x)}</div>`).join('')}
         ${last ? '' : `<div class="les-step ghost"><span>${shown.length + 1}</span>…</div>`}</div>
-      <div class="les-talk mini"><div class="les-m">${sMascot(64, last ? 'sq-cheer' : 'sq-wave')}</div><div class="les-bub" dir="rtl">${last ? 'وصلنا للإجابة! 🎯 جاهز للتحدي الأخير؟' : 'بص على الخطوة دي كويس… 👀'}</div></div>
+        <div class="les-ex-row">${lesProf(last ? 'sq-cheer' : 'sq-point', 96)}<div class="les-bub" dir="rtl">${last ? 'وصلنا للإجابة! 🎯 جاهز للتحدي الأخير؟' : 'بص على الخطوة دي كويس… 👀'}</div></div></div>
       <div class="les-btns"><button class="s-btn s-btn-go les-go" onclick="lesNext()">${last ? 'للتحدي 👾' : 'الخطوة اللي بعدها ⬅'}</button></div></div>`;
     el.innerHTML = lesTop(L) + body; lSfx(last ? 'win' : 'tick');
-    lesNarrate(s.lines[L.line]); if (last) lSparks(document.querySelector('.les-step.final'), 18); return;
+    requestAnimationFrame(() => lesAim('.les-step.new')); lesNarrate(s.lines[L.line]); if (last) lSparks(document.querySelector('.les-step.final'), 18); return;
   }
 }
 // **كلمة** = تمييز، وأي رقم/معادلة بتفضل زي ما هي
 function lesFmt(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(→|←)/g, '<span class="les-ar">$1</span>'); }
+function lesAgain() { const L = window._lp, s = L.steps[L.i]; lSfx('tap'); lesKara(0); lesAim(s.k === 'card' ? '.les-ln.now' : '.les-step.new'); lesNarrate(s.lines[L.line]); }
+// السطر اللي بيتشرح: كلمة كلمة — مع الصوت بتنوّر وهو بيقولها، ومن غير صوت بتتكتب لوحدها
+function lesPrep() {
+  const el = document.getElementById('les-say'); if (!el) return;
+  lesType(el); if (lesVoiceOn() && !lReduced()) { el.classList.add('kara'); lesKara(0); }
+}
 function lesType(el) {
   if (!el || lReduced()) return; let i = 0;
   const walk = n => [...n.childNodes].forEach(c => { if (c.nodeType === 3) { const f = document.createDocumentFragment();

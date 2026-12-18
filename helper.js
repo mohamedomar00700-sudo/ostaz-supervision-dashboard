@@ -52,9 +52,11 @@
           <g class="sq-happy-eyes"><path d="M39 54 Q47 44 55 54" stroke="#0f172a" stroke-width="4" fill="none" stroke-linecap="round"/>
             <path d="M65 54 Q73 44 81 54" stroke="#0f172a" stroke-width="4" fill="none" stroke-linecap="round"/></g>
           <path d="M38 40 Q46 37 54 41 M66 41 Q74 37 82 40" stroke="#0f172a" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".55"/>
+          <g class="sq-beak">
           <path d="M53 59 Q60 54 67 59 Q67 65 61 71 Q60 67 57 65 Q53 63 53 59Z" fill="url(#sqGold)" stroke="#b45309" stroke-opacity=".45" stroke-width=".8"/>
           <ellipse cx="58" cy="58.5" rx="3" ry="1.3" fill="#fff" opacity=".7"/>
-          <path d="M61 71 Q60.5 67 58 65.5" stroke="#92400e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+          <path d="M61 71 Q60.5 67 58 65.5" stroke="#92400e" stroke-width="1.6" fill="none" stroke-linecap="round"/></g>
+          <ellipse class="sq-mouth" cx="59.5" cy="66.5" rx="4.2" ry="2.4" fill="#7f1d1d"/>
           <ellipse cx="38" cy="64" rx="4.5" ry="3" fill="#f9a8d4" opacity=".6"/><ellipse cx="82" cy="64" rx="4.5" ry="3" fill="#f9a8d4" opacity=".6"/>
           <path d="M50 105 l-3 6 M50 105 l0 7 M50 105 l3 6 M70 105 l-3 6 M70 105 l0 7 M70 105 l3 6" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
           <g class="sq-cap" transform="rotate(-9 60 22)">
