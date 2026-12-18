@@ -529,6 +529,7 @@ function lQShowResult(q, t, resp, ok, sol, explain, look) {
   if (ok) { const from = body.querySelector('.ok, .l-line, .l-typein') || body; lSparks(from, st.combo >= 3 ? 26 : 16); if (st.mode === 'set') lFloat(from, '+2 ⚡'); }
   else { const q = document.getElementById('s-quiz'); q?.classList.remove('l-shake'); void q?.offsetWidth; q?.classList.add('l-shake'); }
   if (comboMsg && !st.scene) lComboBurst(comboMsg);
+  if (!look && st.mode === 'lesson' && typeof lesSayResult === 'function') lesSayResult(ok, ok ? '' : explain, comboMsg === 3 ? 3 : 0); // صقّور بيرد بصوته في تحدي الرحلة
 }
 // ✨ شرارات ملونة بتطلع من الإجابة الصح
 function lSparks(el, n = 16) {

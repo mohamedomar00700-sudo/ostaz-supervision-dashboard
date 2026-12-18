@@ -1554,3 +1554,11 @@ body:has(.cert-ov) .toast{z-index:10060}
 .les-ex-row{display:flex;gap:8px;align-items:flex-end;margin-top:-30px}
 .les-ex-row .les-prof{margin-top:0;flex:0 0 auto}.les-ex-row .les-bub{flex:1;margin:40px 0 8px;font-weight:600}
 @media (prefers-reduced-motion:reduce){.les-prof.talk .sq-beak,.les-prof.talk .sq-all,.les-prof.talk .sq-mouth{animation:none}.les-stick{transition:none}}
+/* 🔥 احتفال 3 ورا بعض في رحلة الدرس */
+.les-combo{position:fixed;inset:0;z-index:60;backdrop-filter:blur(3px);background:radial-gradient(circle at 50% 45%,rgba(30,58,138,.75),rgba(2,6,23,.88));display:grid;place-items:center;animation:lesCbIn .25s ease both}
+.les-combo.out{animation:lesCbOut .4s ease both}
+.les-combo-in{text-align:center;color:#fff;animation:lesPop .5s cubic-bezier(.2,1.6,.4,1) both}
+.les-combo-in b{display:block;font-size:40px;font-weight:900;color:#fde047;text-shadow:0 4px 0 #b45309,0 0 24px rgba(253,224,71,.6);margin-top:6px}
+.les-combo-in small{display:block;font-size:20px;font-weight:700;opacity:.9}
+@keyframes lesCbIn{from{opacity:0}}@keyframes lesCbOut{to{opacity:0;transform:scale(1.08)}}
+.les-why-b{border:0;background:#e0f2fe;border-radius:50%;width:34px;height:34px;cursor:pointer;vertical-align:middle;font-size:16px}

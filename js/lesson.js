@@ -83,9 +83,12 @@ const lesKey = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h
 const LES_UI = {
   star3: ['برافو عليك، خلصت الرحلة زي البطل.', 'ممتاز، ولا غلطة واحدة.', 'ثلاث نجوم، أنا فخور بيك.'],
   good: ['شغل حلو، كمل كده.', 'كويس جدا، المرة الجاية هتجيبها كلها.', 'برافو، جرب تاني علشان تاخد ثلاث نجوم.'],
-  misc: ['أنا معاك', 'اربط كل كلمة بمعناها', 'Match each word with its meaning']
+  misc: ['أنا معاك', 'اربط كل كلمة بمعناها', 'Match each word with its meaning'],
+  ok: ['برافو', 'هايل', 'عاش يا بطل', 'ممتاز', 'صح كده', 'إجابة جميلة'],
+  bad: ['قريبة، شوف كده', 'مش مشكلة، تعالى نشوف', 'ولا يهمك، ركز معايا'],
+  combo: ['ثلاثة ورا بعض، إنت نار']
 };
-const LES_UI_K = new Set([...LES_UI.star3, ...LES_UI.good, ...LES_UI.misc].map(t => lesKey(lesSayTxt(t))));
+const LES_UI_K = new Set(Object.values(LES_UI).flat().map(t => lesKey(lesSayTxt(t))));
 const lesRnd = a => a[Math.floor(Math.random() * a.length)];
 // 🎙️ لو الجملة ليها صوت بشري متسجّل → نشغّله (أوضح بكتير، وبيشتغل والموبايل صامت)
 // قايمة الأصوات الجاهزة (بتتولّد على GitHub بأصوات مايكروسوفت وبتتحفظ جوه موقع التطبيق في audio/v)
@@ -96,11 +99,11 @@ function lesLoadVoices() {
 function lesTryAudio(text) {
   const L = window._lp, t = lesSayTxt(text); if (!L || !t) return false;
   const k = lesKey(t), gh = window._lesVoices?.has(k), sb = (L.d.audio || []).includes(k) || LES_UI_K.has(k); if (!gh && !sb) return false;
-  try { window.speechSynthesis?.cancel(); } catch (e) {}
+  window._lesU = null; try { window.speechSynthesis?.cancel(); } catch (e) {}
   const a = window._lesAud ||= new Audio(); try { a.pause(); } catch (e) {}
   a.src = gh ? `audio/v/${k}.mp3` : `${SUPABASE_URL}/storage/v1/object/public/lesson-audio/v/${k}.mp3`; a.playbackRate = 1;
   const my = a.src; a.onerror = () => { if (a.src === my) lesSpeak(t); }; // لو الملف مش موجود → صوت الموبايل
-  a.onplay = () => lesTalk(true); a.onpause = a.onended = () => { lesTalk(false); if (a.ended) lesKara(1); };
+  a.onplay = () => lesTalk(true); a.onpause = () => lesTalk(false); a.onended = () => { lesTalk(false); lesKara(1); lesThen(); };
   a.ontimeupdate = () => { if (a.duration) lesKara(a.currentTime / a.duration); };
   const p = a.play(); if (p && p.catch) p.catch(() => {}); window._lesVoiceOk = true; return true;
 }
@@ -113,14 +116,16 @@ function lesSpeak(text) {
     u.lang = en ? 'en-US' : 'ar-SA'; u.rate = en ? 0.9 : 0.95;
     const vs = ss.getVoices(), v = vs.find(x => x.lang && x.lang.toLowerCase().startsWith(en ? 'en' : 'ar')); if (v) u.voice = v;
     let started = false; u.onstart = () => { started = true; window._lesVoiceOk = true; lesTalk(true); lesKaraTimer(text); };
-    u.onend = u.onerror = () => { lesTalk(false); lesKara(1); };
+    u.onend = u.onerror = () => { if (window._lesU !== u) return; lesTalk(false); lesKara(1); lesThen(); }; // جملة اتلغت بسبب جملة جديدة ما تكمّلش السلسلة
     u.onboundary = e => { if (e.charIndex) lesKara(e.charIndex / text.length, true); };
     window._lesU = u; ss.speak(u); // نحتفظ بيه علشان الآيفون ما يرميهوش
     if (!window._lesVoiceOk && !window._lesVoiceTip) setTimeout(() => { if (!started && !window._lesVoiceOk && !window._lesVoiceTip && lesVoiceOn() && window._lp) { window._lesVoiceTip = 1;
       showToast(vs.length && !v && !en ? '🔇 الموبايل مفيهوش صوت عربي — من الإعدادات ← تسهيلات الاستخدام ← المحتوى المنطوق ← الأصوات ضيف العربي' : '🔇 لو صوت صقّور مش طالع: اتأكد إن الموبايل مش على الصامت وإن الصوت عالي'); } }, 2500); };
-  if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(go, 120); } else go();
+  if (ss.speaking || ss.pending) { window._lesU = null; ss.cancel(); setTimeout(go, 120); } else go();
 }
-function lesNarrate(text) { if (!lesVoiceOn()) return lesKara(1); if (!lesTryAudio(text)) lesSpeak(lesSayTxt(text));
+// then: جملة تتقال بعد ما دي تخلص (مثلاً «قريبة» وبعدها الشرح)
+function lesThen() { const f = window._lesThen; window._lesThen = null; if (f) setTimeout(f, 250); }
+function lesNarrate(text, then) { window._lesThen = then || null; if (!lesVoiceOn()) return lesKara(1); if (!lesTryAudio(text)) lesSpeak(lesSayTxt(text));
   clearTimeout(window._lesKaraSafe); window._lesKaraSafe = setTimeout(() => { if (!window._lesTalking) lesKara(1); }, 1800); } // لو الصوت ما اشتغلش → الكلام كله يبان
 
 /* ================= 👨‍🏫 صقّور المعلم: سبورة + عصاية + منقار بيتكلم + الكلمة بتنوّر وهو بيقولها ================= */
@@ -245,18 +250,34 @@ function lesNext() {
   if (s.k === 'card') { L.xp += 1; lFloat(document.querySelector('.les-go'), '+1 ⚡'); }
   L.i++; L.line = 0; lHaptic(15); lesRender();
 }
+// 🎉 رد صقّور على الإجابة: الصح → كلمة تشجيع سريعة (والشرح مكتوب)، الغلط → «قريبة» وبعدها الشرح بصوته، 3 ورا بعض → احتفال كبير
+function lesSayResult(ok, why, combo) {
+  if (combo) return lesNarrate(LES_UI.combo[0]);
+  if (ok) return lesNarrate(lesRnd(LES_UI.ok));
+  const L = window._lp, mark = L && `${L.i}:${window._sq?.i ?? ''}`; // لو الطالب كمّل قبل الشرح، ما نقولوش في السؤال اللي بعده
+  lesNarrate(lesRnd(LES_UI.bad), why ? () => { const M = window._lp; if (M && `${M.i}:${window._sq?.i ?? ''}` === mark) lesNarrate(why); } : null);
+}
+function lesComboShow(n) {
+  const L = window._lp, el = document.getElementById('les'); if (!L || !el) return;
+  const ov = document.createElement('div'); ov.className = 'les-combo'; ov.onclick = () => ov.remove();
+  ov.innerHTML = `<div class="les-combo-in">${sMascot(190, 'sq-cheer sq-fly')}<b>🔥 ${n} ورا بعض!</b><small>إنت نار يا بطل</small></div>`;
+  el.appendChild(ov); lSfx('combo'); lHaptic([30, 40, 30, 40, 80]); lConfetti(ov.firstElementChild, 70);
+  setTimeout(() => ov.classList.add('out'), 1700); setTimeout(() => ov.remove(), 2100);
+}
+function lesWhy() { const L = window._lp, q = L?.steps[L.i]?.q; if (q?.why) { lSfx('tap'); lesNarrate(q.why); } }
 function lesPick(k) {
   const L = window._lp, s = L.steps[L.i], q = s.q; if (s.done) return; s.done = true;
-  const ok = k === q.answer; L.n++; if (ok) { L.ok++; L.xp += 2; } else L.wrong.push(L.i);
+  const ok = k === q.answer; L.n++; if (ok) { L.ok++; L.xp += 2; L.streak = (L.streak || 0) + 1; } else { L.wrong.push(L.i); L.streak = 0; }
+  const combo = ok && L.streak >= 3 && L.streak % 3 === 0 ? L.streak : 0;
   document.querySelectorAll('.les-opt').forEach(b => { const i = Number(b.dataset.k); b.disabled = true; b.classList.add(i === q.answer ? 'ok' : i === k ? 'bad' : 'dim'); });
   document.getElementById('les-m').innerHTML = sMascot(84, ok ? 'sq-cheer' : 'sq-sad');
   const qen = lEn(q.q);
   document.getElementById('les-fb').innerHTML = `<div class="s-quiz-fb l-fb ${ok ? 'ok' : 'bad'}"><b>${ok ? lPick(L_PRAISE, q.q) : lPick(L_ENC, q.q)}</b>
-    ${q.why ? `<div class="small" dir="${qen ? 'ltr' : 'rtl'}">💡 ${esc(q.why)}</div>` : ''}<button class="s-btn s-btn-go" onclick="lesNext()">كمّل الرحلة ⬅</button></div>`;
+    ${q.why ? `<div class="small les-why" dir="${qen ? 'ltr' : 'rtl'}">💡 ${esc(q.why)} ${ok ? `<button class="les-why-b" onclick="lesWhy()" aria-label="اسمع الشرح">🔊</button>` : ''}</div>` : ''}<button class="s-btn s-btn-go" onclick="lesNext()">كمّل الرحلة ⬅</button></div>`;
   if (ok) { lSfx('ok'); lSparks(document.querySelector('.les-opt.ok'), 18); lFloat(document.querySelector('.les-opt.ok'), '+2 ⚡'); lHaptic(20); }
   else { lSfx('bad'); lHaptic(120); const e = document.getElementById('les'); e?.classList.remove('l-shake'); void e?.offsetWidth; e?.classList.add('l-shake'); }
   const xp = document.querySelector('.les-xp b'); if (xp) xp.textContent = L.xp;
-  if (q.why) setTimeout(() => lesNarrate(q.why), 500);
+  setTimeout(() => lesSayResult(ok, q.why, combo), ok ? 150 : 400); if (combo) setTimeout(() => lesComboShow(combo), 350);
 }
 // 👾 التحدي الأخير — على محرك التمرين بتاع التطبيق (كومبو، شرارات، وصّل…)
 function lesBoss(s) {
