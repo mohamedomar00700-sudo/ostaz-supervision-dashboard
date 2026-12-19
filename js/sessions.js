@@ -780,7 +780,8 @@ function reportLine(s) {
 }
 function reportBtn(s) {
   const r = repFor(s); if (!r) return '';
-  return `<button class="btn ${r.sent_at ? 'btn-ghost' : 'btn-brand'} sm" onclick="openReport(${jsq(r.id)})">📝 التقرير${r.sent_at ? ' ✓' : ''}</button>`;
+  const diff = r.attended && Number(r.minutes) > 0 && Number(r.minutes) !== Number(s.actual_minutes || s.duration_minutes || 60);
+  return `<button class="btn ${r.sent_at ? 'btn-ghost' : 'btn-brand'} sm" onclick="openReport(${jsq(r.id)})" title="${r.attended ? 'المدة في التقرير: ' + durLabel(r.minutes) : 'التقرير: ماحضرش'}">📝 التقرير${!r.attended ? ' 🚫' : diff ? ' ' + durLabel(r.minutes) + ' ⚠️' : ''}${r.sent_at ? ' ✓' : ''}</button>`;
 }
 async function repSessionRows(r) {
   let rows = allLoadedSessions().filter(x => x.id === r.session_id || (r.group_key && x.group_key === r.group_key));
@@ -1004,6 +1005,11 @@ async function approveReport(id) {
   try {
     const rows = await repSessionRows(r);
     if (!repRecorded(r, rows)) await recordReport(r, rows);
+    else if (r.attended && Number(r.minutes) > 0) { // الحصة متسجلة قبل كده بمدة تانية → اسأل
+      const done = rows.filter(x => x.status === 'done' && !(r.absent_ids || []).includes(x.student_id)), cur = done[0] ? Number(done[0].actual_minutes || done[0].duration_minutes || 60) : 0;
+      if (cur && cur !== Number(r.minutes) && confirm(`الحصة متسجلة ${durLabel(cur)} والتقرير بيقول ${durLabel(r.minutes)}.\n\nOK = سجّلها ${durLabel(r.minutes)} زي التقرير\nCancel = سيبها ${durLabel(cur)}`))
+        await q(sb.from('sessions').update({ actual_minutes: r.minutes }).in('id', done.map(x => x.id)));
+    }
     if (!r.sent_at) await setReportSent(r, true);
     showToast('✓ الحصة اتسجلت والتقرير اتعتمد');
     await refreshAll(); openReports();

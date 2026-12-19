@@ -252,12 +252,14 @@ function openDone(id) {
   const s = findSession(id); if (!s) return;
   if (s.group_key) return openGroupDone(s.group_key);
   const planned = s.duration_minutes || 60;
-  const current = s.actual_minutes || planned;
-  const opts = [...new Set([planned, planned + 15, planned + 20, planned + 30, planned + 45, planned + 60, planned + 90, Math.max(15, planned - 15), Math.max(15, planned - 30)])].sort((a, b) => a - b);
+  const rep = typeof repFor === 'function' ? repFor(s) : null, repM = rep && rep.attended && Number(rep.minutes) > 0 ? Number(rep.minutes) : 0;
+  const current = s.actual_minutes || repM || planned;
+  const opts = [...new Set([planned, ...(repM ? [repM] : []), planned + 15, planned + 20, planned + 30, planned + 45, planned + 60, planned + 90, Math.max(15, planned - 15), Math.max(15, planned - 30)])].sort((a, b) => a - b);
   openModal(s.status === 'done' ? 'تعديل مدة الحصة' : 'تسجيل الحصة: تمت ✓', `
     ${(() => { const r = typeof repFor === 'function' && repFor(s); return r && !r.attended ? `<div class="card item" style="border-color:var(--bad,#c33)"><b class="neg">⚠️ المعلم قال في التقرير إن الحصة ماتعملتش / الطالب ماحضرش</b>${r.tutor_note ? ` — «${esc(r.tutor_note)}»` : ''}<div class="sub small">اتأكد قبل ما تسجلها "تمت" — التسجيل هيتحفظ في سجل الحصة.</div></div>` : ''; })()}
     <p class="sub">المدة المخططة: <b>${durLabel(planned)}</b>. لو الحصة اتمدت أو اتقصرت اختار المدة الفعلية، والحساب هيتعدل للأسرة وللمعلم تلقائياً.</p>
-    <div class="chips" id="dur-chips">${opts.map(m => `<button type="button" class="chip ${m === current ? 'active' : ''}" data-m="${m}" onclick="_pickDur(${m})">${durLabel(m)}${m === planned ? ' (المخطط)' : m > planned ? ` (+${m - planned}د)` : ''}</button>`).join('')}</div>
+    <div class="chips" id="dur-chips">${opts.map(m => `<button type="button" class="chip ${m === current ? 'active' : ''}" data-m="${m}" onclick="_pickDur(${m})">${durLabel(m)}${m === repM && m !== planned ? ' 📝 (التقرير)' : m === planned ? ' (المخطط)' : m > planned ? ` (+${m - planned}د)` : ''}</button>`).join('')}</div>
+    ${repM ? `<div class="card item" style="background:var(--brand-soft,#eef6ff)">📝 ${tg(byId(state.tutors, s.tutor_id), 'المعلمة كاتبة', 'المعلم كاتب')} في التقرير: <b>${durLabel(repM)}</b>${repM !== planned ? ` (المخطط ${durLabel(planned)})` : ''}.${rep.sent_at ? '' : rep.held ? ' <span class="sub small">التقرير متعلّق — مش هيتعتمد للأسرة لوحده.</span>' : ' <span class="sub small">أول ما تحفظ، التقرير هيتعتمد للأسرة تلقائياً.</span>'}</div>` : ''}
     <input id="f_actual" type="hidden" value="${current}">${hmHtml('f_hm', current)}
     <div id="done-preview" class="card item" style="background:var(--bg)"></div>
     <div id="form-error" class="err hidden"></div>

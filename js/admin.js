@@ -956,7 +956,7 @@ async function openCloseDay() {
   // 1) حصص ميعادها خلص ولسه مالهاش حالة
   const overdueRaw = today.filter(s => (s.status === 'scheduled' || s.status === 'in_progress') && sStart(s) + sMins(s) * 60e3 < now);
   const overdue = occurrences(overdueRaw);
-  window._cdOverdue = overdueRaw.map(s => ({ id: s.id, m: sMins(s) }));
+  window._cdOverdue = overdueRaw.map(s => { const r = typeof repFor === 'function' && repFor(s); return { id: s.id, m: r && r.attended && Number(r.minutes) > 0 && !s.group_key ? Number(r.minutes) : sMins(s) }; }); // مدة التقرير لو موجود
   // 2) طلاب الأسبوع اللي فات اللي مالهمش أي حصة النهارده (ولا حتى ملغية)
   const here = new Set();
   today.forEach(s => { here.add(s.student_id); if (s.family_block) { const st = byId(state.students, s.student_id); state.students.filter(k => k.family_id === st?.family_id).forEach(k => here.add(k.id)); } });
@@ -995,7 +995,7 @@ async function openCloseDay() {
 
 async function closeDayAllDone() {
   const list = window._cdOverdue || []; if (!list.length) return;
-  if (!confirm(`تسجيل ${occurrences(state.daySessions.filter(s => list.some(x => x.id === s.id))).length} حصة "تمت" بمدتها المتفق عليها؟`)) return;
+  if (!confirm(`تسجيل ${occurrences(state.daySessions.filter(s => list.some(x => x.id === s.id))).length} حصة "تمت" — بمدة التقرير لو فيه تقرير، وإلا بالمدة المتفق عليها؟`)) return;
   try {
     const byM = {}; list.forEach(x => (byM[x.m] ||= []).push(x.id));
     for (const [m, ids] of Object.entries(byM)) await q(sb.from('sessions').update({ status: 'done', actual_minutes: Number(m), cancel_reason: null, cancel_note: null, cancelled_at: null, cancel_scope: null, cancelled_by_user: null }).in('id', ids).in('status', ['scheduled', 'in_progress']));
