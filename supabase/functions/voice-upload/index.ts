@@ -3,6 +3,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 const clean = (s: string) => String(s || '').replace(/^[#\-•\s]+/, '').trim();
 const norm = (s: string) => String(s || '').replace(/[•→↔✓✗⚡🔊]/g, ' ').replace(/\s+/g, ' ').trim();
+const pron = (s: string) => s.replace(/(^|[^\u0600-\u06FF])زي(?=[^\u0600-\u06FF]|$)/g, '$1زَيّ'); // لازم تطابق lesPron في js/lesson.js
 const fnv = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
 const isEn = (t: string) => /[a-z]/i.test(t) && !/[\u0600-\u06FF]/.test(t);
 function lines(c: any): string[] {
@@ -22,10 +23,10 @@ Deno.serve(async (req) => {
   if (!m.voice_upload_code || req.headers.get('x-upload-code') !== m.voice_upload_code || !(new Date(m.voice_upload_until) > new Date())) return J({ error: 'unauthorized' }, 401);
   const { data: cs } = await sb.from('curriculum_content').select('lesson_id,summary,example,questions').eq('status', 'live');
   const where: Record<string, string[]> = {}, text: Record<string, string> = {};
-  for (const c of cs || []) for (const t of lines(c)) { const k = fnv(t); (where[k] ||= []).push(c.lesson_id); text[k] = t; }
+  for (const c of cs || []) for (const t0 of lines(c)) { const t = pron(t0), k = fnv(t); (where[k] ||= []).push(c.lesson_id); text[k] = t; }
   const done = new Set<string>(); // بالصفحات — السيرفر بيرجّع 1000 صف بالكتير في المرة
   for (let i = 0; ; i += 1000) { const { data: h } = await sb.from('curriculum_audio').select('k').order('k').range(i, i + 999); (h || []).forEach((x: any) => done.add(x.k)); if (!h || h.length < 1000) break; }
-  for (const t of UI) { const k = fnv(t); where[k] ||= []; text[k] = t;
+  for (const t0 of UI) { const t = pron(t0), k = fnv(t); where[k] ||= []; text[k] = t;
     if (req.method === 'GET') { const { data: f } = await sb.storage.from('lesson-audio').list('v', { search: k }); if ((f || []).some((x: any) => x.name === `${k}.mp3`)) done.add(k); } }
   if (req.method === 'GET') return J({ todo: Object.keys(text).filter(k => !done.has(k)).map(k => ({ k, t: text[k], v: isEn(text[k]) ? 'en-US-GuyNeural' : 'ar-EG-ShakirNeural' })) });
   const k = req.headers.get('x-key') || '';

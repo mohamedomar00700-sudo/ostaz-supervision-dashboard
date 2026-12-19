@@ -77,6 +77,8 @@ function lesClose() {
 const lesDir = L => L.d.lang === 'en' ? 'ltr' : 'rtl';
 const lesSayTxt = s => String(s || '').replace(/[•→↔✓✗⚡🔊]/g, ' ').replace(/\s+/g, ' ').trim();
 // بصمة الجملة — نفس الحساب اللي في السيرفر (lesson-voice) علشان نلاقي ملف الصوت بتاعها
+// نطق أوضح للصوت بس (النص اللي بيظهر للطالب زي ما هو): «زي» بمعنى «مثل» → «زَيّ» مش «زِي»
+const lesPron = s => String(s || '').replace(/(^|[^\u0600-\u06FF])زي(?=[^\u0600-\u06FF]|$)/g, '$1زَيّ');
 const lesKey = s => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
 // 🎉 جمل صقّور الثابتة — مكتوبة من غير شدّة/علامات تعجب وكلمات واضحة علشان صوت مايكروسوفت ينطقها صح.
 // (آخر الرحلة / تشغيل الصوت / وصّل) — ليها أصوات متسجّلة برضه (نفس القايمة في voice-upload)
@@ -88,7 +90,7 @@ const LES_UI = {
   bad: ['قريبة، شوف كده', 'مش مشكلة، تعالى نشوف', 'ولا يهمك، ركز معايا'],
   combo: ['ثلاثة ورا بعض، إنت نار']
 };
-const LES_UI_K = new Set(Object.values(LES_UI).flat().map(t => lesKey(lesSayTxt(t))));
+const LES_UI_K = new Set(Object.values(LES_UI).flat().map(t => lesKey(lesPron(lesSayTxt(t)))));
 const lesRnd = a => a[Math.floor(Math.random() * a.length)];
 // 🎙️ لو الجملة ليها صوت بشري متسجّل → نشغّله (أوضح بكتير، وبيشتغل والموبايل صامت)
 // قايمة الأصوات الجاهزة (بتتولّد على GitHub بأصوات مايكروسوفت وبتتحفظ جوه موقع التطبيق في audio/v)
@@ -98,7 +100,7 @@ function lesLoadVoices() {
 }
 function lesTryAudio(text) {
   const L = window._lp, t = lesSayTxt(text); if (!L || !t) return false;
-  const k = lesKey(t), gh = window._lesVoices?.has(k), sb = (L.d.audio || []).includes(k) || LES_UI_K.has(k); if (!gh && !sb) return false;
+  const k = lesKey(lesPron(t)), gh = window._lesVoices?.has(k), sb = (L.d.audio || []).includes(k) || LES_UI_K.has(k); if (!gh && !sb) return false;
   window._lesU = null; try { window.speechSynthesis?.cancel(); } catch (e) {}
   const a = window._lesAud ||= new Audio(); try { a.pause(); } catch (e) {}
   a.src = gh ? `audio/v/${k}.mp3` : `${SUPABASE_URL}/storage/v1/object/public/lesson-audio/v/${k}.mp3`; a.playbackRate = 1;
