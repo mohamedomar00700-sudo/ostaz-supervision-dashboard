@@ -3,8 +3,15 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 const clean = (s: string) => String(s || '').replace(/^[#\-•\s]+/, '').trim();
 const norm = (s: string) => String(s || '').replace(/[•→↔✓✗⚡🔊]/g, ' ').replace(/\s+/g, ' ').trim();
-const PRON: [string, string][] = [['زي', 'زَيّ'], ['تقدر', 'تِقدر'], ['يقدر', 'يِقدر'], ['نقدر', 'نِقدر'], ['أقدر', 'أَقدر'], ['تقدرش', 'تِقدرش'], ['يقدروش', 'يِقدروش'], ['تقدروا', 'تِقدروا'], ['يقدروا', 'يِقدروا']];
-const pron = (s: string) => PRON.reduce((a, [w, r]) => a.replace(new RegExp('(^|[^\\u0600-\\u06FF])' + w + '(?=[^\\u0600-\\u06FF]|$)', 'g'), '$1' + r), s); // لازم تطابق LES_PRON في js/lesson.js
+const PRON_W: Record<string, string> = { 'زي': 'زَيّ', 'تقدر': 'تِقدر', 'يقدر': 'يِقدر', 'نقدر': 'نِقدر', 'أقدر': 'أَقدر', 'تقدرش': 'تِقدرش', 'يقدروش': 'يِقدروش', 'تقدروا': 'تِقدروا', 'يقدروا': 'يِقدروا',
+  'معاك': 'مَعاك', 'معاكي': 'مَعاكي', 'معايا': 'مَعايا', 'معاه': 'مَعاه', 'معاها': 'مَعاها', 'معانا': 'مَعانا', 'معاكم': 'مَعاكم', 'معاهم': 'مَعاهم' };
+// ب المضارع المصري (بيكتب / بتنقل / بنشوف) → بِ — ما عدا أسماء بتبدأ بنفس الحروف
+const PRON_NOT = /^(بين|بينما|بينه|بينها|بينهم|بينهما|بيننا|بينكم|بيت|بيوت|بيئ.*|بيد|بيض.*|بيان.*|بيع|بيه|بي|بنت|بنات|بناء|بنية|بنك|بنوك|بنزين|بنفس.*|بنمط|بنتيجة|بتاع.*|بترتيب|بتركيز|بتول)$/;
+const pronWord = (w: string) => { const m = w.match(/^([وف]?)(.*)$/)!, p = m[1], x = m[2];
+  if (PRON_W[x]) return p + PRON_W[x];
+  if (/^ب[تين][\u0621-\u064A]{2,}$/.test(x) && !PRON_NOT.test(x)) return p + 'بِ' + x.slice(1);
+  return w; };
+const pron = (s: string) => String(s || '').replace(/[\u0621-\u064A]+/g, pronWord); // لازم تطابق js/lesson.js
 const fnv = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16); };
 const isEn = (t: string) => /[a-z]/i.test(t) && !/[\u0600-\u06FF]/.test(t);
 function lines(c: any): string[] {
