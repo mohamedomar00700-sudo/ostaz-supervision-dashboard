@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="u172">
+<meta name="app-version" content="u173">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1d4ed8">
 <title>لوحة إشراف - أستاذ أونلاين</title>
@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="أستاذ أونلاين">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Aref+Ruqaa:wght@700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=u172">
+<link rel="stylesheet" href="styles.css?v=u173">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -25,6 +25,12 @@
     <img src="logo.png" class="logo" alt="أستاذ أونلاين">
     <h1 class="t-center">أكاديمية أستاذ أونلاين</h1>
     <p class="sub t-center mb">لوحة تحكم فريق الإشراف</p>
+    <div class="portal-hint">
+      <b>👨‍👩‍👧 طالب أو ولي أمر أو معلم؟</b>
+      <div class="small">الصفحة دي لفريق الإشراف بس. ادخل من <b>الرابط اللي وصلك على واتساب</b> — أو الصقه هنا:</div>
+      <div class="row-gap mt"><input class="input ph-in" placeholder="الصق الرابط هنا" dir="ltr" onkeydown="if(event.key==='Enter')goPortalLink(this.value)"><button class="btn btn-brand" onclick="goPortalLink(this.previousElementSibling.value)">ادخل</button></div>
+      <div class="ph-err small neg hidden">الرابط ده مش مظبوط — اطلب من المشرف رابطك تاني 🙏</div>
+    </div>
 
     <div id="auth-error" class="err hidden"></div>
 
@@ -47,7 +53,7 @@
 
     <button class="btn btn-ghost w100 gbtn" onclick="signInWithGoogle()">
       <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.9 18.9 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6 29.6 4 24 4 16.3 4 9.6 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.5 0 10.4-1.9 14.3-5.1l-6.6-5.6C29.6 35.1 26.9 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.2 4.3-4 5.8l6.6 5.6C41.5 36 44 30.5 44 24c0-1.3-.1-2.7-.4-3.5z"/></svg>
-      <span>الدخول بحساب جوجل</span>
+      <span>دخول المشرفين بحساب جوجل</span>
     </button>
 
     <p class="sub t-center small mt">
@@ -63,6 +69,12 @@
     <img src="logo.png" class="logo" alt="">
     <h1>في انتظار موافقة الأدمن</h1>
     <p class="sub mb">تم إنشاء حسابك بنجاح، لكن محتاج موافقة الأدمن قبل ما تقدر تدخل اللوحة.</p>
+    <div class="portal-hint">
+      <b>👨‍👩‍👧 طالب أو ولي أمر أو معلم؟</b>
+      <div class="small">الحساب ده لفريق الإشراف بس — مش هيتفتح لك. ادخل من <b>الرابط اللي وصلك على واتساب</b> — أو الصقه هنا:</div>
+      <div class="row-gap mt"><input class="input ph-in" placeholder="الصق الرابط هنا" dir="ltr" onkeydown="if(event.key==='Enter')goPortalLink(this.value)"><button class="btn btn-brand" onclick="goPortalLink(this.previousElementSibling.value)">ادخل</button></div>
+      <div class="ph-err small neg hidden">الرابط ده مش مظبوط — اطلب من المشرف رابطك تاني 🙏</div>
+    </div>
     <button class="btn btn-ghost" onclick="checkPendingStatus()">تحقق مرة أخرى</button>
     <button class="btn btn-ghost" onclick="signOut()">تسجيل الخروج</button>
   </div>
@@ -258,24 +270,24 @@
 <div class="toast" id="toast"></div>
 <div id="loading" class="loading hidden">جاري التحميل…</div>
 
-<script src="parent.js?v=u172"></script>
-<script src="tutor.js?v=u172"></script>
-<script src="js/core.js?v=u172"></script>
-<script src="js/ring.js?v=u172"></script>
-<script src="js/schedule.js?v=u172"></script>
-<script src="js/people.js?v=u172"></script>
-<script src="js/finance.js?v=u172"></script>
-<script src="js/messages.js?v=u172"></script>
-<script src="js/cert.js?v=u172"></script>
-<script src="js/avatars.js?v=u172"></script>
-<script src="js/insights.js?v=u172"></script>
-<script src="js/sessions.js?v=u172"></script>
-<script src="js/admin.js?v=u172"></script>
-<script src="helper.js?v=u172"></script>
-<script src="learn.js?v=u172"></script>
-<script src="js/lesson.js?v=u172"></script>
-<script src="js/house.js?v=u172"></script>
-<script src="update.js?v=u172"></script>
-<script src="js/nav.js?v=u172"></script>
+<script src="parent.js?v=u173"></script>
+<script src="tutor.js?v=u173"></script>
+<script src="js/core.js?v=u173"></script>
+<script src="js/ring.js?v=u173"></script>
+<script src="js/schedule.js?v=u173"></script>
+<script src="js/people.js?v=u173"></script>
+<script src="js/finance.js?v=u173"></script>
+<script src="js/messages.js?v=u173"></script>
+<script src="js/cert.js?v=u173"></script>
+<script src="js/avatars.js?v=u173"></script>
+<script src="js/insights.js?v=u173"></script>
+<script src="js/sessions.js?v=u173"></script>
+<script src="js/admin.js?v=u173"></script>
+<script src="helper.js?v=u173"></script>
+<script src="learn.js?v=u173"></script>
+<script src="js/lesson.js?v=u173"></script>
+<script src="js/house.js?v=u173"></script>
+<script src="update.js?v=u173"></script>
+<script src="js/nav.js?v=u173"></script>
 </body>
 </html>

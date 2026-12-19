@@ -1638,3 +1638,11 @@ body:has(.cert-ov) .toast{z-index:10060}
   body.scroll-down .sq-fab,body.scroll-down .nav-back{opacity:0;translate:0 24px;pointer-events:none}
   body.scroll-down .sq-tip{display:none}
 }
+.portal-hint{background:#f0fdf4;border:1.5px solid #86efac;border-radius:14px;padding:12px;margin:4px 0 14px;text-align:start}
+.portal-hint b{display:block;margin-bottom:4px}
+.portal-hint .row-gap{display:flex;gap:6px}.portal-hint .ph-in{flex:1;min-width:0;font-size:14px}
+.les-guide summary{cursor:pointer;font-weight:800;font-size:14px}
+.les-guide .lg-row{display:flex;gap:10px;align-items:flex-start;margin-top:10px}
+.les-guide .lg-row>span{font-size:22px;line-height:1}
+.les-guide .lg-row b{display:block}.les-guide .lg-row small{color:#64748b;line-height:1.6}
+.les-sec{font-weight:900;font-size:15px;margin:14px 4px 6px}.les-sec small{font-weight:600;color:#64748b;font-size:12px;margin-inline-start:4px}

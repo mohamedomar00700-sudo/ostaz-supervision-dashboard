@@ -1437,3 +1437,16 @@ async function openVoiceGen() {
       <li>سيبه يشتغل (حوالي 10–20 دقيقة) لحد ما يكتب «🎉 خلصت». لو وقف، دوس ▶️ تاني وهيكمّل.</li></ol>
     <p class="sub small">الكود صالح 24 ساعة بس، ومحدش يقدر يرفع بيه غير أصوات جمل الرحلات نفسها.</p>`);
 }
+
+// 👨‍👩‍👧 طالب/ولي أمر فتح صفحة الإشراف بالغلط: يلصق رابطه ويتحوّل لبوابته
+function goPortalLink(v) {
+  v = String(v || '').trim(); const err = document.querySelectorAll('.ph-err');
+  let q = null; try { q = new URL(v).searchParams; } catch (e) { try { q = new URLSearchParams(v.includes('?') ? v.slice(v.indexOf('?')) : ''); } catch (e2) {} }
+  const ok = x => x && /^[a-f0-9]{32,80}$/.test(x);
+  let dest = null;
+  if (q && ok(q.get('s'))) dest = '?s=' + q.get('s');
+  else if (q && ok(q.get('p'))) dest = '?p=' + q.get('p');
+  else if (q && q.get('inv') && /^[a-f0-9]{20,64}$/.test(q.get('inv'))) dest = '?inv=' + q.get('inv') + (q.get('m') ? '&m=' + encodeURIComponent(q.get('m')) : '');
+  if (!dest) { err.forEach(e => e.classList.remove('hidden')); return; }
+  (async () => { try { if (typeof sb !== 'undefined' && sb.auth) await sb.auth.signOut(); } catch (e) {} location.href = location.pathname + dest; })();
+}

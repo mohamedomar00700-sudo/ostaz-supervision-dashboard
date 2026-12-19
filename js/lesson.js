@@ -340,15 +340,31 @@ async function lesEnd() {
 /* ================= 🛤️ قسم المذاكرة: طريق واحد لكل مادة + طريق تمارين الحصص ================= */
 // فوق: سويتش [🎯 تمارين حصصي] [🧮 رياضيات] [🔬 علوم]… — وتحت: الطريق بنفس شكل ديولينجو
 const LES_SUBJ_NAME = { math: 'رياضيات', sci: 'علوم', en: 'إنجليزي', ar: 'عربي' };
+// u173: المذاكرة متقسّمة بالمادة — جوه كل مادة: تمارين حصصها + رحلات منهجها (بدل ما تمارين كل المواد تبقى في طريق واحد)
+const lSubjKey = x => { x = String(x || ''); return /عرب|arab/i.test(x) ? 'ar' : /إنج|انج|engl/i.test(x) ? 'en' : /رياض|math/i.test(x) ? 'math' : /علوم|scien|فيزي|كيمي|أحياء|physic|chem|bio/i.test(x) ? 'sci' : 'o:' + x.trim(); };
+function lesGuideHtml(who) {
+  const me = who !== 'p';
+  return `<details class="s-card les-guide"><summary>🧭 إيه الفرق بين الواجب والتمارين والرحلات؟</summary>
+    <div class="lg-row"><span>📸</span><div><b>الواجب</b><small>اللي ${me ? 'المعلم طلبه منك' : 'المعلم بيطلبه'} في الحصة — بيتحل في الكراسة ويتصوّر ويتبعت للمعلم يصحّحه.</small></div></div>
+    <div class="lg-row"><span>🎯</span><div><b>تمارين الحصص</b><small>أسئلة أونلاين على اللي اتشرح في ${me ? 'حصتك' : 'الحصة'} بالظبط — بتنزل بعد كل حصة من تقرير المعلم.</small></div></div>
+    <div class="lg-row"><span>🗺️</span><div><b>رحلات المنهج</b><small>${me ? 'دروس كتاب المدرسة بالترتيب بشرح صقّور — تراجع منها أي درس في أي وقت.' : 'دروس كتاب المدرسة بالترتيب بشرح صقّور — مرجع للمراجعة في أي وقت، حتى لو الحصص نفسها تأسيس.'} الدروس اللي اتشرحت في الحصة بتتعلّم ✅.</small></div></div>
+  </details>`;
+}
 function lesStudyHtml() {
   const tracks = (P.scur || []).filter(t => t.total), prac = P.practice || [];
-  const pend = prac.some(x => (x.answers || []).length < (x.questions || []).length);
-  const tabs = [...(prac.length ? [{ k: 'prac', l: '🎯 تمارين حصصي', dot: pend }] : []), ...tracks.map(t => ({ k: t.id, l: `${t.locked ? '🔒' : (LES_THEME[t.subject_key] || {}).ic || '📘'} ${LES_SUBJ_NAME[t.subject_key] || t.title}` }))];
-  if (!tabs.length) return sBackHtml(true) + (typeof lPathHtml === 'function' ? lPathHtml() : '');
-  if (!tabs.some(x => x.k === P.sRoad)) P.sRoad = pend || !tracks.length ? tabs[0].k : (tracks.find(t => !t.locked) || tracks[0]).id;
-  const sw = tabs.length > 1 ? `<div class="les-sw">${tabs.map(x => `<button class="${x.k === P.sRoad ? 'on' : ''}" onclick="P.sRoad=${jsq(x.k)}; lSfx('tap'); parentRender()">${x.l}${x.dot ? '<i></i>' : ''}</button>`).join('')}</div>` : '';
-  if (P.sRoad === 'prac') return sw + (typeof lPathHtml === 'function' ? lPathHtml() : '');
-  return sw + lesMapHtml(tracks.find(t => t.id === P.sRoad));
+  const pendOf = k => prac.some(x => lSubjKey(x.subject) === k && (x.answers || []).length < (x.questions || []).length);
+  const keys = [...new Set([...prac.map(x => lSubjKey(x.subject)), ...tracks.map(t => t.subject_key)])];
+  if (!keys.length) return sBackHtml(true) + (typeof lPathHtml === 'function' ? lPathHtml() : '');
+  const trk = k => tracks.find(t => t.subject_key === k);
+  const rank = k => pendOf(k) ? 0 : trk(k) && !trk(k).locked ? 1 : prac.some(x => lSubjKey(x.subject) === k) ? 2 : 3;
+  keys.sort((a, b) => rank(a) - rank(b));
+  const name = k => k.startsWith('o:') ? k.slice(2) : LES_SUBJ_NAME[k] || k, ic = k => { const t = trk(k); return t && t.locked && !prac.some(x => lSubjKey(x.subject) === k) ? '🔒' : (LES_THEME[k] || {}).ic || '📘'; };
+  if (!keys.includes(P.sRoad)) P.sRoad = keys[0];
+  const k = P.sRoad, mine = prac.filter(x => lSubjKey(x.subject) === k), t = trk(k);
+  const sw = keys.length > 1 ? `<div class="les-sw">${keys.map(x => `<button class="${x === k ? 'on' : ''}" onclick="P.sRoad=${jsq(x)}; lSfx('tap'); parentRender()">${ic(x)} ${esc(name(x))}${pendOf(x) ? '<i></i>' : ''}</button>`).join('')}</div>` : '';
+  const prHtml = mine.length && typeof lPathHtml === 'function' ? `<div class="les-sec">🎯 تمارين حصص ${esc(name(k))} <small>على اللي اتشرح في الحصة</small></div>${lPathHtml(mine)}` : '';
+  const mapHtml = t ? `<div class="les-sec">🗺️ رحلات منهج ${esc(name(k))} <small>كتاب المدرسة بالترتيب</small></div>${lesMapHtml(t)}` : '';
+  return sw + lesGuideHtml() + (prHtml || mapHtml ? prHtml + mapHtml : '');
 }
 function lesMapHtml(t) {
   if (!t) return '';

@@ -937,8 +937,8 @@ function lBubEnd(won) {
 
 /* ================= 🛤️ طريق المذاكرة (تراك): كل تمرين محطة، والوحدات بالشهور ================= */
 const L_UNIT_COL = [['#58cc02', '#46a302'], ['#1cb0f6', '#1899d6'], ['#ce82ff', '#a560e8'], ['#ff9600', '#e08600'], ['#ff4b8b', '#d93a74'], ['#2ec4b6', '#239e93']];
-function lPathHtml() {
-  const L = [...(P.practice || [])].sort((a, b) => String(a.session_at || a.created_at || '').localeCompare(String(b.session_at || b.created_at || '')));
+function lPathHtml(list) {
+  const L = [...(list || P.practice || [])].sort((a, b) => String(a.session_at || a.created_at || '').localeCompare(String(b.session_at || b.created_at || '')));
   if (!L.length) return '';
   const done = x => (x.answers || []).length >= (x.questions || []).length, stars = x => { const c = (x.answers || []).filter(a => a.correct).length, n = (x.questions || []).length || 1; return c === n ? 3 : c >= n * 0.6 ? 2 : 1; };
   const cur = L.find(x => !done(x)), units = [];

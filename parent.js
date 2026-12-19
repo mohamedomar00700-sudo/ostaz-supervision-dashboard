@@ -304,6 +304,7 @@ function pKids() {
     return `<div class="card item p-kid">
       <div class="item-head"><div><div class="item-title">🎒 ${esc(k.name)}</div><div class="sub small">${esc(k.grade || '')}${k.curriculum && typeof CURRICULA !== 'undefined' ? ' · ' + esc(CURRICULA[k.curriculum] || '') : ''}</div></div></div>
       ${pGameCard(k)}
+      ${typeof lesGuideHtml === 'function' && P.mode !== 'student' ? lesGuideHtml('p') : ''}
       ${typeof lParentLearn === 'function' ? lParentLearn(k) : ''}
       ${typeof pInsLevelsHtml === 'function' ? pInsLevelsHtml(k) : ''}
       ${pJourneyHtml(k)}
