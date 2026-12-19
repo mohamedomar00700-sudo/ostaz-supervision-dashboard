@@ -701,7 +701,7 @@ function tutorBlocksText(ss) {
   }).join('\n\n');
   return { text, n: rows.reduce((a, x) => a + x.n, 0), mins: rows.reduce((a, x) => a + x.mins, 0), amt: rows.reduce((a, x) => a + x.amt, 0) };
 }
-const payTo = t => [t.vodafone_cash, t.bank_account].filter(Boolean).join(' أو ');   // المحفظة الأول لو موجودة
+const payTo = t => { const p = typeof tPayPref === 'function' ? tPayPref(t) : null; return p ? `${PAY_T[p.t]?.l || ''} ${p.v}` : [t.vodafone_cash, t.bank_account].filter(Boolean).join(' أو '); }; // الطريقة المفضّلة ⭐
 
 // كشف مستحقات للمعلمة (من بعد آخر صرف)
 async function openTutorStatementMessage(tutorId) {

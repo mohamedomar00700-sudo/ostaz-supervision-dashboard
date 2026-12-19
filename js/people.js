@@ -680,8 +680,7 @@ function tutorCardHtml(t) {
         <span>حصص تمت: <b>${b.count}</b></span>
         ${tutorKpiLine(t)}
         <span>البوابة: ${t.user_id ? `<b class="pos">✅ مفعّلة</b>${t.portal_last_seen ? ` <span class="sub small">(آخر دخول ${ago(t.portal_last_seen)})</span>` : ''}` : (state.tutorInvites || []).some(x => x.tutor_id === t.id && !x.used_at && new Date(x.expires_at) > new Date()) || t.email ? `<b class="warn-txt">${g('اتبعتله دعوة — مستني يدخل', 'اتبعتلها دعوة — مستنية تدخل')}</b>` : '<span class="sub">مش مفعّلة</span>'}</span>
-        ${t.vodafone_cash ? `<span>${/^[^:]+:/.test(t.vodafone_cash) ? 'تحويل' : 'فودافون كاش'}: <b dir="ltr">${esc(t.vodafone_cash)}</b></span>` : ''}
-        ${t.bank_account ? `<span>${/^[^:]+:/.test(t.bank_account) ? 'تحويل' : 'بنك'}: <b>${esc(t.bank_account)}</b></span>` : ''}
+        ${tPays(t).length ? `<span>التحويل: ${tPays(t).map(m => `<b dir="auto">${m.pref ? '⭐ ' : ''}${esc(payLabel(m))}</b>`).join(' · ')}</span>` : '<span class="warn-txt">💳 مفيش طريقة تحويل متسجلة</span>'}
       </div>
       ${subs.length ? `<div class="meta"><span>المواد: <b>${[...new Set(subs.map(s => esc(s.subject) + (s.curriculum && s.curriculum !== 'arabic' ? ' (EN)' : '') + (s.grade_level ? ` (${esc(s.grade_level)})` : '')))].join('، ')}</b></span></div>` : ''}
       ${(() => { const ps = state.plans.filter(p => p.tutor_id === t.id); if (!ps.length) return '';
@@ -802,8 +801,6 @@ function openTutorForm(id) {
     { name: 'whatsapp_group', label: 'لينك جروب واتساب المعلم', type: 'url', value: t?.whatsapp_group, placeholder: 'https://chat.whatsapp.com/…' },
     [{ name: 'phone', label: 'رقم الموبايل / واتساب', type: 'tel', value: t?.phone, placeholder: '01xxxxxxxxx', hint: 'داخلي فقط — لا يظهر لولي الأمر' },
      { name: 'default_rate_egp', label: 'أجر الساعة (EGP)', type: 'number', value: t?.default_rate_egp, hint: 'بيتضرب في مدة الحصة الفعلية' }],
-    [{ name: 'vodafone_cash', label: 'رقم فودافون كاش', type: 'tel', value: t?.vodafone_cash },
-     { name: 'bank_account', label: 'الحساب البنكي / InstaPay', value: t?.bank_account }],
     { name: 'meeting_link', label: 'لينك الحصة الثابت (زووم / ميت)', type: 'url', value: t?.meeting_link, placeholder: 'https://zoom.us/j/…', hint: 'بيتحط لوحده على كل حصص المعلمة اللي مالهاش لينك خاص بالطالب' },
     { name: 'email', label: 'إيميل المعلمة (للدخول على بوابة المعلمات)', type: 'email', value: t?.email, placeholder: 'name@gmail.com',
       hint: t?.user_id ? `✅ ${tg(t, 'المعلمة دخلت', 'المعلم دخل')} البوابة بالإيميل ده` : 'بعد الحفظ دوس "📲 دعوة للبوابة" من كارت المعلمة' },
@@ -814,10 +811,10 @@ function openTutorForm(id) {
     <datalist id="subj-list">${['رياضيات', 'لغة عربية', 'English', 'علوم', 'فيزياء', 'كيمياء', 'أحياء', 'Math', 'Science', 'French', 'دراسات اجتماعية', 'قرآن'].map(x => `<option value="${x}">`).join('')}</datalist>
     <div id="subj-rows">${(subs.length ? subs : [{}]).map(subjRowHtml).join('')}</div>
     <button type="button" class="btn btn-ghost sm" onclick="document.getElementById('subj-rows').insertAdjacentHTML('beforeend', subjRowHtml())">+ مادة</button></div>`;
-  openModal(t ? 'تعديل معلم' : 'معلم جديد', formHtml(fields, 'حفظ', subjBlock));
+  openModal(t ? 'تعديل معلم' : 'معلم جديد', formHtml(fields, 'حفظ', payBlockHtml(t) + subjBlock));
   window._formSubmit = () => runSubmit(async () => {
     const row = { name: fv('name').replace(/\s*\([^)]*\)\s*/g, ' ').trim(), subject_label: fv('subject_label').trim() || null, gender: fv('gender') || null, phone: fv('phone') || null, wa_username: (v => v ? (v.startsWith('@') ? v : '@' + v) : null)(fv('wa_username').trim()), whatsapp_group: cleanGroup(fv('whatsapp_group')), default_rate_egp: fnum('default_rate_egp'),
-      vodafone_cash: fv('vodafone_cash') || null, bank_account: fv('bank_account') || null, notes: fv('notes') || null, email: fv('email').toLowerCase() || null, meeting_link: fv('meeting_link').trim() || null };
+      ...payFromForm(), notes: fv('notes') || null, email: fv('email').toLowerCase() || null, meeting_link: fv('meeting_link').trim() || null };
     if (t && t.user_id && (t.email || '') !== (row.email || '') && !confirm('المعلمة مربوطة بالإيميل القديم — تغيير الإيميل مش هيفصلها. تكمل؟')) return;
     let tutorId = t?.id;
     if (t) await q(sb.from('tutors').update(row).eq('id', t.id));
@@ -859,8 +856,47 @@ async function openTutorStatement(tutorId) {
         <button class="btn btn-wa" onclick="openTutorStatementMessage(${jsq(tutorId)})">📲 إرسال الكشف ${tg(byId(state.tutors, tutorId), 'للمعلمة', 'للمعلم')}</button></div>` : ''}`);
   } catch (e) { showToast(dbError(e), true); }
 }
-// المعلم بيستلم على إيه: InstaPay لو ده المفضّل عنده، وإلا المحفظة
-const payDest = t => { const v = `${t.bank_account || ''} ${t.vodafone_cash || ''}`;
+/* 💳 طرق التحويل للمعلم: أكتر من طريقة (محفظة / InstaPay / حساب بنكي) وواحدة ⭐ مفضّلة
+   pay_methods = [{t, v, name?, pref}] — والأعمدة القديمة vodafone_cash/bank_account بتتزامن منها */
+const PAY_T = { wallet: { ic: '📱', l: 'محفظة', m: 'محفظة', ph: '01xxxxxxxxx' }, instapay: { ic: '🏦', l: 'InstaPay', m: 'InstaPay', ph: '01xxxxxxxxx أو name@instapay' }, bank: { ic: '🏛️', l: 'حساب بنكي', m: 'تحويل بنكي', ph: 'اسم البنك + رقم الحساب / IBAN' } };
+function tPays(t) {
+  const a = Array.isArray(t?.pay_methods) ? t.pay_methods.filter(x => x && x.v) : [];
+  if (a.length) return a.some(x => x.pref) ? a : a.map((x, i) => ({ ...x, pref: i === 0 }));
+  const o = [], num = v => (String(v).match(/01\d{9}|\d{10,}/) || [String(v).replace(/^[^:]+:\s*/, '')])[0];
+  if (t?.vodafone_cash) o.push({ t: /InstaPay/.test(t.vodafone_cash) ? 'instapay' : 'wallet', v: num(t.vodafone_cash) });
+  if (t?.bank_account) o.push({ t: /^حساب بنكي/.test(t.bank_account) ? 'bank' : 'instapay', v: num(t.bank_account) });
+  return o.map((x, i) => ({ ...x, pref: i === 0 }));
+}
+const tPayPref = t => tPays(t).find(x => x.pref) || null;
+const payLabel = m => `${PAY_T[m.t]?.ic || '💳'} ${PAY_T[m.t]?.l || m.t}: ${m.v}${m.name ? ` (باسم ${m.name})` : ''}`;
+function payLegacy(a) { // للتوافق مع الأجزاء القديمة
+  const w = a.find(x => x.t === 'wallet'), ib = a.find(x => x.t === 'instapay') || a.find(x => x.t === 'bank'), p = a.find(x => x.pref);
+  return { vodafone_cash: w ? w.v + (w.name ? ` · اسم الحساب: ${w.name}` : '') : null,
+    bank_account: ib ? `${ib.t === 'bank' ? 'حساب بنكي' : 'InstaPay'}: ${ib.v}${ib.name ? ` · اسم الحساب: ${ib.name}` : ''}${p && p === ib && w ? ' (المفضّل)' : ''}` : null };
+}
+function payRowHtml(m = {}) {
+  const t = m.t || 'wallet';
+  return `<div class="pay-row"><select class="input pay-t" onchange="this.parentNode.querySelector('.pay-v').placeholder=PAY_T[this.value].ph">${Object.entries(PAY_T).map(([k, x]) => `<option value="${k}" ${k === t ? 'selected' : ''}>${x.ic} ${x.l}</option>`).join('')}</select>
+    <input class="input pay-v" dir="ltr" value="${esc(m.v || '')}" placeholder="${PAY_T[t].ph}">
+    <input class="input pay-n" value="${esc(m.name || '')}" placeholder="باسم مين؟ (لو مش باسمها)">
+    <label class="pay-p" title="المفضّلة"><input type="radio" name="pay_pref" ${m.pref ? 'checked' : ''}> ⭐</label>
+    <button type="button" class="btn btn-ghost sm" onclick="this.parentNode.remove()" aria-label="حذف">🗑</button></div>`;
+}
+function payBlockHtml(t) {
+  const a = tPays(t);
+  return `<div class="field"><label>💳 طرق التحويل</label>
+    <div id="pay-rows">${(a.length ? a : [{ pref: true }]).map(payRowHtml).join('')}</div>
+    <button type="button" class="btn btn-ghost sm" onclick="document.getElementById('pay-rows').insertAdjacentHTML('beforeend', payRowHtml())">+ طريقة تانية</button>
+    <div class="sub small">⭐ = اللي بنحوّل عليها عادةً. ممكن تضيف أكتر من محفظة أو InstaPay</div></div>`;
+}
+function payFromForm() {
+  const norm = v => v.trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/^\+?20(?=1\d{9}$)/, '0').replace(/(?<=\d)[\s-]+(?=\d)/g, '');
+  const rows = [...document.querySelectorAll('#pay-rows .pay-row')].map(r => ({ t: r.querySelector('.pay-t').value, v: norm(r.querySelector('.pay-v').value), name: r.querySelector('.pay-n').value.trim() || undefined, pref: r.querySelector('.pay-p input').checked })).filter(x => x.v);
+  if (rows.length && !rows.some(x => x.pref)) rows[0].pref = true;
+  return { pay_methods: rows, ...payLegacy(rows) };
+}
+// المعلم بيستلم على إيه (للتوافق): المفضّلة
+const payDest = t => { const p = tPayPref(t); if (p) return PAY_T[p.t]?.m || 'محفظة'; const v = `${t.bank_account || ''} ${t.vodafone_cash || ''}`;
   return /بتفضّل إنستاباي|المفضّل|InstaPay —/.test(v) || (/^InstaPay/.test(t.bank_account || '') && !t.vodafone_cash) ? 'InstaPay' : t.vodafone_cash ? 'محفظة' : /^InstaPay/.test(t.bank_account || '') ? 'InstaPay' : 'محفظة'; };
 function openPayoutForm(tutorId) {
   const t = byId(state.tutors, tutorId);
@@ -868,12 +904,12 @@ function openPayoutForm(tutorId) {
   const range = finRange();
   const fields = [
     { name: 'total_egp', label: 'المبلغ المصروف (EGP)', type: 'number', required: true, value: roundUp5(b.due), hint: b.due < -0.01 ? `${tg(t, 'ليها', 'ليه')} رصيد مقدّم ${money(-b.due, 'EGP')} — أي مبلغ هتصرفه هيزود المقدّم` : `المستحق بالظبط ${money(b.due, 'EGP')} — اتقرّب لأعلى لأقرب 5. فرق التقريب هدية ${tg(t, 'للمعلمة', 'للمعلم')} ومش بيتخصم الشهر الجاي` },
-    { name: 'method', label: 'وصلت للمعلم على', type: 'select', value: payDest(t),
-      options: [['محفظة', '📱 محفظته (فودافون كاش)'], ['InstaPay', '🏦 InstaPay بتاعه'], ['كاش', '💵 كاش'], ['تحويل بنكي', 'تحويل بنكي']].map(([v, l]) => ({ v, l })),
-      hint: 'المكان اللي الفلوس وصلت عليه عند المعلم — مش إنت حوّلت منين. ده اللي بيظهر في بوابته.' },
+    { name: 'pay_to', label: 'وصلت للمعلم على', type: 'select', value: String(Math.max(0, tPays(t).findIndex(x => x.pref))),
+      options: [...tPays(t).map((m, i) => ({ v: String(i), l: `${m.pref ? '⭐ ' : ''}${payLabel(m)}` })), { v: 'cash', l: '💵 كاش (إيد بإيد)' }, { v: 'other', l: '✏️ رقم تاني (اكتبه في الملاحظة)' }],
+      hint: 'الرقم اللي الفلوس وصلت عليه — بيتسجّل مع الصرفة نفسها، فلو الرقم اتغير بعدين الصرفة دي تفضل على رقمها. تعدّل الأرقام من «تعديل» في ملف المعلم.' },
     { name: 'fee_egp', label: 'رسوم التحويل (EGP)', type: 'number', step: 0.01, value: instaFee(roundUp5(b.due)), hint: 'InstaPay: 0.1% (أقل 0.5 وأقصى 20 جنيه) — بتتسجل مصروف «رسوم تحويل» على الأكاديمية. خليها 0 لو مفيش رسوم' },
     [{ name: 'period_start', label: 'عن الفترة من', type: 'date', value: range.from }, { name: 'period_end', label: 'إلى', type: 'date', value: range.toIncl }],
-    { name: 'note', label: 'ملاحظة', placeholder: 'رقم العملية مثلاً' },
+    { name: 'note', label: 'ملاحظة', placeholder: 'رقم العملية / المرجع مثلاً' },
   ];
   openModal(`صرف مستحقات — ${t.name}`, formHtml(fields, 'تأكيد الصرف'));
   // الرسوم بتتحسب لوحدها مع المبلغ، لحد ما المستخدم يعدّلها بإيده
@@ -887,17 +923,19 @@ function openPayoutForm(tutorId) {
     // التقريب لأعلى (أقل من 5 جنيه فوق المستحق) = هدية: الصرف يتسجل بالمستحق بالظبط والفرق مصروف لوحده، فمفيش مقدّم يتخصم بعدين
     const due = Math.round(b.due * 100) / 100, tip = Math.round((amt - due) * 100) / 100;
     const isTip = due > 0 && tip > 0.004 && tip < 5;
-    const now = new Date();
-    await q(sb.from('tutor_payouts').insert({ tutor_id: t.id, total_egp: isTip ? due : amt, method: fv('method'),
-      note: [fv('note'), isTip ? `اتحوّل ${fmt(amt)} ج (${fmt(tip, 2)} تقريب هدية)` : ''].filter(Boolean).join(' — ') || null,
+    const now = new Date(), pt = fv('pay_to'), pm = /^\d+$/.test(pt) ? tPays(t)[Number(pt)] : null;
+    if (pt === 'other' && !fv('note').trim()) return formError('اكتب الرقم اللي حوّلت عليه في الملاحظة');
+    const method = pm ? PAY_T[pm.t]?.m || 'محفظة' : pt === 'cash' ? 'كاش' : 'أخرى', dest = pm ? `على ${PAY_T[pm.t]?.l} ${pm.v}${pm.name ? ` (باسم ${pm.name})` : ''}` : '';
+    await q(sb.from('tutor_payouts').insert({ tutor_id: t.id, total_egp: isTip ? due : amt, method,
+      note: [dest, fv('note'), isTip ? `اتحوّل ${fmt(amt)} ج (${fmt(tip, 2)} تقريب هدية)` : ''].filter(Boolean).join(' — ') || null,
       period_start: fv('period_start'), period_end: fv('period_end'), paid: true, paid_at: now.toISOString() }));
     if (isTip) try {
-      await q(sb.from('expenses').insert({ category: 'rounding', payee: t.name, amount_egp: tip, method: fv('method'), paid_at: now.toISOString(),
+      await q(sb.from('expenses').insert({ category: 'rounding', payee: t.name, amount_egp: tip, method, paid_at: now.toISOString(),
         period_month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`, note: 'تقريب التحويل لأعلى — هدية' }));
     } catch (e) {}
     const fee = Math.round((Number(fv('fee_egp')) || 0) * 100) / 100;
     if (fee > 0) try {
-      await q(sb.from('expenses').insert({ category: 'fees', payee: t.name, amount_egp: fee, method: fv('method'), paid_at: now.toISOString(),
+      await q(sb.from('expenses').insert({ category: 'fees', payee: t.name, amount_egp: fee, method, paid_at: now.toISOString(),
         period_month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`, note: `رسوم تحويل على ${fmt(amt, 2)} ج` }));
     } catch (e) {}
     closeModal(); showToast('تم تسجيل الصرف ✓'); await refreshAll();

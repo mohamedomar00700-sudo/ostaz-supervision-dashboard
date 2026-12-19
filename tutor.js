@@ -82,7 +82,7 @@ function tutorPreview(tid) {
   const t = byId(state.tutors, tid); if (!t) return;
   closeModal();
   T.preview = tid; T.tab = 'today'; T.month = 0;
-  T.me = { id: t.id, name: t.name, gender: t.gender, joined: t.portal_joined_at, rate: t.default_rate_egp, pay: t.bank_account || t.vodafone_cash }; tGenderHooks();
+  T.me = { id: t.id, name: t.name, gender: t.gender, joined: t.portal_joined_at, rate: t.default_rate_egp, pay: (p => p ? `${PAY_T[p.t]?.l}: ${p.v}${p.name ? ' · اسم الحساب: ' + p.name : ''}` : t.bank_account || t.vodafone_cash)(typeof tPayPref === 'function' ? tPayPref(t) : null) }; tGenderHooks();
   document.getElementById('view-app').classList.add('hidden');
   document.getElementById('view-tutor').classList.remove('hidden');
   document.getElementById('tutor-name').textContent = t.name;

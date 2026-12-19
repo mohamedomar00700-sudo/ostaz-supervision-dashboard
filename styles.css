@@ -1606,3 +1606,7 @@ body:has(.cert-ov) .toast{z-index:10060}
 .hs-fx i:nth-child(3){animation-delay:.3s;margin-left:-14px}.hs-fx i:nth-child(4){animation-delay:.6s;margin-left:12px}
 @keyframes hsDust{from{opacity:.9;transform:scale(.5)}to{opacity:0;transform:translateY(-26px) scale(2)}}
 @media (prefers-reduced-motion:reduce){.hs-flake,.hs-drop,.hs-hot,.hs-sq.shiver,.hs-mous,.hs-card.can{animation:none}}
+/* 💳 طرق التحويل */
+.pay-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.6fr) minmax(0,1.3fr) auto auto;gap:6px;align-items:center;margin-bottom:6px}
+.pay-row .input{min-width:0}.pay-p{display:flex;align-items:center;gap:2px;white-space:nowrap;cursor:pointer}
+@media (max-width:560px){.pay-row{grid-template-columns:minmax(0,1fr) auto auto;border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:8px}.pay-row .pay-t{grid-column:1/4}.pay-row .pay-v{grid-column:1/4}}

@@ -1197,8 +1197,12 @@ async function approveTutorRequest(id) {
     }
     if (r.kind === 'payment_info') {
       if (!confirm(`اعتماد رقم التحويل الجديد لـ ${tu?.name || 'المعلمة'}؟\n\nالقديم: ${r.old_value || '—'}\nالجديد: ${r.new_value}\n\nاتأكدت ${tg(tu, 'منها', 'منه')} بنفسك؟`)) return;
-      const isBank = /^(InstaPay|حساب بنكي):/.test(r.new_value || '');
-      await q(sb.from('tutors').update(isBank ? { bank_account: r.new_value, vodafone_cash: null } : { vodafone_cash: r.new_value, bank_account: null }).eq('id', r.tutor_id));
+      // الرقم الجديد بيبقى الطريقة ⭐ المفضّلة، والقديمة بتفضل محفوظة تحتها
+      const m = (r.new_value || '').match(/^([^:]+):\s*([^·]+?)\s*(?:·\s*اسم الحساب:\s*(.+))?$/) || [];
+      const nt = /InstaPay/.test(m[1] || '') ? 'instapay' : /بنك/.test(m[1] || '') ? 'bank' : 'wallet', nv = (m[2] || r.new_value || '').trim();
+      const list = tPays(tu || {}).filter(x => !(x.t === nt && x.v === nv)).map(x => ({ ...x, pref: false }));
+      list.unshift({ t: nt, v: nv, ...(m[3] ? { name: m[3].trim() } : {}), pref: true });
+      await q(sb.from('tutors').update({ pay_methods: list, ...payLegacy(list) }).eq('id', r.tutor_id));
       await decideRequest(r, 'approved', `اتأكدنا ${tg(tu, 'معاكي', 'معاك')} واتعتمد الرقم الجديد`);
       await refreshAll(); showToast(`اتعتمد الرقم الجديد ✓ ${tg(tu, 'واتبلغت المعلمة', 'واتبلغ المعلم')}`); return openTutorRequests();
     }
