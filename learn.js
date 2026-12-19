@@ -812,9 +812,17 @@ function lMemStart() {
   const cards = lShuffle(pairs.flatMap((it, i) => [{ i, txt: it.p, side: 'q' }, { i, txt: it.a, side: 'a' }]));
   window._lg = { id: 'memory', cards, open: [], done: 0, moves: 0, n: pairs.length, t0: Date.now(), timer: null, lock: false };
   lGameShell(`<div class="l-g-top"><button class="s-quiz-x" onclick="lGameQuit()">✕</button><div class="l-g-score">🃏 <b id="lg-s">0</b>/${pairs.length}</div><div class="l-g-time">🔄 <span id="lg-m">0</span></div></div>
-    <div class="sub" style="text-align:center;margin:4px 0 10px">اقلب كارتين: سؤال وإجابته الصح 🧠</div>
-    <div class="l-mem c${cards.length}">${cards.map((c, k) => `<button class="l-card ${c.side}" id="lc${k}" onclick="lMemFlip(${k})" style="--d:${k * 40}ms"><span class="l-cf back">${sMascot(34, '')}</span><span class="l-cf front${String(c.txt).length > 34 ? ' long' : ''}" dir="${lEn(c.txt) ? 'ltr' : 'rtl'}">${esc(c.txt)}</span></button>`).join('')}</div>`);
+    <div class="sub" id="lg-hint" style="text-align:center;margin:4px 0 10px">👀 احفظ أماكن الكروت… <b id="lg-peek">3</b></div>
+    <div class="l-mem c${cards.length}">${cards.map((c, k) => `<button class="l-card ${c.side}" id="lc${k}" onclick="lMemFlip(${k})" style="--d:${k * 40}ms"><span class="l-cf back">${sMascot(34, '')}</span><span class="l-cf front${String(c.txt).length > 34 ? ' long' : ''}" dir="${lEn(c.txt) ? 'ltr' : 'rtl'}">${esc(c.txt)}</span></button>`).join('')}</div>
+    <div class="l-mem-pairs" id="lg-pairs"></div>`);
+  // u171: لمحة في الأول — الكروت كلها تتقلب على وشها 3 ثواني وبعدين ترجع (زي الكوتشينة)
+  G0(); function G0() { const G = window._lg; G.lock = true; let n = 3;
+    setTimeout(() => G.cards.forEach((_, k) => document.getElementById('lc' + k)?.classList.add('flip')), 450);
+    const t = setInterval(() => { n--; const e = document.getElementById('lg-peek'); if (e) e.textContent = n;
+      if (n <= 0) { clearInterval(t); G.cards.forEach((_, k) => document.getElementById('lc' + k)?.classList.remove('flip')); lSfx('whoosh');
+        const h = document.getElementById('lg-hint'); if (h) h.innerHTML = 'اقلب كارتين: سؤال وإجابته الصح 🧠'; setTimeout(() => { G.lock = false; }, 450); } }, 1000); }
 }
+const L_MEM_C = ['#58cc02', '#1cb0f6', '#ff9600', '#ce82ff', '#ff4b8b', '#00c2a8'];
 function lMemFlip(k) {
   const G = window._lg; if (!G || G.lock) return; const c = G.cards[k], el = document.getElementById('lc' + k);
   if (c.done || G.open.includes(k)) return;
@@ -823,7 +831,11 @@ function lMemFlip(k) {
   G.moves++; document.getElementById('lg-m').textContent = G.moves; G.lock = true;
   const [a, b] = G.open.map(j => G.cards[j]);
   if (a.i === b.i && a.side !== b.side) {
-    setTimeout(() => { G.open.forEach(j => { G.cards[j].done = true; document.getElementById('lc' + j).classList.add('match'); }); G.open = []; G.lock = false; G.done++;
+    setTimeout(() => { const col = L_MEM_C[G.done % L_MEM_C.length], no = G.done + 1;
+      G.open.forEach(j => { G.cards[j].done = true; const e = document.getElementById('lc' + j); e.style.setProperty('--pc', col); e.classList.add('match'); e.querySelector('.front').insertAdjacentHTML('beforeend', `<i class="l-pair-no">${no}</i>`); });
+      const q = a.side === 'q' ? a : b, an = a.side === 'q' ? b : a;
+      document.getElementById('lg-pairs')?.insertAdjacentHTML('beforeend', `<div class="l-pair" style="--pc:${col}"><i>${no}</i><span dir="${lEn(q.txt) ? 'ltr' : 'rtl'}">${esc(q.txt)}</span><b dir="${lEn(an.txt) ? 'ltr' : 'rtl'}">${esc(an.txt)}</b></div>`);
+      G.open = []; G.lock = false; G.done++;
       document.getElementById('lg-s').textContent = G.done; lSfx('ok'); lHaptic(20);
       if (G.done >= G.n) { const perfect = G.moves <= G.n + 2, sc = Math.max(G.n, Math.min(10, G.n + (perfect ? 4 : G.moves <= G.n * 2 ? 2 : 0)));
         setTimeout(() => lGameDone('memory', sc, 'نقط اللعبة', `<div class="l-g-won">خلّصت في ${G.moves} محاولة${perfect ? ' — ذاكرة حديد! 🧠' : ''}</div>`), 500); } }, 450);
