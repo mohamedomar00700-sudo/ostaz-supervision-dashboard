@@ -20,6 +20,11 @@ function famPortalBtn(f) {
   if (l?.last_seen) return `<button class="btn btn-ghost sm" onclick="openParentLink(${jsq(f.id)})" title="آخر فتح ${ago(l.last_seen)}">📱 البوابة ✓</button>`;
   return `<button class="btn ${l ? 'btn-ghost' : 'btn-brand'} sm" onclick="openParentLink(${jsq(f.id)})">📲 ${l ? `اتعملت دعوة ${ago(l.created_at)} — لسه مافتحوش` : 'دعوة للبوابة'}</button>`;
 }
+// في الكارت: الدعوة تظهر بس لو محتاجة تصرف (لسه ما اتبعتتش أو ما فتحوهاش) — غير كده في «المزيد»
+function famPortalNudge(f) {
+  const l = (state.parentLinkBy || {})[f.id]; if (!state.parentLinkBy || l?.last_seen) return '';
+  return `<button class="btn btn-ghost sm" onclick="openParentLink(${jsq(f.id)})" title="${l ? 'اتعملت دعوة ' + ago(l.created_at) + ' — لسه مافتحوش' : ''}">📱 ${l ? 'ما فتحوش' : 'دعوة'}</button>`;
+}
 function renderFamilies() {
   renderFamSwitch(); loadParentLinks();
   const term = normAr(document.getElementById('family-search').value || '');
@@ -65,7 +70,6 @@ function familyCardHtml(f) {
           <div class="sub small">${f.billing_cycle === 'prepaid' && emptyPrepaid(f) ? (b.balance < -0.01 ? '🔴 الباقة خلصت — مستحق على الأسرة' : '🔴 الباقة خلصت') : b.balance < 0 ? 'مستحق على الأسرة' : f.billing_cycle === 'prepaid' ? (lowPrepaid(f) ? '🪫 الباقة قربت تخلص' : 'رصيد الباقة') : 'رصيد'}</div>
         </div>
       </div>
-      ${f.whatsapp_group ? `<div class="actions" style="margin-top:8px"><a class="btn btn-wa sm" href="${esc(f.whatsapp_group)}" target="_blank" rel="noopener">💬 جروب الأسرة</a></div>` : ''}
       ${b.balance < -0.01 ? famDueLine(f) : ''}
       <div class="meta"><span>واتساب: ${f.whatsapp ? `<b dir="ltr">${esc(f.whatsapp)}</b>` : `<a href="javascript:void(0)" onclick="openFamilyForm(${fid})">أضف الرقم</a>`}</span><span>حصص تمت: <b>${b.count}</b></span></div>
       ${f.notes ? `<div class="sub small mt">📝 ${esc(f.notes)}</div>` : ''}
@@ -78,12 +82,16 @@ function familyCardHtml(f) {
         </button>`).join('')}
         <button class="stu" style="background:transparent;border:1px dashed var(--brand)" onclick="openStudentForm(${fid})">+ طالب</button>
       </div>
-      <div class="actions">
-        <button class="btn btn-brand sm" onclick="openPaymentForm(${fid})">+ دفعة</button>
-        <button class="btn btn-wa sm" onclick="openFamilyInvoice(${fid})">📄 ${f.billing_cycle === 'prepaid' ? 'كشف رصيد' : 'فاتورة'}</button>
-        ${b.balance < 0 ? `<button class="btn btn-ghost sm" onclick="openPaymentReminder(${fid})">📲 مطالبة</button>` : ''}
-        ${famPortalBtn(f)}
-        <button class="btn btn-ghost sm more-btn" onclick="familyMore(${fid})">⋯ المزيد</button>
+      <div class="actions fam-acts">
+        ${b.balance < -0.01 ? `<button class="btn btn-wa sm" onclick="openPaymentReminder(${fid})">📲 مطالبة</button>
+        <button class="btn btn-brand sm" onclick="openPaymentForm(${fid})">+ دفعة</button>`
+        : `<button class="btn btn-brand sm" onclick="openPaymentForm(${fid})">+ دفعة</button>
+        <button class="btn btn-ghost sm" onclick="openFamilyInvoice(${fid})">📄 ${f.billing_cycle === 'prepaid' ? 'كشف رصيد' : 'فاتورة'}</button>`}
+        ${famPortalNudge(f)}
+        <span class="fam-acts-end">
+          ${f.whatsapp_group ? `<a class="btn btn-ghost sm icon-btn" href="${esc(f.whatsapp_group)}" target="_blank" rel="noopener" title="جروب الأسرة">💬</a>` : ''}
+          <button class="btn btn-ghost sm icon-btn more-btn" onclick="familyMore(${fid})" title="المزيد" aria-label="المزيد">⋯</button>
+        </span>
       </div>
     </div>`;
   }
@@ -755,10 +763,15 @@ async function openTutorRateBook(id) {
 }
 function familyMore(id) {
   const f = byId(state.families, id); if (!f) return;
+  const owe = famBalance(f).balance < -0.01, pl = (state.parentLinkBy || {})[id];
   actionSheet(f.name, [
+    { i: '💰', l: '+ دفعة', fn: () => openPaymentForm(id) },
+    { i: '📄', l: f.billing_cycle === 'prepaid' ? 'كشف رصيد' : 'فاتورة', sub: 'رسالة جاهزة للأسرة', fn: () => openFamilyInvoice(id) },
+    owe ? { i: '📲', l: 'مطالبة', sub: 'تذكير بالمبلغ المستحق', fn: () => openPaymentReminder(id) } : null,
+    f.whatsapp_group ? { i: '💬', l: 'جروب الأسرة', fn: () => window.open(f.whatsapp_group, '_blank') } : null,
     { i: '📋', l: 'الجدول', sub: 'حصص الأسرة الجاية ورسالة المواعيد', fn: () => openSchedule('family', id) },
     { i: '📒', l: 'كشف حساب', sub: 'كل الحصص والمدفوعات', fn: () => openFamilyStatement(id) },
-    { i: '📱', l: 'بوابة ولي الأمر', fn: () => openParentLink(id) },
+    { i: '📱', l: 'بوابة ولي الأمر', sub: pl?.last_seen ? 'آخر فتح ' + ago(pl.last_seen) : pl ? 'لسه ما فتحوهاش' : 'لسه ما اتبعتتش دعوة', fn: () => openParentLink(id) },
     { i: '🏖', l: 'إجازة الأسرة', sub: 'وقف كل الحصص فترة', fn: () => openFamilyHoliday(id) },
     { i: '🏷', l: 'انسخ اسم الجروب', fn: () => copyText(famGroupName(f), 'اتنسخ اسم الجروب ✓') },
     { i: '✏️', l: 'تعديل البيانات', fn: () => openFamilyForm(id) },

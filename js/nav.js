@@ -460,3 +460,16 @@
   if (inApp()) init();
   measure();
 })();
+
+// u167: إخفاء الأزرار العايمة وانت نازل بالسكرول (موبايل) — ترجع مع أي طلعة لفوق أو لما توقف تحت خالص
+(function () {
+  let lastY = window.scrollY, t;
+  window.addEventListener('scroll', () => {
+    const y = window.scrollY, d = y - lastY;
+    if (Math.abs(d) < 8) return;
+    const atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 40;
+    document.body.classList.toggle('scroll-down', d > 0 && y > 140 && !atBottom);
+    lastY = y;
+    clearTimeout(t); t = setTimeout(() => document.body.classList.remove('scroll-down'), 1800);
+  }, { passive: true });
+})();

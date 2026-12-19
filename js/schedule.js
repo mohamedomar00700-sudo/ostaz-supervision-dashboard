@@ -104,6 +104,8 @@ function renderDaily() {
     if (!n && !['all', 'done'].includes(f.k) && state.dayFilter !== f.k) return '';
     return `<button class="chip ${state.dayFilter === f.k ? 'active' : ''} ${f.k === 'confirm' && n ? 'warn' : ''}" onclick="setDayFilter('${f.k}')">${f.l} (${n})</button>`;
   }).join('');
+  if (state.dayCompact == null) state.dayCompact = localStorage.getItem('dayCompact') === '1';
+  document.getElementById('filters').insertAdjacentHTML('beforeend', `<button class="chip view-tog" onclick="toggleDayCompact()" title="غيّر شكل العرض">${state.dayCompact ? '▦ تفصيلي' : '☰ مختصر'}</button>`);
 
   const active = all.filter(s => !s.status.startsWith('cancelled'));
   const hours = occurrences(active).reduce((a, s) => a + sMins(s), 0) / 60;
@@ -126,7 +128,15 @@ function renderDaily() {
     return;
   }
   if (!list.length) { el.innerHTML = `<div class="card empty">لا توجد حصص مطابقة للفلتر.</div>`; return; }
-  el.innerHTML = occurrences(list).map(o => o.group_key ? groupCard(all.filter(x => x.group_key === o.group_key)) : sessionCard(o)).join('');
+  el.innerHTML = occurrences(list).map(o => o.group_key ? (state.dayCompact && !(state.expanded && state.expanded.has(o.group_key)) ? groupCompact(all.filter(x => x.group_key === o.group_key)) : groupCard(all.filter(x => x.group_key === o.group_key))) : sessionCard(o)).join('');
+}
+function toggleDayCompact() { state.dayCompact = !state.dayCompact; localStorage.setItem('dayCompact', state.dayCompact ? '1' : '0'); state.expanded = new Set(); renderDaily(); }
+function groupCompact(rows) {
+  const s = rows.find(r => !isCancelled(r)) || rows[0], tu = byId(state.tutors, s.tutor_id), b = groupStatus(rows);
+  return `<button class="card item session s-compact s-open ${isNow(s) ? 's-now' : ''}" onclick="(state.expanded ||= new Set()).add(${jsq(s.group_key)}); renderDaily()">
+    <span class="sc-time num">${esc(timeStr(new Date(s.scheduled_at)))}</span>
+    <span class="sc-main"><b>👥 ${esc(s.group_name || 'مجموعة')}</b> <span class="sub small">${rows.length} طلاب · ${esc(s.subject || '')} · ${esc(tu?.name || '')}</span></span>
+    <span class="badge ${b.cls || ''}">${b.label || ''}</span></button>`;
 }
 
 // الحصص اللي خلصت أو اتلغت بتظهر سطر مختصر في "الكل" (اللي جاي هو الأهم) — دوسة تفتحها كاملة
@@ -134,14 +144,18 @@ function sessionCompact(s) {
   const { st, tu } = sessionView(s);
   const cancelled = s.status.startsWith('cancelled'), b = STATUS[s.status] || {};
   const noRep = s.status === 'done' && tu?.user_id && typeof repFor === 'function' && !repFor(s);
-  return `<button class="card item session s-compact ${cancelled ? 's-cancel' : 's-done'}" onclick="(state.expanded ||= new Set()).add(${jsq(s.id)}); renderDaily()">
+  const open = s.status === 'scheduled' || s.status === 'in_progress', now = open && isNow(s);
+  const bb = now ? { label: 'دلوقتي', cls: 'b-now' } : b;
+  return `<button class="card item session s-compact ${cancelled ? 's-cancel' : open ? 's-open' : 's-done'} ${now ? 's-now' : ''}" onclick="(state.expanded ||= new Set()).add(${jsq(s.id)}); renderDaily()">
     <span class="sc-time num">${/تقديري|افتراضي/.test(s.notes || '') && !/اتظبطت|اتصححت/.test(s.notes || '') ? '<span class="est">~</span>' : ''}${esc(timeStr(new Date(s.scheduled_at)))}</span>
     <span class="sc-main"><b>${esc(st?.name || '')}</b> <span class="sub small">${esc(s.subject || '')} · ${esc(tu?.name || '')} · ${durLabel(sMins(s))}</span></span>
     ${noRep ? '<span class="sc-flag" title="لسه مالهاش تقرير">📝</span>' : ''}
-    <span class="badge ${b.cls || ''}">${b.label || ''}</span></button>`;
+    ${open && !s.meeting_link ? '<span class="sc-flag" title="لا يوجد رابط">🔗</span>' : ''}
+    <span class="badge ${bb.cls || ''}">${bb.label || ''}</span></button>`;
 }
 function sessionCard(s) {
-  if ((s.status === 'done' || s.status.startsWith('cancelled')) && (state.dayFilter || 'all') === 'all' && !(state.expanded && state.expanded.has(s.id)) && !needsConfirm(s)) return sessionCompact(s);
+  const exp = state.expanded && state.expanded.has(s.id);
+  if (!exp && !needsConfirm(s) && (state.dayCompact || (s.status === 'done' || s.status.startsWith('cancelled')) && (state.dayFilter || 'all') === 'all')) return sessionCompact(s);
   const { st, fam, tu } = sessionView(s);
   const now = isNow(s), confirmNeeded = needsConfirm(s);
   const badge = confirmNeeded ? { label: 'محتاجة تسجيل', cls: 'b-pending' }
@@ -190,6 +204,7 @@ function sessionCard(s) {
         ${cancelled && !allLoadedSessions().some(x => x.makeup_of === s.id) && s.cancel_scope !== 'permanent' ? `<button class="btn btn-ghost sm" onclick="openSessionForm(null, {student_id:${jsq(s.student_id)}, tutor_id:${jsq(s.tutor_id)}, subject:${jsq(s.subject || '')}, makeup_of:${id}, duration:${s.duration_minutes || 60}})">📅 تعويضية</button>` : ''}
         ${reportBtn(s)}
         <button class="btn btn-ghost sm" onclick="openSessionActions(${id})">⋯ المزيد</button>
+        ${state.dayCompact && state.expanded && state.expanded.has(s.id) ? `<button class="btn btn-ghost sm" onclick="state.expanded.delete(${id}); renderDaily()">▲ صغّر</button>` : ''}
       </div>
     </div>
   </div>`;

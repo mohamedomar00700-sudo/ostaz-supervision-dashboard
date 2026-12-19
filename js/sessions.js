@@ -305,8 +305,9 @@ async function openGroupPostpone(key) {
     [{ name: 'date', label: 'التاريخ الجديد', type: 'date', required: true, value: dateStr(d) },
      { name: 'time', label: 'الوقت الجديد (بتوقيتك)', type: 'time', required: true, value: timeStr(d) }],
     { name: 'duration_minutes', label: 'المدة', type: 'number', required: true, value: s.duration_minutes || 60, step: 5, min: 5 },
-    { name: 'reason', label: 'السبب (اختياري)', placeholder: 'مثال: طلب المعلمة' },
-  ], 'تأجيل المجموعة'));
+  ], 'تأجيل المجموعة', `<div class="field"><label>السبب</label><div id="gp-rs">${rsReasonChips('_gp', { reason: '' }, '_gpRs')}</div></div>`));
+  window._gp = { reason: '' };
+  window._gpRs = () => { const el = document.getElementById('gp-rs'); if (el) el.innerHTML = rsReasonChips('_gp', _gp, '_gpRs'); };
   attachHm(document.getElementById('f_duration_minutes'));
   window._formSubmit = () => runSubmit(async () => {
     const start = new Date(`${fv('date')}T${fv('time')}`);
@@ -314,7 +315,7 @@ async function openGroupPostpone(key) {
     const dur = fnum('duration_minutes');
     const conflicts = await groupConflicts(s.tutor_id, rows.map(r => r.student_id), [{ start: start.getTime(), dur }], [key]);
     if (conflicts.length && !confirm(`⚠️ الموعد الجديد فيه تعارض:\n${conflicts.slice(0, 4).join('\n')}\n\nتكمل برضه؟`)) return;
-    const oldIso = s.scheduled_at, reason = fv('reason');
+    const oldIso = s.scheduled_at, reason = _gp.reason;
     const row = { scheduled_at: start.toISOString(), duration_minutes: dur, status: 'scheduled', actual_minutes: null };
     if (reason) row.notes = [s.notes, `تأجيل من ${fmtShortDate(oldIso)} ${timeStr(new Date(oldIso))}: ${reason}`].filter(Boolean).join(' | ');
     await q(sb.from('sessions').update(row).eq('group_key', key).in('status', ['scheduled', 'in_progress', 'done']));
@@ -692,7 +693,7 @@ async function openReschedule(id, preset = {}) {
         ${nAff ? `<div class="sub small mt">هيتغير كمان: ${series.slice(0, nAff).slice(0, 6).map(r => fmtShortDate(r.scheduled_at)).join('، ')}${nAff > 6 ? ` و${nAff - 6} كمان` : ''}</div>` : ''}
         ${R.scope === 'permanent' && tutorChanged ? `<div class="sub small mt">✓ والمعلمة الجديدة هتتسجل في خطة ${esc(st?.name || '')} لمادة ${esc(s.subject || '')}.</div>` : ''}
       </div>
-      <div class="field"><label>السبب (اختياري)</label><input class="input" value="${esc(R.reason)}" oninput="_rs.reason=this.value" placeholder="مثال: امتحانات / ظرف عند المعلمة"></div>
+      <div class="field"><label>السبب</label>${rsReasonChips('_rs', R, '_rsRender')}</div>
       <div id="form-error" class="err hidden"></div>
       <div class="modal-foot"><button class="btn btn-brand" id="form-submit" onclick="_rsSave()">تأكيد التغيير${nAff ? ` (${nAff + 1} حصص)` : ''}</button><button class="btn btn-ghost" onclick="closeModal()">رجوع</button></div>`;
   };
@@ -1459,4 +1460,12 @@ async function hwReviewDecide(id, act) {
     state.hwFlagged = (state.hwFlagged || []).filter(x => x.id !== id);
     showToast(act === 'approve' ? 'اتعدّى ✓ — وصل للمعلم' : 'اتمسح ✓'); openHwReview();
   } catch (e) { showToast(dbError(e), true); }
+}
+
+/* أسباب تغيير المعاد — اختيارات بدل كتابة */
+const RS_REASONS = ['طلب ولي الأمر', 'امتحانات / مذاكرة', 'سفر', 'مرض الطالب', 'ظرف عند المعلم', 'تعارض مواعيد', 'مشكلة إنترنت / كهرباء', 'إجازة رسمية', 'تنظيم الجدول'];
+function rsReasonChips(v, R, re) {
+  const other = R.reason && !RS_REASONS.includes(R.reason);
+  const set = x => `${v}._oth=false; ${v}.reason=${esc(JSON.stringify(x))}; ${re}()`;
+  return `<div class="chips" style="margin:0">${RS_REASONS.map(r => `<button type="button" class="chip ${R.reason === r ? 'active' : ''}" onclick="${set(R.reason === r ? '' : r)}">${r}</button>`).join('')}<button type="button" class="chip ${other || R._oth ? 'active' : ''}" onclick="${v}._oth=true; ${v}.reason=''; ${re}()">أخرى ✏️</button></div>${other || R._oth ? `<input class="input mt" value="${esc(R.reason)}" oninput="${v}.reason=this.value" placeholder="اكتب السبب">` : ''}`;
 }
