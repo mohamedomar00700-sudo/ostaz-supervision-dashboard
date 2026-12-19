@@ -1610,3 +1610,12 @@ body:has(.cert-ov) .toast{z-index:10060}
 .pay-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.6fr) minmax(0,1.3fr) auto auto;gap:6px;align-items:center;margin-bottom:6px}
 .pay-row .input{min-width:0}.pay-p{display:flex;align-items:center;gap:2px;white-space:nowrap;cursor:pointer}
 @media (max-width:560px){.pay-row{grid-template-columns:minmax(0,1fr) auto auto;border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:8px}.pay-row .pay-t{grid-column:1/4}.pay-row .pay-v{grid-column:1/4}}
+/* 🔎 البحث في أول سطر على الموبايل بعرض كامل، والأزرار تحته */
+@media (max-width:700px){.toolbar > .search{flex:1 1 100%;order:-1;min-height:46px;font-size:16px}}
+/* 📋 محتاج انتباهك — كارت واحد مرتب بدل شريط طويل */
+.attention{display:block;overflow:visible;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:10px;margin-bottom:12px}
+.att-head{display:flex;align-items:center;gap:8px;margin:0 2px 8px}.att-head b{flex:1;font-size:15px}
+.att-n{background:var(--brand);color:#fff;border-radius:99px;padding:1px 10px;font-weight:800;font-size:13px}
+.attention .att{display:block;width:100%;white-space:normal;text-align:start;margin-bottom:6px;line-height:1.5}
+.att-more{display:block;width:100%;border:none;background:none;color:var(--brand);font-family:inherit;font-weight:700;font-size:14px;padding:6px;cursor:pointer}
+@media (min-width:900px){.attention .att{display:inline-block;width:auto;margin-inline-end:6px}}

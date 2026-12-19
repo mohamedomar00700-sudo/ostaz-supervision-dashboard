@@ -134,7 +134,8 @@ function openFamilyForm(id, pre) {
   let extra = '';
   if (isNew) extra = `<h3 class="mt">أول طالب (اختياري)</h3>` + [
     { name: 'st_name', label: 'اسم الطالب' },
-    [{ name: 'st_grade', label: 'الصف', list: GRADES }, { name: 'st_curr', label: 'المنهج', type: 'select', value: 'arabic', options: Object.entries(CURRICULA).map(([v, l]) => ({ v, l })) }],
+    [{ name: 'st_grade', label: 'الصف', type: 'select', placeholder: 'اختار الصف', options: [{ v: 'KG1', l: 'KG1' }, { v: 'KG2', l: 'KG2' }, ...ST_ORD.map((o, i) => ({ v: String(i + 1), l: `الصف ${o} (${i + 1})` })), { v: 'adult', l: 'كبار' }] },
+     { name: 'st_sys', label: 'المنهج / المدرسة', type: 'select', value: 'uae', options: Object.entries(ST_SYS).map(([v, l]) => ({ v, l })), hint: 'المسار واللغة تكمّلهم من «تعديل الطالب» بعدين' }],
     { name: 'st_price', label: 'سعر الساعة (بعملة الأسرة)', type: 'number' },
   ].map(x => Array.isArray(x) ? `<div class="field-row">${x.map(fieldHtml).join('')}</div>` : fieldHtml(x)).join('');
   openModal(!isNew ? 'تعديل الأسرة' : 'أسرة جديدة', formHtml(fields, 'حفظ', extra));
@@ -150,20 +151,38 @@ function openFamilyForm(id, pre) {
       const [nf] = await q(sb.from('families').insert(row).select());
       if (pre?._leadId) { await q(sb.from('leads').update({ family_id: nf.id, status: 'won', stage: 4, status_at: new Date().toISOString() }).eq('id', pre._leadId)); state.leads = null; }
       if (fv('st_name')) {
-        await q(sb.from('students').insert({ family_id: nf.id, name: fv('st_name'), grade_level: fv('st_grade'), curriculum: fv('st_curr'), default_price: fnum('st_price') }));
+        await q(sb.from('students').insert({ family_id: nf.id, name: fv('st_name'), grade_level: stGradeText(fv('st_grade'), fv('st_sys'), null), edu_system: fv('st_sys'), curriculum: ['us', 'uk'].includes(fv('st_sys')) ? 'international' : 'arabic', default_price: fnum('st_price') }));
       }
     }
     closeModal(); showToast('تم الحفظ ✓'); await refreshAll();
   });
 }
+/* 🎓 منهج الطالب كاختيارات (مش كتابة حرة) — هو اللي بيحدد رحلات المناهج اللي تظهرله */
+const ST_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر', 'الثاني عشر'];
+const ST_SYS = { uae: '🇦🇪 إماراتي (وزارة)', us: '🇺🇸 أمريكي', uk: '🇬🇧 بريطاني', ksa: '🇸🇦 سعودي', eg: '🇪🇬 مصري', oth: 'خاص / تاني' };
+const ST_STREAM = { gen: 'عام', adv: 'متقدم', elite: 'نخبة', applied: 'تطبيقي (مسار الوزارة)', ats: 'مدرسة تطبيقية (ATS)', one: 'ابتدائي (مسار واحد)' };
+const ST_LANG = { ar: 'بالعربي', en: 'بالإنجليزي (Inspire / Reveal)', mix: 'العلوم عربي والرياضيات إنجليزي' };
+function stGradeNo(g) { g = String(g || ''); if (/KG\s*1/i.test(g)) return 'KG1'; if (/KG\s*2/i.test(g)) return 'KG2'; if (/كبار|جامعي/.test(g)) return 'adult';
+  for (let i = ST_ORD.length - 1; i >= 0; i--) if (g.includes('الصف ' + ST_ORD[i])) return String(i + 1); const m = g.match(/\b(1[0-2]|[1-9])\b/); return m ? m[1] : ''; }
+function stGradeText(no, sys, stream) {
+  const base = no === 'KG1' || no === 'KG2' ? no : no === 'adult' ? 'كبار' : no ? 'الصف ' + ST_ORD[Number(no) - 1] : '';
+  const suf = sys === 'uae' ? ({ gen: ' - عام', adv: ' - متقدم', elite: ' - نخبة', applied: ' - تطبيقي', ats: ' - مدرسة تطبيقية' }[stream] || '')
+    : { us: ' - أمريكي', uk: ' - بريطاني', ksa: ' - منهج سعودي', eg: ' - مصري' }[sys] || '';
+  return base + suf;
+}
+function stCurrToggle() { const uae = document.getElementById('f_edu_system')?.value === 'uae';
+  ['wrap_stream'].forEach(i => document.getElementById(i)?.classList.toggle('hidden', !uae)); }
 function openStudentForm(familyId, id) {
   const s = id ? byId(state.students, id) : null;
   const fam = byId(state.families, familyId);
   const fields = [
     [{ name: 'name', label: 'اسم الطالب', required: true, value: s?.name },
      { name: 'gender', label: 'ولد ولا بنت؟', type: 'select', value: s?.gender || '', options: [{ v: '', l: 'تلقائي من الاسم' }, { v: 'f', l: '👧 بنت' }, { v: 'm', l: '👦 ولد' }] }],
-    [{ name: 'grade_level', label: 'الصف الدراسي', required: true, value: s?.grade_level, list: GRADES },
-     { name: 'curriculum', label: 'المنهج', type: 'select', required: true, value: s?.curriculum || 'arabic', options: Object.entries(CURRICULA).map(([v, l]) => ({ v, l })) }],
+    [{ name: 'g_no', label: 'الصف', type: 'select', required: true, value: stGradeNo(s?.grade_level), placeholder: 'اختار الصف',
+       options: [{ v: 'KG1', l: 'KG1' }, { v: 'KG2', l: 'KG2' }, ...ST_ORD.map((o, i) => ({ v: String(i + 1), l: `الصف ${o} (${i + 1})` })), { v: 'adult', l: 'كبار' }] },
+     { name: 'edu_system', label: 'المنهج / المدرسة', type: 'select', required: true, value: s?.edu_system || (fam.country === 'السعودية' ? 'ksa' : fam.country === 'مصر' ? 'eg' : 'uae'), options: Object.entries(ST_SYS).map(([v, l]) => ({ v, l })) }],
+    [{ name: 'stream', label: 'المسار', type: 'select', value: s?.stream || (/متقدم/.test(s?.grade_level || '') ? 'adv' : /نخبة/.test(s?.grade_level || '') ? 'elite' : /عام/.test(s?.grade_level || '') ? 'gen' : ''), placeholder: 'مش عارف', options: Object.entries(ST_STREAM).map(([v, l]) => ({ v, l })) },
+     { name: 'stem_lang', label: 'العلوم والرياضيات بتتدرس', type: 'select', value: s?.stem_lang || '', placeholder: 'مش عارف', options: Object.entries(ST_LANG).map(([v, l]) => ({ v, l })), hint: 'ده اللي بيحدد رحلات المناهج اللي تظهر للطالب' }],
     [{ name: 'default_price', label: `سعر الساعة برايفت (${fam.currency})`, type: 'number', value: s?.default_price, hint: 'بيتحسب على المدة الفعلية (ساعة ونص = 1.5 × السعر).' },
      { name: 'group_price', label: `سعر الساعة في المجموعة (${fam.currency})`, type: 'number', value: s?.group_price, hint: 'اختياري — لو بياخد حصص مجموعات.' }],
     { name: 'price_tentative', label: 'السعر ده', type: 'select', value: s?.price_tentative ? '1' : '0', options: [{ v: '0', l: '✅ مؤكد' }, { v: '1', l: '💰 مؤقت — لسه مش متأكدين' }], hint: 'المؤقت بيفضل ظاهر في التنبيهات لحد ما يتأكد.' },
@@ -177,8 +196,11 @@ function openStudentForm(familyId, id) {
     <button type="button" class="btn btn-ghost sm" onclick="document.getElementById('plan-rows').insertAdjacentHTML('beforeend', planRowHtml())">+ مادة</button></div>`;
   const del = s && isAdmin ? `<button type="button" class="btn btn-danger" style="margin-top:6px" onclick="closeModal(); confirmDelete(${jsq('الطالب ' + s.name)}, () => q(sb.from('students').delete().eq('id', ${jsq(s.id)})))">حذف الطالب</button>` : '';
   openModal(`${s ? 'تعديل طالب' : 'طالب جديد'} — ${fam.name}`, formHtml(fields, 'حفظ', planBlock + del));
+  document.getElementById('f_edu_system')?.addEventListener('change', stCurrToggle); stCurrToggle();
   window._formSubmit = () => runSubmit(async () => {
-    const row = { family_id: familyId, name: fv('name'), ...(fv('gender') ? { gender: fv('gender') } : {}), grade_level: fv('grade_level'), curriculum: fv('curriculum'), default_price: fnum('default_price'), group_price: fnum('group_price'), notes: fv('notes') || null, price_tentative: fv('price_tentative') === '1' };
+    const row = { family_id: familyId, name: fv('name'), ...(fv('gender') ? { gender: fv('gender') } : {}), ...(() => { const sys = fv('edu_system'), stream = sys === 'uae' ? fv('stream') || null : null, lang = fv('stem_lang') || null;
+        return { grade_level: stGradeText(fv('g_no'), sys, stream), edu_system: sys, stream, stem_lang: lang, curr_confirmed_at: new Date().toISOString(),
+          curriculum: sys === 'us' || sys === 'uk' ? 'international' : lang === 'en' ? 'languages' : 'arabic' }; })(), default_price: fnum('default_price'), group_price: fnum('group_price'), notes: fv('notes') || null, price_tentative: fv('price_tentative') === '1' };
     let sid = s?.id;
     // كان مؤقت واتأكد → نعدّل الحصص اللي اتسجلت بالسعر المؤقت
     if (s?.price_tentative && !row.price_tentative && row.default_price > 0) { const { error } = await sb.rpc('confirm_student_price', { p_student: s.id, p_price: row.default_price }); if (error) throw error; }

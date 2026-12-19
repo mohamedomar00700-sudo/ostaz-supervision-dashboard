@@ -348,7 +348,13 @@ function renderAttention() {
   if (noRate) items.push(`<button class="att" onclick="state.tutFilter='norate'; switchTab('tutors'); renderTutors()">🧑‍🏫 <b>${noRate}</b> معلم عنده طالب بدون أجر متفق عليه</button>`);
   const noPrice = state.students.filter(s => s.default_price == null).length;
   if (noPrice) items.push(`<button class="att" onclick="switchTab('families')">🏷️ <b>${noPrice}</b> طالب بدون سعر ساعة</button>`);
-  el.innerHTML = items.join('');
+  // 📋 كارت واحد مرتب: الحصة الجاية ← اللي محتاج تصرّف (⚠️) ← الباقي — وأول 4 بس لحد ما تدوس «الكل»
+  const rank = x => /att-next[^"]*" onclick="setDayMode/.test(x) ? 0 : /att-warn/.test(x) ? 1 : /att-next/.test(x) ? 2 : 3;
+  const sorted = items.map((x, i) => [rank(x), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  const SHOW = 4, more = sorted.length - SHOW, open = !!state.attOpen;
+  el.innerHTML = sorted.length ? `<div class="att-head"><b>📋 محتاج انتباهك</b><span class="att-n">${sorted.length}</span></div>
+    ${sorted.slice(0, open ? sorted.length : SHOW).join('')}
+    ${more > 0 ? `<button class="att-more" onclick="state.attOpen=!state.attOpen; renderAttention()">${open ? 'أقل ▲' : `+ ${more} كمان ▼`}</button>` : ''}` : '';
   el.classList.toggle('hidden', !items.length);
 }
 function openDrifting() {
