@@ -1105,12 +1105,27 @@ async function tPracticeDecide(action) {
 /* ===== 📸 واجبات الطلاب: الطالب بيرفع صورة/صوت الحل من بوابته → تصحّحيه هنا بضغطة ===== */
 function tHwHtml() {
   const L = T.hw || [], pend = L.filter(x => x.status === 'submitted');
-  if (!pend.length) return '';
+  // u176: الواجبات ليها مكان ثابت دايماً (حتى لو مفيش جديد) — علشان المعلم يعرف يلاقيها
+  if (!pend.length) return `<div class="card item t-hw t-hw-idle"><div class="item-head"><div><b>📸 واجبات الطلاب</b>
+      <div class="sub small">${L.length ? `مفيش واجب جديد — آخر واجب اتصحّح ${esc(tHwWhen(L[0].reviewed_at || L[0].submitted_at))}` : 'لما تكتبي الواجب في تقرير الحصة، الطالب بيرفع حلّه من بوابته ويظهر هنا تصحّحيه بضغطة.'}</div></div>
+      <button class="btn btn-ghost sm" onclick="tHwAll()">📂 كل الواجبات${L.length ? ` (${L.length})` : ''}</button></div></div>`;
   return `<div class="card item t-hw"><div class="item-head"><div><b>📸 ${pend.length === 1 ? 'واجب جديد مستني تصحيحك' : `${pend.length} واجبات مستنية تصحيحك`}</b>
       <div class="sub small">الطلاب رفعوا حل الواجب من البوابة — بصّي عليه ودوسي ✅ أو ✏️، والأسرة هتشوف ردّك 🌷</div>
       ${pend.slice(0, 4).map(x => `<div class="small mt" style="cursor:pointer" onclick="tHwOpen(${jsq(x.id)})">📘 <b>${esc(x.student || '')}</b> — ${esc(x.subject || '')} <span class="sub">(${esc(tHwWhen(x.scheduled_at))} · ${(x.files || []).length} ${(x.files || []).length === 1 ? 'ملف' : 'ملفات'})</span></div>`).join('')}</div>
-    <button class="btn btn-brand sm" onclick="tHwOpen(${jsq(pend[0].id)})">صحّحيه 👀</button></div></div>`;
+    <div style="display:flex;flex-direction:column;gap:6px"><button class="btn btn-brand sm" onclick="tHwOpen(${jsq(pend[0].id)})">صحّحيه 👀</button><button class="btn btn-ghost sm" onclick="tHwAll()">📂 الكل</button></div></div></div>`;
 }
+// 📂 كل الواجبات: المستنية + اللي اتصحّحت آخر أسبوعين، ومعاها شرح بسيط الواجب بيوصل إزاي
+function tHwAll() {
+  const L = T.hw || [], st = { submitted: ['🟠 مستني تصحيحك', 'b-pending'], ok: ['✅ اتصحّح', 'b-done'], redo: ['✏️ طلبتي تعديل', 'b-rev'] };
+  openModal('📸 واجبات الطلاب', `<div class="card item small" style="background:#f0f9ff">
+      <b>الواجب بيوصلك إزاي؟</b>
+      <div class="mt">1️⃣ ${tg2('تكتب', 'تكتبي')} الواجب في <b>تقرير الحصة</b> (خانة «الواجب»).<br>2️⃣ الطالب بيلاقيه في بوابته، يحلّه في الكراسة ويرفع صورة أو تسجيل صوت.<br>3️⃣ بيظهر هنا وفي الصفحة الرئيسية، و${tg2('تصحّحه', 'تصحّحيه')} بـ ✅ أو ✏️ — والأسرة بتشوف ردّك.<br>📲 لو الطالب بعته على الواتساب، الإشراف بيرفعه هنا بدله.</div></div>
+    ${L.length ? `<div class="list mt">${L.map(x => `<div class="card item" style="cursor:pointer" onclick="closeModal(); tHwOpen(${jsq(x.id)})"><div class="item-head"><div><b>${esc(x.student || '')}</b> <span class="sub small">— ${esc(x.subject || '')} · حصة ${esc(tHwWhen(x.scheduled_at))}</span>
+      ${x.homework ? `<div class="sub small">✍️ ${esc(String(x.homework).slice(0, 80))}</div>` : ''}</div><span class="badge ${(st[x.status] || [])[1] || ''}">${(st[x.status] || [x.status])[0]}</span></div></div>`).join('')}</div>`
+      : '<div class="card empty mt">لسه مفيش واجبات اترفعت.<br><span class="small">أول ما طالب يرفع حل واجب هيظهر هنا ويوصلك تنبيه 🔔</span></div>'}
+    <p class="sub small mt">بيظهر هنا الواجبات المستنية + اللي اتصحّحت آخر أسبوعين.</p>`);
+}
+function tg2(m, f) { return (T.me && T.me.gender === 'm') ? m : f; }
 const tHwWhen = at => at ? new Date(at).toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: CAIRO_TZ }) : '';
 const tHwKind = f => /\.(mp3|m4a|aac|webm|ogg|wav|mp4)$/i.test(f) ? 'audio' : /\.pdf$/i.test(f) ? 'pdf' : 'img';
 async function tHwOpen(id) {
