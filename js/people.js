@@ -10,7 +10,7 @@ function famBalance(f) {
 function loadParentLinks(force) { // حالة لينك البوابة لكل أسرة (للزرار اللي في الكارت)
   if (!force && state._plAt && Date.now() - state._plAt < 120e3) return;
   state._plAt = Date.now();
-  sb.from('parent_links').select('family_id,last_seen,created_at').eq('revoked', false).then(({ data }) => {
+  sb.from('parent_links').select('id,family_id,last_seen,created_at,sent_at,invite_count,last_invite_at').eq('revoked', false).then(({ data }) => {
     const by = {}; (data || []).forEach(l => { const x = by[l.family_id]; if (!x || (l.last_seen || '') > (x.last_seen || '')) by[l.family_id] = l; });
     state.parentLinkBy = by; if (document.getElementById('families-list')) renderFamilies();
   });
@@ -23,7 +23,8 @@ function famPortalBtn(f) {
 // في الكارت: الدعوة تظهر بس لو محتاجة تصرف (لسه ما اتبعتتش أو ما فتحوهاش) — غير كده في «المزيد»
 function famPortalNudge(f) {
   const l = (state.parentLinkBy || {})[f.id]; if (!state.parentLinkBy || l?.last_seen) return '';
-  return `<button class="btn btn-ghost sm" onclick="openParentLink(${jsq(f.id)})" title="${l ? 'اتعملت دعوة ' + ago(l.created_at) + ' — لسه مافتحوش' : ''}">📱 ${l ? 'ما فتحوش' : 'دعوة'}</button>`;
+  const n = l?.invite_count || 0;
+  return `<button class="btn btn-ghost sm" onclick="openParentLink(${jsq(f.id)})" title="${n ? `اتبعتت ${n === 1 ? 'الدعوة' : n + ' مرات'} — آخر مرة ${ago(l.last_invite_at || l.sent_at)} — لسه ما فتحوش` : ''}">📱 ${n ? (n >= 3 ? 'ما فتحوش 😕' : `تذكير ${n}`) : 'دعوة'}</button>`;
 }
 function renderFamilies() {
   renderFamSwitch(); loadParentLinks();
@@ -35,9 +36,10 @@ function renderFamilies() {
   }
   loadFamPayDates();
   const FF = { all: () => true, owe: f => famBalance(f).balance < 0, late: f => famLateDays(f) >= 15, low: lowPrepaid, empty: emptyPrepaid, nogroup: f => !f.whatsapp_group,
-    noprice: f => state.students.some(s => s.family_id === f.id && s.default_price == null) };
+    noprice: f => state.students.some(s => s.family_id === f.id && s.default_price == null),
+    noopen: f => { const l = (state.parentLinkBy || {})[f.id]; return !!(l && l.invite_count && !l.last_seen && state.students.some(s => s.family_id === f.id)); } };
   const counts = Object.fromEntries(Object.entries(FF).map(([k, fn]) => [k, state.families.filter(fn).length]));
-  document.getElementById('family-chips').innerHTML = [['all', 'الكل'], ['owe', '💸 عليها فلوس'], ['late', '⏰ متأخرة 15+ يوم'], ['empty', '🔴 الباقة خلصت'], ['low', '🪫 باقة قربت تخلص'], ['nogroup', 'بدون جروب'], ['noprice', 'طالب بدون سعر']]
+  document.getElementById('family-chips').innerHTML = [['all', 'الكل'], ['owe', '💸 عليها فلوس'], ['late', '⏰ متأخرة 15+ يوم'], ['empty', '🔴 الباقة خلصت'], ['low', '🪫 باقة قربت تخلص'], ['noopen', '📩 ما فتحوش الدعوة'], ['nogroup', 'بدون جروب'], ['noprice', 'طالب بدون سعر']]
     .filter(([k]) => k === 'all' || counts[k] || state.famFilter === k)
     .map(([k, l]) => `<button class="chip ${(state.famFilter || 'all') === k ? 'active' : ''}" onclick="state.famFilter='${k}'; renderFamilies()">${l} (${counts[k]})</button>`).join('');
   const fams = state.families.filter(f => state.students.some(s => s.family_id === f.id)), act = state.act || { stu: new Set() };

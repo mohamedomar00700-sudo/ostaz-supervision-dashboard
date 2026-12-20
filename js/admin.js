@@ -553,7 +553,13 @@ async function openParentLink(fid, regen) {
     if (miss.length) sl = sl.concat(await q(sb.from('student_links').insert(miss.map(x => ({ student_id: x.id }))).select()));
     const kidLinks = kids.map(x => ({ name: String(x.name).split(' (')[0], url: studentUrl(sl.find(y => y.student_id === x.id)?.token), seen: sl.find(y => y.student_id === x.id)?.last_seen }));
     window._kidLinks = kidLinks;
-    window._parentMsg = parentInviteText(url, f.portal_finance !== false, kidLinks);
+    // 📩 الدعوة على مراحل: الأولى كاملة، وبعدين تذكيرين أقصر (لو لسه ما فتحوش)
+    const cnt = l.invite_count || (l.sent_at ? 1 : 0), stage = l.last_seen ? 1 : Math.min(3, cnt + 1);
+    window._invMsgs = { 1: parentInviteText(url, f.portal_finance !== false, kidLinks), 2: parentInviteNudge(url, kidLinks, 2), 3: parentInviteNudge(url, kidLinks, 3) };
+    window._invStage = stage; window._invLink = l.id; window._invFam = f;
+    window._parentMsg = window._invMsgs[stage];
+    const lastInv = l.last_invite_at || l.sent_at, tooSoon = !l.last_seen && cnt && lastInv && Date.now() - new Date(lastInv) < 2 * 864e5;
+    const invStatus = l.last_seen ? `✅ الأسرة فتحت البوابة ${ago(l.last_seen)}` : cnt ? `📩 اتبعتت ${cnt === 1 ? 'الدعوة مرة' : cnt + ' مرات'} — آخر مرة ${ago(lastInv)} — <b>لسه ما فتحوش</b>${tooSoon ? '<br>⏳ الأحسن تستنى يومين بين كل رسالة والتانية.' : ''}` : '';
     openModal(`📱 بوابة ولي الأمر — ${f.name}`, `
       <p class="small">صفحة خاصة بالأسرة فيها مواعيد الحصص بتوقيتهم، ولينك الحصة، وتقارير المعلمين بعد ما تتبعت. لما يفعّلوا التنبيهات بيوصلهم تذكير قبل الحصة بساعة وبربع ساعة، ولو ماأكدوش التذكير بيتكرر كل 3 دقايق، وإنتوا بيوصلكم تنبيه لو لسه ماأكدوش قبل الحصة بحوالي 7 دقايق عشان ترنّوا على الجروب.</p>
       <div class="card item mt"><div class="small sub">اللينك الخاص بالأسرة</div><div dir="ltr" class="small" style="word-break:break-all">${esc(url)}</div>
@@ -564,18 +570,51 @@ async function openParentLink(fid, regen) {
         <button class="btn btn-ghost sm" onclick="toggleParentFinance(${jsq(fid)})">${f.portal_finance === false ? 'إظهار' : 'إخفاء'}</button></div>
         ${f.portal_finance === false ? '' : '<div class="sub small mt">⚠️ الرصيد بيتحسب من الحصص اللي اتسجلت "تمت" — خلي الحصص تتقفل أول بأول عشان الكشف يبقى مظبوط.</div>'}</div>
       <div class="section-title"><h2>📲 رسالة الدعوة</h2></div>
+      ${invStatus ? `<div class="card item small">${invStatus}</div>` : ''}
+      ${l.last_seen ? '' : `<div class="chips" id="inv-stages">${[[1, 'الدعوة الكاملة'], [2, 'تذكير قصير'], [3, 'تذكير + مساعدة']].map(([k, t]) => `<button class="chip ${k === stage ? 'active' : ''}" onclick="invPick(${k})">${k === Math.min(3, cnt + 1) ? '⭐ ' : ''}${t}</button>`).join('')}</div>`}
       ${l.sent_at || l.last_seen ? '' : '<div class="sub small">📩 أول ما تدوس «نسخ وفتح الجروب» أو «رقم خاص» أو «نسخ النص»، الأسرة هتتسجل إنها اتبعتلها الدعوة.</div>'}
-      <div class="msg-preview">${esc(window._parentMsg)}</div><div onclick="markInviteSent(${jsq(l.id)})">${msgActionsHtml(window._parentMsg, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}</div>
+      <div id="inv-box">${invBoxHtml(f)}</div>
       <div class="modal-foot">
         <a class="btn btn-ghost" href="${esc(url)}&pv=1" target="_blank" rel="noopener">👁 معاينة كأني ولي الأمر</a>
         <button class="btn btn-ghost" onclick="if(confirm('اللينك القديم هيبطل يشتغل والأسرة محتاجة اللينك الجديد. متأكد؟')) openParentLink(${jsq(fid)}, true)">🔄 لينك جديد</button>
       </div>`);
   } catch (e) { showToast(dbError(e), true); }
 }
-// 📩 الدعوة اتبعتت (مش بس اللينك اتعمل)
-async function markInviteSent(id) {
-  if ((window._sentInv ||= new Set()).has(id)) return; window._sentInv.add(id);
-  try { await sb.from('parent_links').update({ sent_at: new Date().toISOString() }).eq('id', id).is('sent_at', null); } catch (e) {}
+function invBoxHtml(f) { return `<div class="msg-preview">${esc(window._parentMsg)}</div><div onclick="markInviteSent(window._invLink, window._invStage)">${msgActionsHtml(window._parentMsg, { group: f.whatsapp_group, phone: f.whatsapp, country: f.country, editFamily: f.id })}</div>`; }
+function invPick(k) {
+  window._invStage = k; window._parentMsg = window._invMsgs[k];
+  document.querySelectorAll('#inv-stages .chip').forEach((c, i) => c.classList.toggle('active', i + 1 === k));
+  const box = document.getElementById('inv-box'); if (box) box.innerHTML = invBoxHtml(window._invFam || {});
+}
+// 📩 الدعوة اتبعتت (مش بس اللينك اتعمل) — وبنعدّ كل تذكير
+async function markInviteSent(id, stage = 1) {
+  const key = id + ':' + stage; if ((window._sentInv ||= new Set()).has(key)) return; window._sentInv.add(key);
+  const now = new Date().toISOString();
+  try { await sb.from('parent_links').update({ sent_at: now }).eq('id', id).is('sent_at', null);
+    await sb.from('parent_links').update({ invite_count: stage, last_invite_at: now }).eq('id', id).lt('invite_count', stage);
+    state._plAt = 0; if (typeof loadParentLinks === 'function') loadParentLinks(true); } catch (e) {}
+}
+// تذكير للأسر اللي ما فتحوش: أقصر بكتير، باسم الأبناء، وخطوة واحدة (مفيش أسماء معلمين)
+function parentInviteNudge(url, kids = [], stage = 2) {
+  const names = kids.map(x => x.name).filter(Boolean), nm = names.length ? names.join(' و') : 'الأبناء';
+  const t2 = new Date() < new Date('2027-01-04') ? '📚 ومع بداية الفصل الثاني (4 يناير) هتلاقوا دروس المنهج جاهزة للمراجعة مع صقّور 🦉\n' : '';
+  return stage === 2 ? `السلام عليكم ورحمة الله 🌷
+تذكير بسيط: صفحة ${nm} في أكاديمية أستاذ أونلاين جاهزة 👇
+📅 مواعيد الحصص بتوقيتكم + تذكير قبل كل حصة
+📝 تقرير المعلم بعد كل حصة
+🎯 تمرين قصير على نفس الدرس
+${t2}
+${url}
+
+افتحوا الرابط بس — بدون تسجيل ولا كلمة مرور ✨
+أكاديمية أستاذ أونلاين 💙`
+  : `السلام عليكم ورحمة الله 🌷
+لاحظنا إن صفحة ${nm} لسه ما اتفتحتش 🙂
+لو الرابط مش بيفتح معاكم أو محتاجين مساعدة، ردّوا على الرسالة دي بكلمة «مساعدة» ونساعدكم خطوة بخطوة 🙏
+
+${url}
+
+أكاديمية أستاذ أونلاين 💙`;
 }
 function parentInviteText(url, fin, kids = []) {
   return `السلام عليكم ورحمة الله 🌷
