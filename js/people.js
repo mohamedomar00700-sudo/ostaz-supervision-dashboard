@@ -666,9 +666,10 @@ function renderTutors() {
     el.innerHTML = `<div class="card empty">لسه مفيش معلمين مسجّلين.<br><button class="btn btn-brand" onclick="openTutorForm()">+ أضف أول معلم</button></div>`;
     return;
   }
-  const TF = { all: () => true, due: t => tutBalance(t).due > 0, norate: t => tutorMissingRates(t).length > 0, nogroup: t => !t.whatsapp_group, noavail: t => !!state.tutorAvail && !state.tutorAvail.some(a => a.tutor_id === t.id) };
+  const TF = { all: () => true, due: t => tutBalance(t).due > 0, norate: t => tutorMissingRates(t).length > 0, nogroup: t => !t.whatsapp_group, noavail: t => !!state.tutorAvail && !state.tutorAvail.some(a => a.tutor_id === t.id),
+    noportal: t => !t.user_id && state.subjects.some(x => x.tutor_id === t.id && !x.ended_at) };
   const tc = Object.fromEntries(Object.entries(TF).map(([k, fn]) => [k, state.tutors.filter(fn).length]));
-  document.getElementById('tutor-chips').innerHTML = [['all', 'الكل'], ['due', '💰 ليه مستحقات'], ['norate', 'طلاب بدون أجر متفق عليه'], ['nogroup', 'بدون جروب'], ['noavail', '🗓️ ماسجلوش مواعيد']]
+  document.getElementById('tutor-chips').innerHTML = [['all', 'الكل'], ['due', '💰 ليه مستحقات'], ['norate', 'طلاب بدون أجر متفق عليه'], ['noportal', '📲 لسه ما دخلوش البوابة'], ['nogroup', 'بدون جروب'], ['noavail', '🗓️ ماسجلوش مواعيد']]
     .filter(([k]) => k === 'all' || tc[k] || state.tutFilter === k)
     .map(([k, l]) => `<button class="chip ${(state.tutFilter || 'all') === k ? 'active' : ''}" onclick="state.tutFilter='${k}'; renderTutors()">${l} (${tc[k]})</button>`).join('');
   { const act = state.act || { tut: new Set() }; const due = state.tutors.filter(t => tutBalance(t).due > 0.01);
@@ -726,7 +727,8 @@ function tutorCardHtml(t) {
         ${b.due > 0 ? `<button class="btn btn-brand sm" onclick="openPayoutForm(${tid})">صرف مستحقات</button>
         <button class="btn btn-wa sm" onclick="openTutorStatementMessage(${tid})">📲 ${g('كشف للمعلم', 'كشف للمعلمة')}</button>` : ''}
         ${!t.user_id ? (() => { const iv = (state.tutorInvites || []).find(x => x.tutor_id === t.id && !x.used_at); const live = iv && new Date(iv.expires_at) > new Date();
-          return `<button class="btn ${live ? 'btn-ghost' : 'btn-brand'} sm" onclick="openTutorInvite(${tid})">📲 ${live ? `${g('اتبعتله', 'اتبعتلها')} دعوة ${ago(iv.created_at)}` : iv ? 'الدعوة انتهت — ابعت تاني' : 'دعوة للبوابة'}</button>`; })() : ''}
+          const n = t.invite_count || 0;
+          return `<button class="btn ${live && n < 2 ? 'btn-ghost' : 'btn-brand'} sm" onclick="openTutorInvite(${tid})" title="${n ? `اتبعتت ${n} مرة — آخر مرة ${ago(t.last_invite_at)}` : ''}">📲 ${n ? (n >= 3 ? `ما ${g('دخلش', 'دخلتش')} 😕` : `تذكير ${n}`) : live ? `${g('اتبعتله', 'اتبعتلها')} دعوة ${ago(iv.created_at)}` : iv ? 'الدعوة انتهت — ابعت تاني' : 'دعوة للبوابة'}</button>`; })() : ''}
         <button class="btn btn-ghost sm" onclick="openTutorStatement(${tid})">كشف حساب</button>
         <button class="btn btn-ghost sm more-btn" onclick="tutorMore(${tid})">⋯ المزيد</button>
       </div>
@@ -824,9 +826,41 @@ ${url}
 📱 على أندرويد: من Chrome ← ⋮ ← "إضافة إلى الشاشة الرئيسية".
 وبعدها ${g('فعّل', 'فعّلي')} الإشعارات لما التطبيق يسألك 🔔
 ${SIGN_T}`;
-  openModal(`دعوة ${t.name} للبوابة`, `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}
+  // 📩 على مراحل زي دعوة الأسر: الكاملة ← تذكير قصير ← تذكير + مساعدة
+  const cnt = t.invite_count || 0, stage = Math.min(3, cnt + 1), lastInv = t.last_invite_at;
+  const tooSoon = cnt && lastInv && Date.now() - new Date(lastInv) < 2 * 864e5;
+  window._tInv = { id, t, stage, msgs: { 1: text, 2: tutorInviteNudge(t, url, 2), 3: tutorInviteNudge(t, url, 3) } };
+  const box = k => `<div class="msg-preview">${esc(window._tInv.msgs[k])}</div><div onclick="markTutorInvite(${jsq(id)}, window._tInv.stage)">${msgActionsHtml(window._tInv.msgs[k], { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}</div>`;
+  window._tInvBox = box;
+  openModal(`دعوة ${t.name} للبوابة`, `${cnt ? `<div class="card item small">📩 اتبعتت ${cnt === 1 ? 'الدعوة مرة' : cnt + ' مرات'} — آخر مرة ${ago(lastInv)} — <b>لسه ما ${g('دخلش', 'دخلتش')}</b>${tooSoon ? '<br>⏳ الأحسن تستنى يومين بين كل رسالة والتانية.' : ''}</div>` : ''}
+    <div class="chips" id="tinv-stages">${[[1, 'الدعوة الكاملة'], [2, 'تذكير قصير'], [3, 'تذكير + مساعدة']].map(([k, l]) => `<button class="chip ${k === stage ? 'active' : ''}" onclick="tInvPick(${k})">${k === stage ? '⭐ ' : ''}${l}</button>`).join('')}</div>
+    <div id="tinv-box">${box(stage)}</div>
     <p class="sub small mt">اللينك بيشتغل مرة واحدة، ولحد ${esc(fmtShortDate(inv.expires_at))}. أول ما ${g('يدخل بيه هيتربط بملفه وكارته', 'تدخل بيه هتتربط بملفها وكارتها')} هيبقى "✅ مفعّلة". مش هتشوف أي بيانات أو أرقام للأسر ولا أسعارهم.</p>
     <div class="actions"><button class="btn btn-ghost sm" onclick="openTutorInvite(${jsq(id)}, true)">🔄 لينك جديد (لو القديم ضاع)</button></div>`);
+}
+function tInvPick(k) { window._tInv.stage = k; document.querySelectorAll('#tinv-stages .chip').forEach((c, i) => c.classList.toggle('active', i + 1 === k)); const b = document.getElementById('tinv-box'); if (b) b.innerHTML = window._tInvBox(k); }
+async function markTutorInvite(id, stage = 1) {
+  const key = id + ':' + stage; if ((window._sentTInv ||= new Set()).has(key)) return; window._sentTInv.add(key);
+  const now = new Date().toISOString();
+  try { await sb.from('tutors').update({ invite_count: stage, last_invite_at: now }).eq('id', id).lt('invite_count', stage);
+    const t = byId(state.tutors, id); if (t && (t.invite_count || 0) < stage) { t.invite_count = stage; t.last_invite_at = now; } } catch (e) {}
+}
+function tutorInviteNudge(t, url, stage) {
+  const g = (m, f) => (isMaleTutor(t) ? m : f);
+  return stage === 2 ? `${greetTutor(t.name)}
+تذكير بسيط 🌷 بوابة المعلمين جاهزة ${g('ليك', 'ليكي')} — وأهم حاجتين فيها:
+📝 تقرير الحصة في دقيقة، وإحنا بنوصّله لولي الأمر
+💰 حصصك ومستحقاتك قدامك أول بأول
+
+${url}
+${g('دوس', 'دوسي')} *"الدخول بحساب جوجل"* وخلاص ✨
+${SIGN_T}`
+  : `${greetTutor(t.name)}
+لاحظنا إن ${g('حضرتك لسه ما دخلتش', 'حضرتك لسه ما دخلتيش')} بوابة المعلمين 🙂
+لو اللينك مش بيفتح أو ${g('محتاج', 'محتاجة')} مساعدة، ${g('ردّ', 'ردّي')} على الرسالة دي بكلمة «مساعدة» ونكلّم ${g('حضرتك', 'حضرتك')} دقيقة ونخلّصها سوا 🙏
+
+${url}
+${SIGN_T}`;
 }
 function openTutorForm(id) {
   const t = id ? byId(state.tutors, id) : null;
