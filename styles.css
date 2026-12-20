@@ -1649,3 +1649,6 @@ body:has(.cert-ov) .toast{z-index:10060}
 
 .t-hw-help{background:rgba(37,99,235,.10);border:1px solid rgba(37,99,235,.3);line-height:1.8}
 .t-hw .badge,.list .card .badge{white-space:nowrap;flex:none}
+
+.session .left .time{white-space:nowrap;line-height:1.15}
+.time .ampm{display:block;font-size:12px;font-weight:700;color:var(--sub);letter-spacing:0;margin-top:1px}

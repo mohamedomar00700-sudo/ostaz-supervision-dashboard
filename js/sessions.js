@@ -71,7 +71,7 @@ function groupCard(rows) {
   };
   return `<div class="card item session group-card ${now ? 's-now' : ''} ${confirmNeeded ? 's-confirm' : ''}">
     <div class="left">
-      <div class="time">${esc(timeStr(new Date(s.scheduled_at)))}</div>
+      <div class="time">${timeHtml(timeStr(new Date(s.scheduled_at)))}</div>
       <div class="sub small">حتى ${esc(timeStr(new Date(sEnd(s))))}</div>
       ${tzs.map(c => `<div class="sub small">${COUNTRIES[c].flag} ${esc(fmtTime(s.scheduled_at, COUNTRIES[c].tz))}</div>`).join('')}
     </div>

@@ -389,3 +389,6 @@ function switchTab(t) {
   if (t === 'families' && !state.leads && !state._leadsLoading) { state._leadsLoading = true; loadLeads().finally(() => state._leadsLoading = false); }
   window.scrollTo(0, 0);
 }
+
+// u178: «9:00 ص» في عمود الوقت الضيق: الرقم كبير والـص/م صغيرة تحته علشان ما تخرجش برة الإطار
+function timeHtml(t) { const m = String(t || '').match(/^(.*?)\s*(ص|م|AM|PM|am|pm)$/); return m ? `${esc(m[1])}<small class="ampm">${esc(m[2])}</small>` : esc(t); }

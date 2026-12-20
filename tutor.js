@@ -261,7 +261,7 @@ function tutorSessionCard(s, compact) {
     : `${esc(s.student_name)} <span class="sub small">${esc(s.grade || '')}</span>`;
   const kind = s.kind === 'trial' ? ' <span class="badge b-trial">🧪 تجريبية — طالب جديد</span>' : s.kind === 'revision' ? ' <span class="badge b-rev">مراجعة</span>' : '';
   return `<div class="card item session ${live ? 's-now' : ''}" style="${tCancelled(s) ? 'opacity:.55' : ''}">
-    <div class="left"><div class="time">${tTime(s.scheduled_at)}</div><div class="sub small">حتى ${tTime(tEnd(s))}</div></div>
+    <div class="left"><div class="time">${timeHtml(tTime(s.scheduled_at))}</div><div class="sub small">حتى ${tTime(tEnd(s))}</div></div>
     <div><div class="item-head"><div class="item-title">${who}${kind}</div>${badge}</div>
       <div class="meta">${s.subject ? `<span>المادة: <b>${esc(s.subject)}</b>${s.en ? ' <span class="badge b-en">EN</span>' : ''}</span>` : ''}<span>المدة: <b>${durLabel(tDur(s))}</b>${tDur(s) !== Number(s.duration_minutes || 60) ? ` <span class="${tDur(s) > (s.duration_minutes || 60) ? 'pos' : 'neg'}">(بدل ${durLabel(s.duration_minutes || 60)})</span>` : ''}</span>${s.status === 'done' ? `<span>بتتحسب: <b>${fmtU(tDur(s) / 60)} حصة</b></span>` : ''}</div>
       ${tPendingFor(s) ? `<div class="cancel-info mt" style="background:var(--warn-soft);color:var(--warn)">⏳ طلب ${esc(T_REQ[tPendingFor(s).kind].l)} مستني رد الإشراف</div>` : ''}

@@ -168,7 +168,7 @@ function sessionCard(s) {
   const open = s.status === 'scheduled' || s.status === 'in_progress';
   return `<div class="card item session st-${s.status.startsWith('cancelled') ? 'cancel' : s.status} ${now ? 's-now' : ''} ${confirmNeeded ? 's-confirm' : ''}">
     <div class="left">
-      <div class="time">${/تقديري|افتراضي/.test(s.notes || '') && !/اتظبطت|اتصححت/.test(s.notes || '') ? '<span class="est" title="الميعاد تقديري — مش متأكد">~</span>' : ''}${esc(timeStr(new Date(s.scheduled_at)))}</div>
+      <div class="time">${/تقديري|افتراضي/.test(s.notes || '') && !/اتظبطت|اتصححت/.test(s.notes || '') ? '<span class="est" title="الميعاد تقديري — مش متأكد">~</span>' : ''}${timeHtml(timeStr(new Date(s.scheduled_at)))}</div>
       <div class="sub small">حتى ${esc(timeStr(new Date(sEnd(s))))}</div>
       ${famTz ? `<div class="sub small" title="بتوقيت ${famTz.tzName}">${famTz.flag} ${esc(fmtTime(s.scheduled_at, famTz.tz))}</div>` : ''}
     </div>
