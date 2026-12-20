@@ -1117,7 +1117,7 @@ function tHwHtml() {
 // 📂 كل الواجبات: المستنية + اللي اتصحّحت آخر أسبوعين، ومعاها شرح بسيط الواجب بيوصل إزاي
 function tHwAll() {
   const L = T.hw || [], st = { submitted: ['🟠 مستني تصحيحك', 'b-pending'], ok: ['✅ اتصحّح', 'b-done'], redo: ['✏️ طلبتي تعديل', 'b-rev'] };
-  openModal('📸 واجبات الطلاب', `<div class="card item small" style="background:#f0f9ff">
+  openModal('📸 واجبات الطلاب', `<div class="card item small t-hw-help">
       <b>الواجب بيوصلك إزاي؟</b>
       <div class="mt">1️⃣ ${tg2('تكتب', 'تكتبي')} الواجب في <b>تقرير الحصة</b> (خانة «الواجب»).<br>2️⃣ الطالب بيلاقيه في بوابته، يحلّه في الكراسة ويرفع صورة أو تسجيل صوت.<br>3️⃣ بيظهر هنا وفي الصفحة الرئيسية، و${tg2('تصحّحه', 'تصحّحيه')} بـ ✅ أو ✏️ — والأسرة بتشوف ردّك.<br>📲 لو الطالب بعته على الواتساب، الإشراف بيرفعه هنا بدله.</div></div>
     ${L.length ? `<div class="list mt">${L.map(x => `<div class="card item" style="cursor:pointer" onclick="closeModal(); tHwOpen(${jsq(x.id)})"><div class="item-head"><div><b>${esc(x.student || '')}</b> <span class="sub small">— ${esc(x.subject || '')} · حصة ${esc(tHwWhen(x.scheduled_at))}</span>
