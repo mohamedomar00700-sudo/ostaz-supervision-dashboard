@@ -221,7 +221,7 @@ Deno.serve(async (req) => {
       title: `📝 ${body.edit ? 'تعديل ' : ''}تقرير حصة ${who} — ${r.tutors?.name || 'المعلمة'}`,
       body: r.attended
         ? `${se.subject ? se.subject + ' · ' : ''}${se.scheduled_at ? dayTime(se.scheduled_at) : ''}\n⏱ ${durL(r.minutes)}${r.minutes !== planned ? ` (المخطط ${durL(planned)})` : ''}${r.absent_ids?.length ? ` · غاب ${r.absent_ids.length}` : ''}${r.topics ? '\n📚 ' + String(r.topics).slice(0, 140) : ''}\nافتحه وابعته للأسرة.`
-        : `🚫 الطالب ماحضرش — ${se.scheduled_at ? dayTime(se.scheduled_at) : ''}${r.tutor_note ? '\n📝 ' + r.tutor_note : ''}\nافتح التقرير.`,
+        : `🚫 ${r.miss_by === 'academy' ? 'ماتعملتش: الإدارة بلّغت المعلم' : r.miss_by ? `ماتعملتش: من ${r.miss_by === 'tutor' ? 'المعلم' : 'الطالب'} (${r.miss_other || r.miss_reason})` : 'الطالب ماحضرش'} — ${se.scheduled_at ? dayTime(se.scheduled_at) : ''}${r.tutor_note ? '\n📝 ' + r.tutor_note : ''}\nافتح التقرير.`,
       tag: 'rep-' + r.id, url: './?reports=1', requireInteraction: false,
     }, vapid);
     return json({ sent: res.length });

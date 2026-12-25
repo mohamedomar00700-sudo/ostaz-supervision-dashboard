@@ -767,6 +767,15 @@ ${SIGN_T}`, { group: tu?.whatsapp_group, phone: tu?.phone, editTutor: tu?.id }))
 const REP_HW = { done: '📘 واجب الحصة اللي فاتت: اتعمل ✅', partial: '📘 واجب الحصة اللي فاتت: اتعمل جزء منه 🟡', not: '📘 واجب الحصة اللي فاتت: ماتعملش ❌' };
 const REP_LEVEL = { excellent: 'ممتاز 🌟', good: 'كويس 👍', average: 'متوسط', needs: 'محتاج متابعة ⚠️' };
 const repFor = s => (state.reports || []).find(r => r.session_id === s.id || (s.group_key && r.group_key === s.group_key));
+// كلام المعلم مختلف عن تسجيل الإدارة في حاجة تفرق: اتعملت ولا لأ، أو الإلغاء من المعلم ولا لأ. للأدمن بس
+function missDiff(r, s) {
+  if (!r || !s || s.status === 'scheduled' || s.status === 'in_progress') return '';
+  if (!r.attended && s.status === 'done') return `المعلم كاتب إنها ماتعملتش (${missText(r)})، والإدارة مسجلاها "تمت"`;
+  if (r.attended && !s.group_key && isCancelled(s)) return `المعلم كاتب إنها اتعملت، والإدارة مسجلاها "${SE_STATUS[s.status]}"`;
+  if (!r.attended && r.miss_by && r.miss_by !== 'academy' && isCancelled(s) && (r.miss_by === 'tutor') !== (s.status === 'cancelled_by_tutor'))
+    return `المعلم كاتب: ${missText(r)}. الإدارة مسجلة: ${SE_STATUS[s.status]}${s.cancel_reason ? ` (${s.cancel_reason})` : ''}`;
+  return '';
+}
 function reportLine(s) {
   const r = repFor(s);
   if (!r) {
@@ -775,13 +784,13 @@ function reportLine(s) {
     return tu?.user_id && ended && !(isCancelled(s) && s.status !== 'done') ? `<div class="rep-line mt warn-txt">⏳ ${tg(tu, 'لسه المعلمة ماكتبتش', 'لسه المعلم ماكتبش')} تقرير الحصة <a href="javascript:void(0)" onclick="nudgeReport(${jsq(s.id)})">📲 ${tg(tu, 'فكّرها', 'فكّره')}</a></div>` : '';
   }
   const planned = s.duration_minutes || 60;
-  return `<div class="rep-line mt">📝 تقرير ${tg(byId(state.tutors, s.tutor_id), 'المعلمة', 'المعلم')}: ${r.attended ? `<b>${durLabel(r.minutes)}</b>${r.minutes !== planned ? ` <span class="${r.minutes > planned ? 'pos' : 'neg'}">(المخطط ${durLabel(planned)})</span>` : ''}${r.absent_ids?.length ? ` · غاب ${r.absent_ids.length}` : ''}${r.present_ids?.length ? ` · 👨‍👩‍👧 حضر: <b>${esc(r.present_ids.map(id => byId(state.students, id)?.name).filter(Boolean).join('، '))}</b>` : ''}` : '<b class="neg">الطالب ماحضرش</b>'}
+  return `<div class="rep-line mt">📝 تقرير ${tg(byId(state.tutors, s.tutor_id), 'المعلمة', 'المعلم')}: ${r.attended ? `<b>${durLabel(r.minutes)}</b>${r.minutes !== planned ? ` <span class="${r.minutes > planned ? 'pos' : 'neg'}">(المخطط ${durLabel(planned)})</span>` : ''}${r.absent_ids?.length ? ` · غاب ${r.absent_ids.length}` : ''}${r.present_ids?.length ? ` · 👨‍👩‍👧 حضر: <b>${esc(r.present_ids.map(id => byId(state.students, id)?.name).filter(Boolean).join('، '))}</b>` : ''}` : `<b class="neg">${esc(missText(r))}</b>`}
     · ${r.sent_at ? `<span class="pos">${r.sent_by ? 'اتعتمد للأسرة ✓' : 'ظهر للأسرة تلقائياً ✓'}</span>` : r.contact_flag ? '<span class="warn-txt">🔒 موقوف — شبهة بيانات تواصل</span>' : r.held ? '<span class="warn-txt">⏸ موقوف عن الأسرة</span>' : r.attended ? '<span class="sub">⏱ هيظهر للأسرة تلقائياً</span>' : '<span class="warn-txt">لسه ماتعتمدش للأسرة</span>'}</div>`;
 }
 function reportBtn(s) {
   const r = repFor(s); if (!r) return '';
   const diff = r.attended && Number(r.minutes) > 0 && Number(r.minutes) !== Number(s.actual_minutes || s.duration_minutes || 60);
-  return `<button class="btn ${r.sent_at ? 'btn-ghost' : 'btn-brand'} sm" onclick="openReport(${jsq(r.id)})" title="${r.attended ? 'المدة في التقرير: ' + durLabel(r.minutes) : 'التقرير: ماحضرش'}">📝 التقرير${!r.attended ? ' 🚫' : diff ? ' ' + durLabel(r.minutes) + ' ⚠️' : ''}${r.sent_at ? ' ✓' : ''}</button>`;
+  return `<button class="btn ${r.sent_at ? 'btn-ghost' : 'btn-brand'} sm" onclick="openReport(${jsq(r.id)})" title="${r.attended ? 'المدة في التقرير: ' + durLabel(r.minutes) : 'التقرير: ' + esc(missText(r))}">📝 التقرير${!r.attended ? ' 🚫' : diff ? ' ' + durLabel(r.minutes) + ' ⚠️' : ''}${r.sent_at ? ' ✓' : ''}</button>`;
 }
 async function repSessionRows(r) {
   let rows = allLoadedSessions().filter(x => x.id === r.session_id || (r.group_key && x.group_key === r.group_key));
@@ -801,6 +810,12 @@ async function sessionSeq(id) { try { const { data } = await sb.rpc('session_seq
 function reportFamilyText(r, s, st, fam, absent, q) {
   const c = COUNTRIES[fam?.country] || COUNTRIES['مصر'];
   const subj = s.subject ? ` — ${s.subject}` : '';
+  if (!r.attended && isCancelled(s) && (s.status !== 'cancelled_by_student' || (s.cancel_reason && !['لم يحضر', 'غياب'].includes(s.cancel_reason)))) {
+    const when = `حصة ${st?.name || stuWord(st)}${subj} يوم ${fmtDate(s.scheduled_at, c.tz)} الساعة ${fmtTime(s.scheduled_at, c.tz)} بتوقيت ${c.tzName}`;
+    return `السلام عليكم ورحمة الله 🌷
+${s.status === 'cancelled_by_tutor' ? `بنعتذر لكم، ${when} ماتعملتش لظرف عند ${tg(byId(state.tutors, s.tutor_id), 'المعلمة', 'المعلم')}.\nهنرتب معاكم معاد تعويض 🙏` : `${when} اتسجلت ملغية ومش محسوبة عليكم.\nلو حابين نرتب حصة تعويضية بلّغونا 🙏`}
+${SIGN_F}`;
+  }
   if (absent) return `السلام عليكم ورحمة الله 🌷
 بنبلغكم إن ${st?.name || stuWord(st)} ${sg(st, 'ماحضرش', 'ماحضرتش')} حصة${subj} يوم ${fmtDate(s.scheduled_at, c.tz)} الساعة ${fmtTime(s.scheduled_at, c.tz)} بتوقيت ${c.tzName}.
 لو فيه ظرف أو حابين نرتب حصة تعويضية بلّغونا 🙏
@@ -842,7 +857,8 @@ async function openReport(id) {
       ${r.attended ? `<div class="meta" style="margin:0"><span>المدة حسب ${tg(tu, 'المعلمة', 'المعلم')}: <b>${durLabel(r.minutes)}</b>${r.minutes !== planned ? ` <span class="${r.minutes > planned ? 'pos' : 'neg'}">(المخطط ${durLabel(planned)})</span>` : ''}</span>
         ${absentNames.length ? `<span class="neg">غاب: <b>${esc(absentNames.join('، '))}</b></span>` : ''}${presentNames.length ? `<span>👨‍👩‍👧 حضر: <b>${esc(presentNames.join('، '))}</b></span>` : ''}${r.level ? `<span>المستوى: <b>${REP_LEVEL[r.level]}</b></span>` : ''}${r.focus ? `<span>🎯 ${esc(r.focus)}</span>` : ''}</div>
         ${r.topics ? `<div class="mt">📚 <b>اللي اتشرح:</b> ${esc(r.topics)}</div>` : ''}${r.homework ? `<div class="mt">✍️ <b>الواجب:</b> ${esc(r.homework)}</div>` : ''}`
-        : `<div class="neg"><b>🚫 الطالب ماحضرش الحصة</b></div>`}
+        : `<div class="neg"><b>🚫 ماتعملتش — ${esc(missText(r))}</b></div>${isCancelled(s0) ? `<div class="small mt">المتسجل دلوقتي: <b>${SE_STATUS[s0.status]}</b>${s0.cancel_reason ? ` — ${esc(s0.cancel_reason)}` : ''}</div>` : ''}`}
+      ${isAdmin && missDiff(r, s0) ? `<div class="small warn-txt mt">🔎 ${esc(missDiff(r, s0))}</div>` : ''}
       ${q0 && q0.seq ? `<div class="mt" style="white-space:pre-line">${esc(seqLine(q0))}</div>` : ''}
       ${r.tutor_note ? `<div class="mt sub">🔒 ملاحظة للإشراف بس: ${esc(r.tutor_note)}</div>` : ''}
     </div>
@@ -973,21 +989,23 @@ async function openReports() {
     const who = s.group_key ? `👥 ${s.group_name || 'مجموعة'}` : (byId(state.students, s.student_id)?.name || ''), fam = s.group_key ? null : sessionView(s).fam;
     return `<div class="card item ${rec && sent ? '' : 's-confirm'}" style="cursor:pointer" onclick="openReport(${jsq(r.id)})"><div class="item-head">
       <div><b>${esc(who)}</b> <span class="sub small">${esc(fam?.name || '')}</span><div class="sub small">${esc(byId(state.tutors, r.tutor_id)?.name || '')} · ${esc(s.subject || '')} · ${fmtShortDate(s.scheduled_at)} ${timeStr(new Date(s.scheduled_at))}</div>
-        <div class="small mt">${r.attended ? `⏱ ${durLabel(r.minutes)}${s.duration_minutes && r.minutes !== s.duration_minutes ? ` <span class="neg">⚠️ (المعاد ${durLabel(s.duration_minutes)})</span>` : ''}${r.topics ? ' · 📚 ' + esc(r.topics.slice(0, 70)) + (r.topics.length > 70 ? '…' : '') : ''}` : '<span class="neg">🚫 ماحضرش</span>'}</div></div>
+        <div class="small mt">${r.attended ? `⏱ ${durLabel(r.minutes)}${s.duration_minutes && r.minutes !== s.duration_minutes ? ` <span class="neg">⚠️ (المعاد ${durLabel(s.duration_minutes)})</span>` : ''}${r.topics ? ' · 📚 ' + esc(r.topics.slice(0, 70)) + (r.topics.length > 70 ? '…' : '') : ''}` : `<span class="neg">🚫 ${esc(missText(r))}</span>`}</div>${isAdmin && missDiff(r, s) ? `<div class="small warn-txt">🔎 ${esc(missDiff(r, s))}</div>` : ''}</div>
       <div class="rep-states"><span class="badge ${rec ? 'b-done' : 'b-pending'}">${rec ? '✓ الحصة اتسجلت' : '⏳ الحصة لسه'}</span><span class="badge ${sent ? 'b-done' : 'b-pending'}">${sent ? '✓ اتعتمد للأسرة' : '⏳ لسه للأسرة'}</span></div></div></div>`; };
   const todo = list.filter(r => !(repRecorded(r, rowsOf(r)) && r.sent_at)), done = list.filter(r => repRecorded(r, rowsOf(r)) && r.sent_at).slice(0, 20);
+  const diffs = isAdmin ? list.filter(r => missDiff(r, rowsOf(r).find(x => x.id === r.session_id) || rowsOf(r)[0])) : [];
   const warn = todo.filter(r => { const s = rowsOf(r)[0]; return r.attended && s && r.minutes !== (s.duration_minutes || 60); }).length;
   openModal(`📝 تقارير الحصص${todo.length ? ` (${todo.length} محتاجة منك)` : ''}`, `
     <p class="sub small">كل تقرير ليه خطوتين: <b>تسجيل الحصة</b> في السيستم (بالمدة اللي كتبتها المعلمة) و<b>اعتماده للأسرة</b> (بيظهر في بوابة ولي الأمر، وتقدر تنسخ رسالته للجروب). أول ما الاتنين يخلصوا التقرير بينزل تحت.</p>
     ${todo.length > 1 ? `<div class="card item mb"><button class="btn btn-ok" onclick="approveAllReports()">⚡ سجّل واعتمد الكل (${todo.length})</button>${warn ? `<div class="small warn-txt mt">⚠️ ${warn} منهم المدة فيها مختلفة عن المعاد — هتتسجل بمدة المعلمة. افتحهم الأول لو عايز تراجع.</div>` : ''}</div>` : ''}
     ${todo.length ? `<div class="list">${todo.map(card).join('')}</div>` : '<div class="empty">كل التقارير خلصت 👌</div>'}
+    ${diffs.length ? `<details class="mt"><summary class="sub">🔎 كلام المعلم مختلف عن تسجيل الإدارة (${diffs.length}) — ليك إنت بس</summary><div class="list mt">${diffs.map(card).join('')}</div></details>` : ''}
     ${done.length ? `<details class="mt"><summary class="sub">اللي خلصت (${done.length})</summary><div class="list mt">${done.map(card).join('')}</div></details>` : ''}`);
 }
 // تسجيل الحصة حسب التقرير (من غير ما يعيد رسم أي حاجة)
 async function recordReport(r, rows) {
   if (!r.attended) {
     const open = rows.filter(x => x.status === 'scheduled' || x.status === 'in_progress').map(x => x.id);
-    if (open.length) await q(sb.from('sessions').update({ status: 'cancelled_by_student', cancel_reason: 'لم يحضر', cancel_note: 'حسب تقرير المعلمة', cancelled_at: new Date().toISOString(), cancelled_by_user: currentUser.id, cancel_scope: 'once', actual_minutes: null }).in('id', open));
+    if (open.length) await q(sb.from('sessions').update({ status: MISS[r.miss_by]?.status || 'cancelled_by_student', cancel_reason: r.miss_reason || 'لم يحضر', cancel_note: 'حسب تقرير المعلمة', cancelled_at: new Date().toISOString(), cancelled_by_user: currentUser.id, cancel_scope: 'once', actual_minutes: null }).in('id', open));
     return;
   }
   const absent = rows.filter(x => (r.absent_ids || []).includes(x.student_id) && x.status !== 'done').map(x => x.id);
@@ -1274,7 +1292,7 @@ function seLine(e) {
   switch (e.event) {
     case 'request': return `📨 طلبت الحصة من البوابة${d.reason ? `: «${esc(d.reason)}»` : ''}${d.approved_by ? ` — وافق ${esc(d.approved_by)}${d.approved_at ? ' ' + ago(d.approved_at) : ''}` : ''}`;
     case 'created': return `➕ اتسجلت — ${dt(d.at)} · ${durLabel(d.min)} · ${esc(tn(d.tutor))}${d.note ? `<div class="sub small">📝 ${esc(d.note)}</div>` : ''}`;
-    case 'report': return d.attended === false ? `📝 <b class="neg">التقرير: الحصة ماتعملتش / الطالب ماحضرش</b>${d.note ? ` — «${esc(d.note)}»` : ''}`
+    case 'report': return d.attended === false ? `📝 <b class="neg">التقرير: ماتعملتش — ${esc(missText(d))}</b>${d.note ? ` — «${esc(d.note)}»` : ''}`
       : `📝 التقرير: اتعملت${d.minutes ? ' ' + durLabel(d.minutes) : ''}${d.note ? ` — «${esc(d.note)}»` : ''}${d.edit ? ' <span class="sub">(تعديل)</span>' : ''}`;
     case 'status': return `🔄 ${e.old_status ? st(e.old_status) + ' ← ' : ''}<b>${st(e.new_status)}</b>${d.actual ? ' · ' + durLabel(d.actual) : ''}${d.reason ? ` — ${esc(d.reason)}` : ''}${d.note ? `<div class="sub small">📝 ${esc(d.note)}</div>` : ''}${d.prev_reason || d.prev_note ? `<div class="sub small">كان: ${esc([d.prev_reason, d.prev_note].filter(Boolean).join(' — '))}</div>` : ''}`;
     case 'moved': return `🔁 الميعاد اتغير: ${dt(d.from)} ← <b>${dt(d.to)}</b>`;
