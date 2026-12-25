@@ -193,7 +193,7 @@ async function tutorRefresh() {
     const enfix = r => { const en = / · EN$/.test(r.grade || ''); return { ...r, en, grade: (r.grade || '').replace(/ · EN$/, '') }; };
     T.week = a.data.map(enfix); T.students = b.data.map(enfix); T.payouts = c.data; T.monthRows = d.data.map(enfix);
     await Promise.all([tAttachFamily(T.week, new Date(from.getTime() - 7 * 864e5), to), tAttachFamily(T.monthRows, mr.from, mr.to)]);
-    try { const rr = await sb.rpc('tutor_reports_mine', { p_from: new Date(from.getTime() - 45 * 864e5).toISOString(), p_to: to.toISOString() }); T.reports = rr.data || []; } catch (e) { T.reports = []; }
+    try { const rr = await sb.rpc('tutor_reports_mine_v2', { p_from: new Date(from.getTime() - 45 * 864e5).toISOString(), p_to: to.toISOString() }); T.reports = rr.data || []; } catch (e) { T.reports = []; }
     // 📂 ملف الطالب: حصص آخر 45 يوم (عشان آخر تقرير ومستوى كل طالب قبل حصته)
     try { const hs = await sb.rpc('tutor_sessions', { p_from: new Date(from.getTime() - 45 * 864e5).toISOString(), p_to: from.toISOString() }); T.hist = (hs.data || []).map(enfix); } catch (e) { T.hist = []; }
     try { const soonIds = T.week.filter(r => r.status === 'scheduled' && new Date(r.scheduled_at).getTime() > Date.now() - 3 * 3600e3).map(r => r.id);
@@ -905,7 +905,7 @@ function tutorReport(sessionId) {
     if (attended && !R.topics.trim()) return formError('اكتبي اتشرح إيه في الحصة — ده اللي بيوصل لولي الأمر');
     if (attended && !R.level) return formError('اختاري مستوى الطالب النهارده — دوسة واحدة');
     if (attended && R.prevHw && !R.hw) return formError('الحصة اللي فاتت كان فيها واجب — قوليلنا الطالب عمله ولا لأ');
-    const { error } = await sb.rpc('tutor_report_submit', { p_session: s.id, p_attended: attended, p_absent: [...R.absent], p_minutes: attended ? R.mins : null,
+    const { error } = await sb.rpc('tutor_report_submit_v2', { p_session: s.id, p_attended: attended, p_absent: [...R.absent], p_minutes: attended ? R.mins : null,
       p_topics: attended ? R.topics : null, p_homework: attended ? R.homework : null, p_level: attended ? R.level || null : null, p_note: R.note || null,
       p_miss_by: attended ? null : R.missBy, p_miss_reason: attended ? null : R.missReason, p_miss_other: !attended && R.missReason === 'أخرى' ? R.missOther.trim() : null });
     if (error && /already cancelled/.test(error.message)) return formError('الحصة دي الإدارة سجلتها ملغية خلاص — مش محتاجة تقرير منك');

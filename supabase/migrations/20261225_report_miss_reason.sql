@@ -39,9 +39,8 @@ begin
   return new;
 end $function$;
 
--- النسخة القديمة من التطبيق بتبعت 8 قيم بس → الجداد اختياريين
-drop function public.tutor_report_submit(uuid, boolean, uuid[], integer, text, text, text, text);
-create function public.tutor_report_submit(p_session uuid, p_attended boolean, p_absent uuid[], p_minutes integer, p_topics text, p_homework text, p_level text, p_note text,
+-- دوال جديدة (_v2) جنب القديمة: النسخ القديمة المفتوحة من التطبيق تفضل شغالة، ومفيش حاجة بتتشال
+create or replace function public.tutor_report_submit_v2(p_session uuid, p_attended boolean, p_absent uuid[], p_minutes integer, p_topics text, p_homework text, p_level text, p_note text,
   p_miss_by text default null, p_miss_reason text default null, p_miss_other text default null)
  returns uuid language plpgsql security definer set search_path to 'public' as $function$
 declare tid uuid := public.my_tutor_id(); s public.sessions; rep uuid; rid uuid; old public.session_reports;
@@ -82,11 +81,10 @@ begin
   returning id into rid;
   return rid;
 end $function$;
-revoke all on function public.tutor_report_submit(uuid, boolean, uuid[], integer, text, text, text, text, text, text, text) from public, anon;
-grant execute on function public.tutor_report_submit(uuid, boolean, uuid[], integer, text, text, text, text, text, text, text) to authenticated, service_role;
+revoke all on function public.tutor_report_submit_v2(uuid, boolean, uuid[], integer, text, text, text, text, text, text, text) from public, anon;
+grant execute on function public.tutor_report_submit_v2(uuid, boolean, uuid[], integer, text, text, text, text, text, text, text) to authenticated, service_role;
 
-drop function public.tutor_reports_mine(timestamptz, timestamptz);
-create function public.tutor_reports_mine(p_from timestamptz, p_to timestamptz)
+create or replace function public.tutor_reports_mine_v2(p_from timestamptz, p_to timestamptz)
  returns table(session_id uuid, group_key uuid, attended boolean, absent_ids uuid[], minutes integer, topics text, homework text, level text, tutor_note text, sent_at timestamptz, updated_at timestamptz,
    miss_by text, miss_reason text, miss_other text)
  language sql stable security definer set search_path to 'public' as $function$
@@ -94,8 +92,8 @@ create function public.tutor_reports_mine(p_from timestamptz, p_to timestamptz)
   from public.session_reports r join public.sessions s on s.id = r.session_id
   where r.tutor_id = public.my_tutor_id() and s.scheduled_at >= p_from and s.scheduled_at < p_to
 $function$;
-revoke all on function public.tutor_reports_mine(timestamptz, timestamptz) from public, anon;
-grant execute on function public.tutor_reports_mine(timestamptz, timestamptz) to authenticated, service_role;
+revoke all on function public.tutor_reports_mine_v2(timestamptz, timestamptz) from public, anon;
+grant execute on function public.tutor_reports_mine_v2(timestamptz, timestamptz) to authenticated, service_role;
 
 -- سجل الحصة: نكتب المعلم قال مين وليه
 create or replace function public.trg_report_events() returns trigger language plpgsql security definer set search_path to 'public' as $function$
