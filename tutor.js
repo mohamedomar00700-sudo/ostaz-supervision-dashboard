@@ -628,6 +628,30 @@ function tutorNewStudent() {
     tutorRefresh();
   });
 }
+// u179: المعلم سجّل حصة في يوم فيه نفس الحصة في الجدول بميعاد تاني → «دي هي؟ اتنقلت» ولا «حصة زيادة»
+function tSameDayAsk(args, oldId, oldTime, name, subject, d) {
+  const to12 = hm => { const [h, m] = hm.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`; };
+  window._sdArgs = args; window._sdOld = oldId;
+  openModal('⚠️ الحصة دي موجودة في جدولك', `<p><b>${esc(name)}</b>${subject ? ` — ${esc(subject)}` : ''} عنده حصة في الجدول <b>${esc(relDayLabel(d.toISOString(), CAIRO_TZ))} الساعة ${to12(oldTime)}</b>.</p>
+    <p class="sub small">لو الحصة اتعملت في ميعاد تاني، اختاري «اتنقلت» — كده الحصة الموجودة هي اللي بتتعدّل ومش بتتحسب مرتين.</p>
+    <div class="list mt">
+      <button class="card item" style="text-align:right;width:100%;cursor:pointer;border:2px solid var(--brand)" onclick="tSameDayDo('move')"><b>🔁 أيوه، هي نفس الحصة — اتنقلت للساعة ${esc(tTime(d.toISOString()))}</b><div class="sub small">الحصة اللي كانت ${to12(oldTime)} هتتنقل للميعاد الجديد</div></button>
+      <button class="card item" style="text-align:right;width:100%;cursor:pointer" onclick="tSameDayDo('extra')"><b>➕ لأ، دي حصة زيادة في نفس اليوم</b><div class="sub small">الحصتين هيتحسبوا — الإشراف هيراجعها</div></button>
+    </div>
+    <div id="form-error" class="err hidden"></div><button id="form-submit" class="hidden" type="button"></button>`);
+}
+function tSameDayDo(mode) {
+  return runSubmit(async () => {
+    const a = { ...window._sdArgs, ...(mode === 'move' ? { p_replace: window._sdOld } : { p_force: true }) };
+    const { error } = await sb.rpc('tutor_session_add', a);
+    if (error && /conflict/.test(error.message)) return formError('عندك حصة تانية في نفس الوقت ده — اتأكدي من المعاد');
+    if (error && /duplicate/.test(error.message)) return formError('الحصة دي متسجلة خلاص للطالب في نفس المعاد');
+    if (error) throw error;
+    closeModal(); await tutorRefresh();
+    const past = new Date(a.p_at).getTime() + a.p_minutes * 60e3 <= Date.now();
+    tCelebrate({ big: mode === 'move' ? '🔁' : '📌', title: mode === 'move' ? 'الحصة اتنقلت للميعاد الجديد ✓' : 'الحصة الزيادة اتسجلت ✓', sub: past ? 'ماتنسيش تكتبي تقريرها 📝' : 'الإشراف هيراجعها 🌷' });
+  });
+}
 // 🗓️ جدول ثابت: أيام مختارة في الأسبوع (كل يوم بساعته) لعدد أسابيع — بيتسجل على طول
 const T_DOW = [[6, 'السبت'], [0, 'الأحد'], [1, 'الاتنين'], [2, 'التلات'], [3, 'الأربع'], [4, 'الخميس'], [5, 'الجمعة']];
 function tSchedPlan(rq, t0) {
@@ -728,7 +752,11 @@ function tutorRequest(sessionId, studentId, subject, preset) {
       if (d.getTime() < Date.now() - 14 * 864e5) return formError('الحصة دي قديمة أوي — ابعتي تفاصيلها للإشراف على الجروب');
       if (d.getTime() >= Date.now() - 3 * 864e5 && d.getTime() <= Date.now() + 35 * 864e5) { // 🆕 بتتسجل على طول — الإشراف بيراجعها بعدين
         const weeks = 1;
-        const { data: n, error: e2 } = await sb.rpc('tutor_session_add', { p_student: studentId, p_subject: subject || null, p_at: d.toISOString(), p_minutes: rq.mins, p_note: rq.reason || null, p_weeks: weeks });
+        const args = { p_student: studentId, p_subject: subject || null, p_at: d.toISOString(), p_minutes: rq.mins, p_note: rq.reason || null, p_weeks: weeks };
+        const { data: n, error: e2 } = await sb.rpc('tutor_session_add', args);
+        // ⚠️ فيه حصة لنفس الطالب ونفس المادة في نفس اليوم في الجدول → غالباً هي نفسها اتنقلت. نسأل بدل ما نعمل حصة مكررة
+        const sm = e2 && /same_day:([0-9a-f-]{36})\|(\d\d:\d\d)/.exec(e2.message || '');
+        if (sm) return tSameDayAsk(args, sm[1], sm[2], st.name, subject, d);
         if (e2 && /conflict/.test(e2.message)) return formError('عندك حصة تانية في نفس الوقت ده — اتأكدي من المعاد');
         if (e2 && /duplicate/.test(e2.message)) return formError('الحصة دي متسجلة خلاص للطالب في نفس المعاد');
         if (e2) throw e2;
