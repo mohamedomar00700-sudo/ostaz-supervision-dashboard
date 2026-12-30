@@ -612,8 +612,10 @@ async function openTutorDues(tutorId, detailed = false) {
       return `🗓️ *${mName(k)}* — ${L.length} ${L.length >= 3 && L.length <= 10 ? 'حصص' : 'حصة'} = ${fmt(L.reduce((a, x) => a + x.amt, 0), 2)} ج\n${inner}${part.length && !detailed ? `\n   (منهم حصة اتحوّل جزء منها قبل كده — الباقي ${fmt(part[0].amt, 2)} ج)` : ''}`;
     }).join('\n\n');
     const nW = n => n === 1 ? 'حصة' : n === 2 ? 'حصتين' : `${n} ${n <= 10 ? 'حصص' : 'حصة'}`;
-    const ps = {}; unpaid.forEach(x => { const w = occWho(x.o), k = ps[w] ||= { n: 0, m: 0, a: 0 }; k.n++; k.m += sMins(x.o); k.a += x.amt; });
-    const perStu = Object.entries(ps).sort((a, b) => b[1].a - a[1].a).map(([w, k]) => `• ${w}: ${nW(k.n)} — ${durLabel(k.m)} = ${fmt(k.a, 2)} ج`).join('\n');
+    const ps = {}; unpaid.forEach(x => { const w = occWho(x.o), k = ps[w] ||= { n: 0, m: 0, a: 0, r: new Set() }; k.n++; k.m += sMins(x.o); k.a += x.amt;
+      if (sMins(x.o) && !x.partial) k.r.add(Math.round(occTutExact(x.o) / sMins(x.o) * 60 * 100) / 100); });
+    // u184: السعر جنب كل طالب (لو سعر واحد) علشان المعلم يراجع الضرب من غير ما يحسب
+    const perStu = Object.entries(ps).sort((a, b) => b[1].a - a[1].a).map(([w, k]) => `• ${w}: ${nW(k.n)} — ${durLabel(k.m)}${k.r.size === 1 ? ` × ${fmt([...k.r][0])}` : ''} = ${fmt(k.a, 2)} ج`).join('\n');
     const last = [...po].sort((a, b) => (b.paid_at || '').localeCompare(a.paid_at || ''))[0];
     const lastTxt = last ? `🧾 آخر تحويل: ${fmt(Number(last.total_egp), 2)} ج يوم ${new Date(last.paid_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric' })}${last.period_start ? ` (عن ${fmtShortDate(last.period_start)} → ${fmtShortDate(last.period_end)})` : ''}` : '';
     const text = unpaid.length ? `${greetTutor(t.name)}
