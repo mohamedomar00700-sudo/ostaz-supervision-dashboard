@@ -1145,7 +1145,11 @@ async function openTutorStatements(mode = 'since') {
   const cut = {};
   po.forEach(p => { const d = p.period_end || (p.paid_at && cairoDay(p.paid_at)); if (d && (!cut[p.tutor_id] || d > cut[p.tutor_id])) cut[p.tutor_id] = d; });
   const byT = {};
-  ss.forEach(s => {
+  if (mode === 'since') {   // u182: الحصص اللي لسه ماتحوّلتش بالظبط (حتى لو أقدم من آخر فترة اتدفعت — زي فطوم آخر نوفمبر)
+    const ts = state.tutors.filter(t => tutBalance(t).due > 0.01);
+    const res = await Promise.all(ts.map(t => tutorUnpaid(t.id).then(r => [t.id, r.unpaid.flatMap(x => x.o._members || [x.o])]).catch(() => [t.id, []])));
+    res.forEach(([tid, l]) => { if (l.length) byT[tid] = l; });
+  } else ss.forEach(s => {
     const d = cairoDay(s.scheduled_at);
     if (mode === 'since') { const c = cut[s.tutor_id] || (monthYmd > floorYmd ? monthYmd : floorYmd); if (cut[s.tutor_id] ? d <= c : d < c) return; }
     (byT[s.tutor_id] ||= []).push(s);
@@ -1154,7 +1158,7 @@ async function openTutorStatements(mode = 'since') {
   const nWord = n => n === 1 ? 'حصة واحدة' : n === 2 ? 'حصتين' : n + (n <= 10 ? ' حصص' : ' حصة');
   const blocks = Object.entries(byT).map(([tid, list]) => ({ t: byId(state.tutors, tid), list: occurrences(list) })).filter(x => x.t && x.list.length)
     .sort((a, b) => a.t.name.localeCompare(b.t.name, 'ar')).map(({ t, list }) => {
-      const from = mode === 'since' ? (cut[t.id] ? `من بعد آخر حساب (${dm(cut[t.id])})` : `من أول الشهر`) : `من أول الشهر (${dm(monthYmd)})`;
+      const from = mode === 'since' ? 'ولسه ماتحوّلتش' : `من أول الشهر (${dm(monthYmd)})`;
       const groups = new Map();
       list.forEach(s => { const k = occWho(s) + '|' + (s.subject || ''); (groups.get(k) || groups.set(k, { who: occWho(s), subj: s.subject, items: [] }).get(k)).items.push(s); });
       const mins = list.reduce((a, s) => a + sMins(s), 0);
@@ -1172,9 +1176,9 @@ ${SIGN_T}`;
       return msgBlock(`${tutLabel(t)} — ${nWord(list.length)}`, text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id });
     });
   openModal('🧾 كشوف المعلمات', `
-    <div class="chips"><button class="chip ${mode === 'since' ? 'active' : ''}" onclick="openTutorStatements('since')">من بعد آخر حساب</button>
+    <div class="chips"><button class="chip ${mode === 'since' ? 'active' : ''}" onclick="openTutorStatements('since')">📌 اللي لسه ماتحوّلش</button>
       <button class="chip ${mode === 'month' ? 'active' : ''}" onclick="openTutorStatements('month')">من أول الشهر</button></div>
-    <p class="sub small">رسالة لكل معلمة فيها حصصها اللي "تمت" — متقسمة على كل طالب ومترقّمة 1، 2، 3… زي ما بيعدّوا في تقاريرهم (من غير أسعار). "من بعد آخر حساب" = العدّ بيبدأ من 1 بعد آخر دفعة اتسجلت لها. ابعتها في جروبها قبل الحساب.</p>
+    <p class="sub small">رسالة لكل معلمة فيها حصصها اللي "تمت" — متقسمة على كل طالب ومترقّمة 1، 2، 3… زي ما بيعدّوا في تقاريرهم (من غير أسعار). "📌 اللي لسه ماتحوّلش" = كل حصة لسه ما اتدفعتش، حتى لو أقدم من آخر تحويل. ابعتها في جروبها قبل الحساب.</p>
     ${blocks.length ? `<div class="list">${blocks.join('')}</div>` : '<div class="empty">مفيش حصص متسجلة في الفترة دي.</div>'}`);
 }
 

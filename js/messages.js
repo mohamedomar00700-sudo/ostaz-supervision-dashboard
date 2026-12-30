@@ -710,36 +710,8 @@ function tutorBlocksText(ss) {
 const payTo = t => { const p = typeof tPayPref === 'function' ? tPayPref(t) : null; return p ? `${PAY_T[p.t]?.l || ''} ${p.v}` : [t.vodafone_cash, t.bank_account].filter(Boolean).join(' أو '); }; // الطريقة المفضّلة ⭐
 
 // كشف مستحقات للمعلمة (من بعد آخر صرف)
-async function openTutorStatementMessage(tutorId) {
-  const t = byId(state.tutors, tutorId);
-  try {
-    const po = await q(sb.from('tutor_payouts').select('*').eq('tutor_id', tutorId).eq('paid', true).order('paid_at', { ascending: false }).limit(1));
-    const since = po[0]?.paid_at || po[0]?.created_at || null;
-    let qq = sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done').order('scheduled_at');
-    if (since) qq = qq.gt('scheduled_at', since);
-    qq = qq.order('id');
-    const ss = await fetchAll(() => qq);
-    const b = tutBalance(t);
-    const bl = tutorBlocksText(ss);
-    const due = Math.round(b.due * 100) / 100;
-    const prev = Math.round((due - bl.amt) * 100) / 100;   // متبقي أو مقدّم من قبل الفترة
-    const send = roundUp5(due);
-    const text = `${greetTutor(t.name)}
-📋 كشف حصصك${since ? ` من بعد آخر تحويل (${fmtShortDate(since)})` : ''}
-
-${bl.text || '— لا توجد حصص مسجلة —'}
-
-━━━━━━━━━━━━
-🧮 الإجمالي: ${bl.n} ${bl.n >= 3 && bl.n <= 10 ? 'حصص' : 'حصة'} — ${durLabel(bl.mins)} = ${fmt(bl.amt, 2)} ج${Math.abs(prev) >= 1 ? `
-${prev > 0 ? `➕ متبقي ${tg(t, 'لكِ', 'لك')} من قبل كده: ${fmt(prev, 2)} ج` : `➖ مدفوع ${tg(t, 'لكِ', 'لك')} مقدّم قبل كده: ${fmt(-prev, 2)} ج`}` : ''}
-${due < -0.01 ? `💚 *مدفوع ${tg(t, 'لكِ', 'لك')} مقدّم: ${fmt(-due, 2)} ج* — هيتخصم من الحصص الجاية` : `💰 المستحق: ${fmt(due, 2)} ج
-✅ *هيتحوّل ${tg(t, 'لكِ', 'لك')}: ${fmt(send)} ج*${send - due >= 0.01 ? ' (اتقرّبت لأعلى 🎁)' : ''}${payTo(t) ? `\n💳 على: ${payTo(t)}` : ''}`}
-
-لو فيه أي ملاحظة على الكشف ${tg(t, 'بلّغينا', 'بلّغنا')} قبل التحويل 🙏
-${SIGN_T}`;
-    openModal(`كشف ${tg(t, 'للمعلمة', 'للمعلم')} — ${t.name}`, `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}`);
-  } catch (e) { showToast(dbError(e), true); }
-}
+// u182: كشف المعلم من أي مكان = «📌 كل اللي لسه ماتحوّلش» (كل حصة بتاريخها، متقسمة بالشهر)
+async function openTutorStatementMessage(tutorId) { return openTutorDues(tutorId); }
 
 /* ============================================================
    تأجيل سريع + رسائل للطرفين
