@@ -575,9 +575,67 @@ ${SIGN_F}` : '';
   } catch (e) { showToast(dbError(e), true); }
 }
 
+/* ----- 📌 الحصص اللي لسه ماتحوّلتش للمعلم (u181) -----
+   الصرفات اللي ليها session_ids بتقفل حصصها بالظبط؛ الباقي بيتوزّع على أقدم الحصص الأول */
+const occIds = o => (o._members || [o]).map(x => x.id);
+async function tutorUnpaid(tutorId) {
+  const [ss, po] = await Promise.all([
+    fetchAll(() => sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done').order('scheduled_at').order('id')),
+    q(sb.from('tutor_payouts').select('*').eq('tutor_id', tutorId).eq('paid', true).order('paid_at'))]);
+  const oc = occurrences(ss), claimed = new Set(po.flatMap(p => p.session_ids || []));
+  let pool = 0;
+  po.forEach(p => { const ids = p.session_ids || [];
+    pool += Number(p.total_egp) - (ids.length ? oc.filter(o => occIds(o).some(id => ids.includes(id))).reduce((a, o) => a + occTutExact(o), 0) : 0); });
+  const unpaid = [];
+  for (const o of oc) {
+    if (occIds(o).some(id => claimed.has(id))) continue;
+    const amt = occTutExact(o);
+    if (pool >= amt - 0.01) { pool -= amt; continue; }
+    const left = Math.round((amt - Math.max(0, pool)) * 100) / 100; pool = 0;
+    unpaid.push({ o, amt: left, partial: left < amt - 0.01 });
+  }
+  return { unpaid, credit: Math.max(0, Math.round(pool * 100) / 100), po };
+}
+async function openTutorDues(tutorId, detailed = false) {
+  const t = byId(state.tutors, tutorId), T = jsq(tutorId);
+  try {
+    const { unpaid, credit, po } = await tutorUnpaid(tutorId);
+    const total = unpaid.reduce((a, x) => a + x.amt, 0), mins = unpaid.reduce((a, x) => a + sMins(x.o), 0);
+    const mName = k => new Date(k + '-15T12:00:00').toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
+    const byM = {}; unpaid.forEach(x => (byM[new Date(x.o.scheduled_at).toLocaleDateString('en-CA', { timeZone: CAIRO_TZ }).slice(0, 7)] ||= []).push(x));
+    const keys = Object.keys(byM).sort();
+    const body = keys.map(k => {
+      const L = byM[k], part = L.filter(x => x.partial);
+      const inner = detailed
+        ? L.map(x => `• ${new Date(x.o.scheduled_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric' })} — ${occWho(x.o)}${x.o.subject ? ' (' + x.o.subject + ')' : ''} — ${durLabel(sMins(x.o))} = ${fmt(x.amt, 2)} ج${x.partial ? ' (الباقي منها)' : ''}`).join('\n')
+        : tutorBlocksText(L.flatMap(x => x.o._members || [x.o])).text;
+      return `🗓️ *${mName(k)}* — ${L.length} ${L.length >= 3 && L.length <= 10 ? 'حصص' : 'حصة'} = ${fmt(L.reduce((a, x) => a + x.amt, 0), 2)} ج\n${inner}${part.length && !detailed ? `\n   (منهم حصة اتحوّل جزء منها قبل كده — الباقي ${fmt(part[0].amt, 2)} ج)` : ''}`;
+    }).join('\n\n');
+    const last = [...po].sort((a, b) => (b.paid_at || '').localeCompare(a.paid_at || ''))[0];
+    const lastTxt = last ? `🧾 آخر تحويل: ${fmt(Number(last.total_egp), 2)} ج يوم ${new Date(last.paid_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric' })}${last.period_start ? ` (عن ${fmtShortDate(last.period_start)} → ${fmtShortDate(last.period_end)})` : ''}` : '';
+    const text = unpaid.length ? `${greetTutor(t.name)}
+كشف الحصص اللي لسه ماتحوّلتش ${tg(t, 'لكِ', 'لك')} 👇
+
+${body}
+
+━━━━━━━━━━━━
+🧮 الإجمالي: ${unpaid.length} ${unpaid.length >= 3 && unpaid.length <= 10 ? 'حصص' : 'حصة'} — ${durLabel(mins)}
+✅ *المستحق ${tg(t, 'لكِ', 'لك')}: ${fmt(roundUp5(total))} ج*${roundUp5(total) - total >= 0.01 ? ` (${fmt(total, 2)} اتقرّب لأعلى)` : ''}${payTo(t) ? `\n💳 على: ${payTo(t)}` : ''}
+${lastTxt}
+
+لو فيه أي ملاحظة على الكشف ${tg(t, 'بلّغينا', 'بلّغنا')} قبل التحويل 🙏
+${SIGN_T}` : '';
+    openModal(`كشف المستحق — ${t.name}`, `<div class="chips"><button class="chip active">📌 كل اللي لسه ماتحوّلش</button><button class="chip" onclick="openTutorPeriodMessage(${T}, ${detailed}, true)">🗓️ كشف الشهر</button></div>
+      <div class="chips"><button class="chip ${!detailed ? 'active' : ''}" onclick="openTutorDues(${T}, false)">ملخص لكل طالب</button><button class="chip ${detailed ? 'active' : ''}" onclick="openTutorDues(${T}, true)">بالتفصيل حصة حصة</button></div>
+      ${unpaid.length ? `<div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}
+        <p class="sub small mt">ℹ️ كل حصة اتحسبت مرة واحدة: الحصص اللي اتحوّلت قبل كده مش ظاهرة، فالمعلم يقدر يراجع كل حصة في الكشف بتاريخها.</p>`
+        : `<div class="empty">مفيش مستحقات ${tg(t, 'للمعلمة', 'للمعلم')} 👌${credit > 0.009 ? ` — ${tg(t, 'ليها', 'ليه')} مقدّم ${fmt(credit, 2)} ج` : ''}</div>`}`);
+  } catch (e) { showToast(dbError(e), true); }
+}
 /* ----- كشف المعلمة عن فترة (للتسوية الشهرية) ----- */
-async function openTutorPeriodMessage(tutorId, detailed = false) {
+async function openTutorPeriodMessage(tutorId, detailed = false, monthOnly = false) {
   const t = byId(state.tutors, tutorId), r = state.fin?.range || finRange();
+  if (!monthOnly && tutBalance(t).due > 0.01) return openTutorDues(tutorId, detailed); // فيه مستحق → الكشف اللي بيبيّن كل حصة لسه ماتحوّلتش
   try {
     const [ss, po] = await Promise.all([
       fetchAll(() => sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done').gte('scheduled_at', r.fromD.toISOString()).lt('scheduled_at', r.toD.toISOString()).order('scheduled_at').order('id')),
@@ -605,8 +663,9 @@ ${b.due > 0.01 ? `✅ *المتبقي ${tg(t, 'لكِ', 'لك')}: ${fmt(roundUp5
 لو فيه أي ملاحظة على الكشف ${tg(t, 'بلّغينا', 'بلّغنا')} قبل التحويل 🙏
 ${SIGN_T}`;
     const T = jsq(tutorId);
-    openModal(`كشف ${label} — ${t.name}`, `<div class="chips"><button class="chip ${!detailed ? 'active' : ''}" onclick="openTutorPeriodMessage(${T}, false)">ملخص لكل طالب</button>
-      <button class="chip ${detailed ? 'active' : ''}" onclick="openTutorPeriodMessage(${T}, true)">بالتفصيل حصة حصة</button></div>
+    openModal(`كشف ${label} — ${t.name}`, `<div class="chips"><button class="chip" onclick="openTutorDues(${T}, ${detailed})">📌 كل اللي لسه ماتحوّلش</button><button class="chip active">🗓️ كشف الشهر</button></div>
+      <div class="chips"><button class="chip ${!detailed ? 'active' : ''}" onclick="openTutorPeriodMessage(${T}, false, true)">ملخص لكل طالب</button>
+      <button class="chip ${detailed ? 'active' : ''}" onclick="openTutorPeriodMessage(${T}, true, true)">بالتفصيل حصة حصة</button></div>
       <div class="msg-preview">${esc(text)}</div>${msgActionsHtml(text, { group: t.whatsapp_group, phone: t.phone, editTutor: t.id })}`);
   } catch (e) { showToast(dbError(e), true); }
 }
@@ -998,7 +1057,10 @@ function openPayoutForm(tutorId) {
     const now = new Date(), pt = fv('pay_to'), pm = /^\d+$/.test(pt) ? tPays(t)[Number(pt)] : null;
     if (pt === 'other' && !fv('note').trim()) return formError('اكتب الرقم اللي حوّلت عليه في الملاحظة');
     const method = pm ? PAY_T[pm.t]?.m || 'محفظة' : pt === 'cash' ? 'كاش' : 'أخرى', dest = pm ? `على ${PAY_T[pm.t]?.l} ${pm.v}${pm.name ? ` (باسم ${pm.name})` : ''}` : '';
-    await q(sb.from('tutor_payouts').insert({ tutor_id: t.id, total_egp: isTip ? due : amt, method,
+    // u181: الصرفة بتفتكر الحصص اللي قفلتها (الأقدم الأول لحد المبلغ) — علشان الكشف الجاي يبيّن بالظبط اللي فاضل
+    let sids = null; try { const { unpaid } = await tutorUnpaid(t.id); let left = (isTip ? due : amt) + 0.01; sids = [];
+      for (const x of unpaid) { if (x.partial || x.amt > left) break; left -= x.amt; sids.push(...occIds(x.o)); } if (!sids.length) sids = null; } catch (e) {}
+    await q(sb.from('tutor_payouts').insert({ tutor_id: t.id, total_egp: isTip ? due : amt, method, session_ids: sids,
       note: [dest, fv('note'), isTip ? `اتحوّل ${fmt(amt)} ج (${fmt(tip, 2)} تقريب هدية)` : ''].filter(Boolean).join(' — ') || null,
       period_start: fv('period_start'), period_end: fv('period_end'), paid: true, paid_at: now.toISOString() }));
     if (isTip) try {
