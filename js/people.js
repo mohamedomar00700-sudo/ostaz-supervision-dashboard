@@ -581,12 +581,13 @@ async function openTutorPeriodMessage(tutorId, detailed = false) {
   try {
     const [ss, po] = await Promise.all([
       fetchAll(() => sb.from('sessions').select('*').eq('tutor_id', tutorId).eq('status', 'done').gte('scheduled_at', r.fromD.toISOString()).lt('scheduled_at', r.toD.toISOString()).order('scheduled_at').order('id')),
-      q(sb.from('tutor_payouts').select('*').eq('tutor_id', tutorId).eq('paid', true).gte('created_at', r.fromD.toISOString()).lt('created_at', r.toD.toISOString())),
+      // u180: التحويلات اللي بتغطي الفترة دي نفسها (مش اللي اتعملت فيها) — زي تحويل نوفمبر اللي اتبعت يوم 3 ديسمبر
+      q(sb.from('tutor_payouts').select('*').eq('tutor_id', tutorId).eq('paid', true).lte('period_start', r.toIncl).gte('period_end', r.from)),
     ]);
     const oc = occurrences(ss);
     const earned = oc.reduce((a, o) => a + occTutExact(o), 0), mins = oc.reduce((a, s) => a + sMins(s), 0);
     const paid = po.reduce((a, p) => a + Number(p.total_egp), 0);
-    const b = tutBalance(t);
+    const b = tutBalance(t), carry = Math.round((b.due - (earned - paid)) * 100) / 100; // اللي فاضل من فترات قبل كده (أو مدفوع مقدّم)
     const label = r.fromD.getDate() === 1 && new Date(r.toD.getTime() - 1).getMonth() === r.fromD.getMonth()
       ? `شهر ${r.fromD.toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' })}` : `الفترة ${r.from} إلى ${r.toIncl}`;
     const lines = detailed
@@ -598,7 +599,7 @@ ${lines || '— لا توجد حصص —'}
 
 ━━━━━━━━━━━━
 🧮 الإجمالي: ${oc.length} ${oc.length >= 3 && oc.length <= 10 ? 'حصص' : 'حصة'} — ${mins ? durLabel(mins) : '0'}
-💰 المستحق عن الفترة: ${fmt(earned, 2)} ج${paid ? `\n✔️ تم تحويل: ${fmt(paid, 2)} ج` : ''}
+💰 مستحق ${label}: ${fmt(earned, 2)} ج${paid ? `\n✔️ اتحوّل عن الفترة دي: ${fmt(paid, 2)} ج` : ''}${carry > 0.01 ? `\n📌 باقي ${tg(t, 'لكِ', 'لك')} من قبل كده: ${fmt(carry, 2)} ج` : carry < -0.01 ? `\n💚 كان مدفوع ${tg(t, 'لكِ', 'لك')} مقدّم: ${fmt(-carry, 2)} ج` : ''}
 ${b.due > 0.01 ? `✅ *المتبقي ${tg(t, 'لكِ', 'لك')}: ${fmt(roundUp5(b.due))} ج*${roundUp5(b.due) - b.due >= 0.01 ? ` (${fmt(b.due, 2)} اتقرّب لأعلى)` : ''}${payTo(t) ? `\n💳 على: ${payTo(t)}` : ''}` : b.due < -0.01 ? `💚 مدفوع ${tg(t, 'لكِ', 'لك')} مقدّم: *${fmt(-b.due, 2)} ج* — هيتخصم من الحصص الجاية` : 'لا يوجد متبقي ✅'}
 
 لو فيه أي ملاحظة على الكشف ${tg(t, 'بلّغينا', 'بلّغنا')} قبل التحويل 🙏
