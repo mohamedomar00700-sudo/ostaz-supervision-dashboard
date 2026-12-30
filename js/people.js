@@ -611,6 +611,9 @@ async function openTutorDues(tutorId, detailed = false) {
         : tutorBlocksText(L.flatMap(x => x.o._members || [x.o])).text;
       return `🗓️ *${mName(k)}* — ${L.length} ${L.length >= 3 && L.length <= 10 ? 'حصص' : 'حصة'} = ${fmt(L.reduce((a, x) => a + x.amt, 0), 2)} ج\n${inner}${part.length && !detailed ? `\n   (منهم حصة اتحوّل جزء منها قبل كده — الباقي ${fmt(part[0].amt, 2)} ج)` : ''}`;
     }).join('\n\n');
+    const nW = n => n === 1 ? 'حصة' : n === 2 ? 'حصتين' : `${n} ${n <= 10 ? 'حصص' : 'حصة'}`;
+    const ps = {}; unpaid.forEach(x => { const w = occWho(x.o), k = ps[w] ||= { n: 0, m: 0, a: 0 }; k.n++; k.m += sMins(x.o); k.a += x.amt; });
+    const perStu = Object.entries(ps).sort((a, b) => b[1].a - a[1].a).map(([w, k]) => `• ${w}: ${nW(k.n)} — ${durLabel(k.m)} = ${fmt(k.a, 2)} ج`).join('\n');
     const last = [...po].sort((a, b) => (b.paid_at || '').localeCompare(a.paid_at || ''))[0];
     const lastTxt = last ? `🧾 آخر تحويل: ${fmt(Number(last.total_egp), 2)} ج يوم ${new Date(last.paid_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric' })}${last.period_start ? ` (عن ${fmtShortDate(last.period_start)} → ${fmtShortDate(last.period_end)})` : ''}` : '';
     const text = unpaid.length ? `${greetTutor(t.name)}
@@ -618,7 +621,10 @@ async function openTutorDues(tutorId, detailed = false) {
 
 ${body}
 
-━━━━━━━━━━━━
+━━━━━━━━━━━━${keys.length > 1 ? `
+📊 *المجموع لكل طالب:*
+${perStu}
+` : ''}
 🧮 الإجمالي: ${unpaid.length} ${unpaid.length >= 3 && unpaid.length <= 10 ? 'حصص' : 'حصة'} — ${durLabel(mins)}
 ✅ *المستحق ${tg(t, 'لكِ', 'لك')}: ${fmt(roundUp5(total))} ج*${roundUp5(total) - total >= 0.01 ? ` (${fmt(total, 2)} اتقرّب لأعلى)` : ''}${payTo(t) ? `\n💳 على: ${payTo(t)}` : ''}
 ${lastTxt}
@@ -1042,7 +1048,28 @@ function openPayoutForm(tutorId) {
     [{ name: 'period_start', label: 'عن الفترة من', type: 'date', value: range.from }, { name: 'period_end', label: 'إلى', type: 'date', value: range.toIncl }],
     { name: 'note', label: 'ملاحظة', placeholder: 'رقم العملية / المرجع مثلاً' },
   ];
-  openModal(`صرف مستحقات — ${t.name}`, formHtml(fields, 'تأكيد الصرف'));
+  openModal(`صرف مستحقات — ${t.name}`, formHtml(fields, 'تأكيد الصرف', `<div id="po-pick" class="mt"><div class="sub small">⏳ بيحمّل الحصص…</div></div>`));
+  // u183: اختيار الحصص اللي التحويل ده بيغطيها (الافتراضي: كلها) — لو هتصرف جزء، شيل علامة الطالب أو الحصص اللي مش هتتصرف دلوقتي
+  let PO = null;
+  const poSum = () => PO ? PO.filter((x, i) => document.getElementById('po-s' + i)?.checked).reduce((a, x) => a + x.amt, 0) : b.due;
+  const poSync = () => { const v = Math.round(poSum() * 100) / 100, el = document.getElementById('f_total_egp');
+    if (el) { el.value = roundUp5(v); el.dispatchEvent(new Event('input')); }
+    const sm = document.getElementById('po-sum'); if (sm) sm.textContent = `المختار: ${PO.filter((x, i) => document.getElementById('po-s' + i)?.checked).length} حصة = ${fmt(v, 2)} ج`; };
+  window.poStu = (k, on) => { PO.forEach((x, i) => { if (x.k === k) { const c = document.getElementById('po-s' + i); if (c) c.checked = on; } }); poSync(); };
+  window.poOne = k => { const all = PO.map((x, i) => [x, i]).filter(([x]) => x.k === k), c = all.filter(([, i]) => document.getElementById('po-s' + i)?.checked).length, h = document.getElementById('po-k' + k);
+    if (h) { h.checked = c > 0; h.indeterminate = c > 0 && c < all.length; } poSync(); };
+  tutorUnpaid(t.id).then(({ unpaid }) => {
+    const box = document.getElementById('po-pick'); if (!box) return;
+    if (!unpaid.length) { box.innerHTML = ''; return; }
+    const ks = []; PO = unpaid.map(x => { const w = occWho(x.o); let k = ks.indexOf(w); if (k < 0) { ks.push(w); k = ks.length - 1; } return { ...x, k, ids: occIds(x.o) }; });
+    const dd = iso => new Date(iso).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric' });
+    box.innerHTML = `<label class="lbl">التحويل ده عن أنهي حصص؟</label><div class="sub small mb">الافتراضي كله. لو هتصرف جزء بس، شيل العلامة من الطالب أو من الحصص اللي هتتأجل — والمبلغ بيتحسب لوحده، والباقي يفضل ظاهر في الكشف الجاي.</div>
+      ${ks.map((w, k) => { const L = PO.map((x, i) => [x, i]).filter(([x]) => x.k === k), a = L.reduce((s, [x]) => s + x.amt, 0);
+        return `<details class="card po-stu"><summary><label onclick="event.stopPropagation()"><input type="checkbox" id="po-k${k}" checked onchange="poStu(${k}, this.checked)"> <b>${esc(w)}</b></label> — ${L.length} حصة = ${fmt(a, 2)} ج <span class="sub small">(افتح علشان تختار حصص)</span></summary>
+          ${L.map(([x, i]) => `<label class="po-row"><input type="checkbox" id="po-s${i}" checked onchange="poOne(${k})"> ${dd(x.o.scheduled_at)}${x.o.subject ? ' · ' + esc(x.o.subject) : ''} · ${durLabel(sMins(x.o))} = ${fmt(x.amt, 2)} ج${x.partial ? ' (الباقي منها)' : ''}</label>`).join('')}</details>`; }).join('')}
+      <div class="sub small" id="po-sum"></div>`;
+    poSync();
+  }).catch(() => { const box = document.getElementById('po-pick'); if (box) box.innerHTML = ''; });
   // الرسوم بتتحسب لوحدها مع المبلغ، لحد ما المستخدم يعدّلها بإيده
   const amtEl = document.getElementById('f_total_egp'), feeEl = document.getElementById('f_fee_egp');
   let feeTouched = false;
@@ -1052,16 +1079,22 @@ function openPayoutForm(tutorId) {
     const amt = fnum('total_egp');
     if (!(amt > 0)) return formError('اكتب مبلغ صحيح');
     // التقريب لأعلى (أقل من 5 جنيه فوق المستحق) = هدية: الصرف يتسجل بالمستحق بالظبط والفرق مصروف لوحده، فمفيش مقدّم يتخصم بعدين
-    const due = Math.round(b.due * 100) / 100, tip = Math.round((amt - due) * 100) / 100;
+    const picked = PO ? PO.filter((x, i) => document.getElementById('po-s' + i)?.checked) : null;
+    if (picked && !picked.length) return formError('اختار حصة واحدة على الأقل');
+    const due = Math.round((picked ? picked.reduce((a, x) => a + x.amt, 0) : b.due) * 100) / 100, tip = Math.round((amt - due) * 100) / 100;
     const isTip = due > 0 && tip > 0.004 && tip < 5;
     const now = new Date(), pt = fv('pay_to'), pm = /^\d+$/.test(pt) ? tPays(t)[Number(pt)] : null;
     if (pt === 'other' && !fv('note').trim()) return formError('اكتب الرقم اللي حوّلت عليه في الملاحظة');
     const method = pm ? PAY_T[pm.t]?.m || 'محفظة' : pt === 'cash' ? 'كاش' : 'أخرى', dest = pm ? `على ${PAY_T[pm.t]?.l} ${pm.v}${pm.name ? ` (باسم ${pm.name})` : ''}` : '';
     // u181: الصرفة بتفتكر الحصص اللي قفلتها (الأقدم الأول لحد المبلغ) — علشان الكشف الجاي يبيّن بالظبط اللي فاضل
-    let sids = null; try { const { unpaid } = await tutorUnpaid(t.id); let left = (isTip ? due : amt) + 0.01; sids = [];
-      for (const x of unpaid) { if (x.partial || x.amt > left) break; left -= x.amt; sids.push(...occIds(x.o)); } if (!sids.length) sids = null; } catch (e) {}
+    let sids = null;
+    if (picked && Math.abs((isTip ? due : amt) - due) < 0.01) sids = picked.filter(x => !x.partial).flatMap(x => x.ids);   // الحصص المختارة بالظبط
+    else try { const { unpaid } = await tutorUnpaid(t.id); let left = (isTip ? due : amt) + 0.01; sids = [];
+      for (const x of unpaid) { if (x.partial || x.amt > left) break; left -= x.amt; sids.push(...occIds(x.o)); } } catch (e) {}
+    if (sids && !sids.length) sids = null;
+    const skipped = PO && picked && picked.length < PO.length ? [...new Set(PO.filter(x => !picked.includes(x)).map(x => occWho(x.o)))] : [];
     await q(sb.from('tutor_payouts').insert({ tutor_id: t.id, total_egp: isTip ? due : amt, method, session_ids: sids,
-      note: [dest, fv('note'), isTip ? `اتحوّل ${fmt(amt)} ج (${fmt(tip, 2)} تقريب هدية)` : ''].filter(Boolean).join(' — ') || null,
+      note: [dest, fv('note'), skipped.length ? `مش شامل: ${skipped.join('، ')} (لسه)` : '', isTip ? `اتحوّل ${fmt(amt)} ج (${fmt(tip, 2)} تقريب هدية)` : ''].filter(Boolean).join(' — ') || null,
       period_start: fv('period_start'), period_end: fv('period_end'), paid: true, paid_at: now.toISOString() }));
     if (isTip) try {
       await q(sb.from('expenses').insert({ category: 'rounding', payee: t.name, amount_egp: tip, method, paid_at: now.toISOString(),

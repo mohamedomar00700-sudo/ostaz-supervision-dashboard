@@ -1652,3 +1652,7 @@ body:has(.cert-ov) .toast{z-index:10060}
 
 .session .left .time{white-space:nowrap;line-height:1.15}
 .time .ampm{display:block;font-size:12px;font-weight:700;color:var(--sub);letter-spacing:0;margin-top:1px}
+/* u183 اختيار حصص الصرف */
+.po-stu { padding: 8px 10px; margin-bottom: 6px; }
+.po-stu summary { cursor: pointer; }
+.po-row { display: block; padding: 4px 22px 4px 0; font-size: .9em; }
