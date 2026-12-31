@@ -5,7 +5,8 @@
    ============================================================ */
 function famBalance(f) {
   const b = state.famBal[f.id] || { paid: 0, consumed: 0, done_count: 0 };
-  return { paid: Number(b.paid), consumed: Number(b.consumed), balance: Number(b.paid) - Number(b.consumed), count: Number(b.done_count) };
+  const bal = Number(b.paid) - Number(b.consumed); // أقل من قرش (تلت الساعة 0.333…) = متسوّي
+  return { paid: Number(b.paid), consumed: Number(b.consumed), balance: Math.abs(bal) < 0.01 ? 0 : bal, count: Number(b.done_count) };
 }
 function loadParentLinks(force) { // حالة لينك البوابة لكل أسرة (للزرار اللي في الكارت)
   if (!force && state._plAt && Date.now() - state._plAt < 120e3) return;
