@@ -358,8 +358,13 @@ function openPaymentForm(familyId, pre = {}) {
     const got = disc ? null : f.currency === 'EGP' ? amount : fnum('received_egp');
     if (!disc && fv('method') === 'استلام بالجنيه المصري' && !(got > 0)) return formError('اكتب المبلغ اللي استلمته بالجنيه');
     const d = fv('date') ? new Date(`${fv('date')}T12:00:00`) : new Date();
+    const dueBefore = -famBalance(f).balance;
     const txr = await q(sb.from('family_transactions').insert({ family_id: f.id, amount, currency: f.currency, type: fv('type'), method: disc ? 'خصم' : fv('method'),
       received_egp: got || null, note: fv('note') || null, created_at: d.toISOString() }).select('id').single());
+    // u185: الأسرة دفعت الرقم الصحيح من إجمالي المستحق → الكسر الباقي (أقل من 1) يتسجّل خصم لوحده
+    if (!disc && f.billing_cycle !== 'prepaid') { const fr = fracOf(dueBefore);
+      if (fr.frac && Math.abs(amount - fr.whole) < 0.005) try { await q(sb.from('family_transactions').insert({ family_id: f.id, amount: fr.frac, currency: f.currency, type: 'discount', method: 'خصم',
+        note: `خصم الكسر من إجمالي المستحق (${fmt(dueBefore, 2)} → ${fmt(fr.whole)})`, created_at: d.toISOString() })); } catch (e) {} }
     if (pre.claimId) { await q(sb.from('payment_claims').update({ status: 'confirmed', transaction_id: txr.id, decided_at: new Date().toISOString(), decided_by: currentSupervisor?.id || null }).eq('id', pre.claimId));
       state.claims = (state.claims || []).filter(x => x.id !== pre.claimId); }
     if (f.billing_cycle === 'prepaid' && document.getElementById('f_newpkg')?.checked)
@@ -390,6 +395,8 @@ function openEditReceived(txId) {
   });
 }
 
+/* u185: كسر الإجمالي (أقل من 1 درهم/ريال/جنيه) بنسامح فيه — على إجمالي المستحق كله مرة واحدة، مش على كل شهر لوحده */
+const fracOf = due => { const r = Math.round(due * 100) / 100, w = Math.floor(r + 1e-9), fr = Math.round((r - w) * 100) / 100; return { whole: w, frac: fr >= 0.01 ? fr : 0 }; };
 /* ----- فواتير الأسر حسب طريقة المحاسبة ----- */
 function periodFor(cycle, which) { // which: 0 = الحالية، -1 = اللي فاتت
   const now = new Date();
@@ -481,7 +488,7 @@ async function openFamilyInvoice(familyId, which = null, detailed = false) {
     const rate = showEgp ? (Number(_invRate[familyId]) || Math.round(fxRate(cur) * 100) / 100) : 0;
     const egpOf = v => Math.round(v * rate * 100) / 100; // بالظبط بالقروش — مفيش تقريب
     const egpLine = showEgp && bal < 0 && rate > 0
-      ? `\nبالجنيه المصري: *${fmt(egpOf(-bal), 2)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : '';
+      ? `\nبالجنيه المصري: *${fmt(egpOf(fracOf(-bal).whole > 0 ? fracOf(-bal).whole : -bal), 2)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : '';
     const lines = detailed
       ? ss.map(s => { const v = sessionView(s);
           return `• ${new Date(s.scheduled_at).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', timeZone: c.tz })} — ${v.st?.name || ''}${s.subject ? ': ' + s.subject : ''}${s.kind === 'regular' || s.kind === 'group' ? '' : ` (${kindWord(s)})`}${s.group_key ? ' 👥' : ''} — ${durLabel(sMins(s))} = ${!(charges(s).fam > 0) ? (s.kind === 'trial' ? 'مجانية 🎁' : 'مش محسوبة عليكم ✓') : `${fmt(charges(s).fam, 2)} ${cur}`}`; }).join('\n')
@@ -496,7 +503,7 @@ ${lines || '— لا توجد حصص منفذة في الفترة —'}
 
 عدد الحصص: ${fmtU(unitsOf(bill))} (الساعة = حصة) · إجمالي الوقت: ${mins ? durLabel(mins) : '0'}${freeMins ? `\n＋ ${durLabel(freeMins)} ${free.every(x => x.kind === 'trial') ? 'تجريبية مجانية' : 'مش محسوبة عليكم'} 🎁` : ''}
 إجمالي الحصص: *${fmt(total, 2)} ${cur}*${Math.abs(prevShown) >= 0.01 ? `\n${prevShown < 0 ? 'متبقي من الحساب السابق' : prevShown < 1 ? 'خصم كسور سابق' : 'رصيد سابق لصالحكم'}: ${fmt(Math.abs(prevShown), 2)} ${cur}` : ''}${cashShown >= 0.01 ? `\nالمدفوع: ${fmt(cashShown, 2)} ${cur}` : ''}${discOf(tx) ? `\nخصم: ${fmt(discOf(tx), 2)} ${cur} 🎁` : ''}
-${bal < 0 ? `المطلوب سداده: *${fmt(-bal, 2)} ${cur}*${egpLine}` : `الرصيد لصالحكم: *${fmt(bal, 2)} ${cur}*`}${bal < 0 && cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
+${bal < 0 ? `${fracOf(-bal).frac && fracOf(-bal).whole > 0 ? `🎁 خصم الكسر: ${fmt(fracOf(-bal).frac, 2)} ${cur}\n` : ''}المطلوب سداده: *${fmt(fracOf(-bal).whole > 0 ? fracOf(-bal).whole : -bal, 2)} ${cur}*${egpLine}` : `الرصيد لصالحكم: *${fmt(bal, 2)} ${cur}*`}${bal < 0 && cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
 
 ${closing}
 ${SIGN_F}`;
@@ -558,7 +565,7 @@ async function openFamilyDues(familyId, detailed = false) {
 
 ${open.map(block).join('\n\n')}
 ${open.length > 1 ? `\n${open.map(k => `${mName(k)}: ${fmt(months[k].due, 2)} ${cur}`).join('\n')}\n` : ''}
-الإجمالي المطلوب سداده: *${fmt(totalDue, 2)} ${cur}*${egp && rate > 0 ? `\nبالجنيه المصري: *${fmt(Math.round(totalDue * rate * 100) / 100, 2)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : ''}${cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
+${fracOf(totalDue).frac && fracOf(totalDue).whole > 0 ? `الإجمالي: ${fmt(totalDue, 2)} ${cur}\n🎁 خصم الكسر: ${fmt(fracOf(totalDue).frac, 2)} ${cur}\n` : ''}الإجمالي المطلوب سداده: *${fmt(fracOf(totalDue).whole > 0 ? fracOf(totalDue).whole : totalDue, 2)} ${cur}*${egp && rate > 0 ? `\nبالجنيه المصري: *${fmt(Math.round((fracOf(totalDue).whole > 0 ? fracOf(totalDue).whole : totalDue) * rate * 100) / 100, 2)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : ''}${cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
 
 برجاء التكرم بسداد المستحق، ولأي استفسار إحنا موجودين 🙏
 ${SIGN_F}` : '';
