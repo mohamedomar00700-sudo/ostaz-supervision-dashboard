@@ -139,7 +139,7 @@ function openFamilyForm(id, pre) {
      { name: 'package_size', label: 'عدد حصص الباقة', type: 'number', value: f?.package_size ?? '', hint: 'مثال: 16' }],
     { name: 'whatsapp_group', label: 'لينك جروب واتساب الأسرة', type: 'url', value: f?.whatsapp_group, placeholder: 'https://chat.whatsapp.com/…' },
     { name: 'acquisition', label: 'جت لنا منين؟', value: f?.acquisition, placeholder: 'إحالة من أسرة … / حملة إعلانية / سوشيال ميديا', hint: 'بيظهر في لوحة الأعمال (مصادر العملاء)' },
-    { name: 'no_cash_pickup', label: '💵 بيحوّلوا استلام نقدي (Cash pickup)؟', type: 'select', value: f?.no_cash_pickup ? '1' : '0', options: [{ v: '0', l: 'لأ — بيحوّلوا على الحساب أو المحفظة' }, { v: '1', l: 'آه — الفواتير تفكّرهم يحوّلوا على الحساب أو المحفظة' }], hint: 'لو آه: كل فاتورة بيتكتب فيها سطر يطلب منهم يختاروا «تحويل لحساب بنكي» أو «محفظة» بدل الاستلام النقدي' },
+    { name: 'no_cash_pickup', label: '💵 بيحوّلوا استلام نقدي بالجنيه (Cash pickup)؟', type: 'select', value: f?.no_cash_pickup ? '1' : '0', options: [{ v: '0', l: 'لأ — بيحوّلوا على الحساب أو المحفظة' }, { v: '1', l: 'آه (بالجنيه من البنك) — الفواتير تفكّرهم يحوّلوا على الحساب أو المحفظة' }], hint: 'لو آه: كل فاتورة بيتكتب فيها سطر يطلب منهم يختاروا «تحويل لحساب بنكي» أو «محفظة» بدل الاستلام النقدي' },
     { name: 'whatsapp', label: 'رقم واتساب ولي الأمر', type: 'tel', value: f?.whatsapp, placeholder: '9665xxxxxxxx', hint: 'بكود الدولة — للاستخدام الداخلي فقط ولا يظهر للمعلم' },
     { name: 'notes', label: 'ملاحظات', type: 'textarea', value: f?.notes },
   ];
@@ -363,7 +363,7 @@ function openPaymentForm(familyId, pre = {}) {
     const dueBefore = -famBalance(f).balance;
     const txr = await q(sb.from('family_transactions').insert({ family_id: f.id, amount, currency: f.currency, type: fv('type'), method: disc ? 'خصم' : fv('method'),
       received_egp: got || null, note: fv('note') || null, created_at: d.toISOString() }).select('id').single());
-    if (!disc && /ويسترن|نقد|كاش/.test(fv('method') + ' ' + (fv('note') || '')) && !f.no_cash_pickup && confirm('الحوالة دي كانت استلام نقدي (Cash pickup) من البنك أو الصرافة؟\n\nلو آه، الفواتير الجاية للأسرة دي هتطلب منهم يحوّلوا على الحساب البنكي أو المحفظة.'))
+    if (!disc && /ويسترن|نقد|كاش/.test(fv('method') + ' ' + (fv('note') || '')) && !f.no_cash_pickup && confirm('الحوالة دي كانت استلام نقدي بالجنيه المصري من البنك (Cash pickup)؟\n\n(لو كانت ويسترن بالدولار دوس «إلغاء» — الدولار مفيش مشكلة فيه)\n\nلو آه، الفواتير الجاية للأسرة دي هتطلب منهم يحوّلوا على الحساب البنكي أو المحفظة.'))
       try { await q(sb.from('families').update({ no_cash_pickup: true }).eq('id', f.id)); f.no_cash_pickup = true; } catch (e) {}
     // u185: الأسرة دفعت الرقم الصحيح من إجمالي المستحق → الكسر الباقي (أقل من 1) يتسجّل خصم لوحده
     if (!disc && f.billing_cycle !== 'prepaid') { const fr = fracOf(dueBefore);
