@@ -311,6 +311,7 @@ function openPaymentForm(familyId, pre = {}) {
       options: state.families.map(f => ({ v: f.id, l: `${f.name} (${f.currency})` })) },
     [{ name: 'type', label: 'النوع', type: 'select', value: 'payment', options: [{ v: 'payment', l: 'دفعة مستلمة' }, { v: 'discount', l: '🎁 خصم للأسرة' }, { v: 'refund', l: 'استرداد للأسرة' }] },
      { name: 'method', label: 'طريقة الاستلام', type: 'select', value: 'ويسترن يونيون', options: PAY_METHODS.map(m => ({ v: m, l: m })) }],
+    { name: 'recv_how', label: 'الفلوس وصلتك إزاي؟', type: 'select', value: 'direct', options: [{ v: 'direct', l: '🏦📱 نزلت على الحساب البنكي أو المحفظة' }, { v: 'cash_egp', l: '🏃 استلمتها كاش بالجنيه من البنك / الصرافة' }, { v: 'cash_usd', l: '💵 استلمتها كاش بالدولار' }], hint: 'لو «كاش بالجنيه»: الفواتير الجاية للأسرة هتطلب منهم يحوّلوا على الحساب أو المحفظة. الدولار مفيش مشكلة فيه.' },
     { name: 'amount', label: 'المبلغ اللي اتحسب للأسرة', type: 'number', required: true, hint: 'بعملة الأسرة', value: pre.amount ?? undefined },
     { name: 'received_egp', label: 'المبلغ اللي وصلك فعلاً بالجنيه', type: 'number', hint: ' ' },
     { name: 'date', label: 'تاريخ الاستلام', type: 'date', value: todayStr() },
@@ -329,6 +330,7 @@ function openPaymentForm(familyId, pre = {}) {
     const isDisc = $('type').value === 'discount';
     document.getElementById('wrap_received_egp').classList.toggle('hidden', isDisc || egpFam || (!isAdmin && !egpPay));
     document.getElementById('wrap_method')?.classList.toggle('hidden', isDisc);
+    document.getElementById('wrap_recv_how')?.classList.toggle('hidden', isDisc);
     document.querySelector('#wrap_amount label').textContent = isDisc ? 'قيمة الخصم' : 'المبلغ اللي اتحسب للأسرة';
     // استلام بالمصري: اكتب الجنيه واحنا نحسب المقابل بعملة الأسرة (لو المبلغ ماتكتبش يدوي)
     if (egpPay && !egpFam && document.activeElement === $('received_egp') && fxRate(cur)) {
@@ -362,9 +364,10 @@ function openPaymentForm(familyId, pre = {}) {
     const d = fv('date') ? new Date(`${fv('date')}T12:00:00`) : new Date();
     const dueBefore = -famBalance(f).balance;
     const txr = await q(sb.from('family_transactions').insert({ family_id: f.id, amount, currency: f.currency, type: fv('type'), method: disc ? 'خصم' : fv('method'),
-      received_egp: got || null, note: fv('note') || null, created_at: d.toISOString() }).select('id').single());
-    if (!disc && /ويسترن|نقد|كاش/.test(fv('method') + ' ' + (fv('note') || '')) && !f.no_cash_pickup && confirm('الحوالة دي كانت استلام نقدي بالجنيه المصري من البنك (Cash pickup)؟\n\n(لو كانت ويسترن بالدولار دوس «إلغاء» — الدولار مفيش مشكلة فيه)\n\nلو آه، الفواتير الجاية للأسرة دي هتطلب منهم يحوّلوا على الحساب البنكي أو المحفظة.'))
-      try { await q(sb.from('families').update({ no_cash_pickup: true }).eq('id', f.id)); f.no_cash_pickup = true; } catch (e) {}
+      received_egp: got || null, note: [fv('note'), !disc && fv('recv_how') === 'cash_egp' ? 'استلام كاش بالجنيه' : !disc && fv('recv_how') === 'cash_usd' ? 'استلام كاش بالدولار' : ''].filter(Boolean).join(' — ') || null, created_at: d.toISOString() }).select('id').single());
+    // u189: استلام كاش بالجنيه → الأسرة تتعلّم (الفواتير تطلب التحويل على الحساب أو المحفظة)؛ الدولار لأ
+    if (!disc && fv('recv_how') === 'cash_egp' && !f.no_cash_pickup)
+      try { await q(sb.from('families').update({ no_cash_pickup: true }).eq('id', f.id)); f.no_cash_pickup = true; showToast('اتعلّمت الأسرة: الفواتير الجاية هتطلب التحويل على الحساب أو المحفظة'); } catch (e) {}
     // u185: الأسرة دفعت الرقم الصحيح من إجمالي المستحق → الكسر الباقي (أقل من 1) يتسجّل خصم لوحده
     if (!disc && f.billing_cycle !== 'prepaid') { const fr = fracOf(dueBefore);
       if (fr.frac && Math.abs(amount - fr.whole) < 0.005) try { await q(sb.from('family_transactions').insert({ family_id: f.id, amount: fr.frac, currency: f.currency, type: 'discount', method: 'خصم',
