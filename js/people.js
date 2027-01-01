@@ -402,6 +402,19 @@ function openEditReceived(txId) {
   });
 }
 
+/* u192: بيانات التحويل جوه الفاتورة — للأسرة الجديدة (لسه مادفعتش ولا مرة) وللأسر اللي بتحوّل استلام نقدي بالجنيه.
+   الأسر القديمة اللي بتحوّل عادي مش محتاجاها (حافظين الرقم في التطبيق عندهم) → الفاتورة تفضل قصيرة */
+async function invPayBlock(f, allTx) {
+  const paidBefore = (allTx || []).some(t => t.type === 'payment');
+  if (paidBefore && !f.no_cash_pickup) return '';
+  try {
+    const list = (state.payMethods || await q(sb.from('payment_methods').select('*').order('sort').order('created_at'))).filter(m => m.active);
+    state.payMethods = state.payMethods || list;
+    if (!list.length) return '';
+    return `\n\n💳 *بيانات التحويل*\n` + list.map(m => `${m.icon || '💳'} ${m.title}\n` + (m.fields || []).map(x => `${x.label}: ${x.value}`).join('\n')).join('\n\n')
+      + `\n(من تطبيق التحويل أو الصرافة اختاروا «تحويل لحساب بنكي» أو «محفظة»، وبعد التحويل ابعتولنا صورة الإيصال 🙏)`;
+  } catch (e) { return ''; }
+}
 /* u187: أسر بتحوّل استلام نقدي (Cash pickup) → سطر في الفاتورة يطلب التحويل على الحساب البنكي أو المحفظة */
 const cashPickupLine = f => f?.no_cash_pickup ? `\n🙏 رجاء عند التحويل: اختاروا «تحويل لحساب بنكي في مصر» أو «تحويل لمحفظة» — مش «استلام نقدي / Cash pickup»، علشان الحوالة توصل على طول من غير تأخير. بيانات الحساب والمحفظة نبعتهالكم تاني لو محتاجينها.` : '';
 /* u185: كسر الإجمالي (أقل من 1 درهم/ريال/جنيه) بنسامح فيه — على إجمالي المستحق كله مرة واحدة، مش على كل شهر لوحده */
@@ -485,6 +498,7 @@ async function openFamilyInvoice(familyId, which = null, detailed = false) {
     const discOf = rows => rows.filter(t => t.type === 'discount').reduce((a, t) => a + Number(t.amount), 0);
     const bill = ss.filter(s => charges(s).fam > 0), free = ss.filter(s => !(charges(s).fam > 0)); // المجانية / المش محسوبة ما تدخلش في العدد
     const freeMins = free.reduce((a, s) => a + sMins(s), 0);
+    const payBlk = await invPayBlock(f, [...tx, ...txBefore]);
     const total = sum(ss), mins = bill.reduce((a, s) => a + sMins(s), 0), paid = paidOf(tx);
     const prev = paidOf(txBefore) - sum(ssBefore);          // رصيد قبل الفترة (+ لصالحهم / − عليهم)
     const bal = prev + paid - total;                         // الرصيد في نهاية الفترة
@@ -512,7 +526,7 @@ ${lines || '— لا توجد حصص منفذة في الفترة —'}
 
 عدد الحصص: ${fmtU(unitsOf(bill))} (الساعة = حصة) · إجمالي الوقت: ${mins ? durLabel(mins) : '0'}${freeMins ? `\n＋ ${durLabel(freeMins)} ${free.every(x => x.kind === 'trial') ? 'تجريبية مجانية' : 'مش محسوبة عليكم'} 🎁` : ''}
 إجمالي الحصص: *${fmt(total, 2)} ${cur}*${Math.abs(prevShown) >= 0.01 ? `\n${prevShown < 0 ? 'متبقي من الحساب السابق' : prevShown < 1 ? 'خصم كسور سابق' : 'رصيد سابق لصالحكم'}: ${fmt(Math.abs(prevShown), 2)} ${cur}` : ''}${cashShown >= 0.01 ? `\nالمدفوع: ${fmt(cashShown, 2)} ${cur}` : ''}${discOf(tx) ? `\nخصم: ${fmt(discOf(tx), 2)} ${cur} 🎁` : ''}
-${bal < 0 ? `${fracOf(-bal).frac && fracOf(-bal).whole > 0 ? `🎁 خصم الكسر: ${fmt(fracOf(-bal).frac, 2)} ${cur}\n` : ''}المطلوب سداده: *${fmt(fracOf(-bal).whole > 0 ? fracOf(-bal).whole : -bal, 2)} ${cur}*${egpLine}` : `الرصيد لصالحكم: *${fmt(bal, 2)} ${cur}*`}${bal < 0 && cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}${bal < 0 ? cashPickupLine(f) : ''}
+${bal < 0 ? `${fracOf(-bal).frac && fracOf(-bal).whole > 0 ? `🎁 خصم الكسر: ${fmt(fracOf(-bal).frac, 2)} ${cur}\n` : ''}المطلوب سداده: *${fmt(fracOf(-bal).whole > 0 ? fracOf(-bal).whole : -bal, 2)} ${cur}*${egpLine}` : `الرصيد لصالحكم: *${fmt(bal, 2)} ${cur}*`}${bal < 0 && cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}${bal < 0 ? (payBlk || cashPickupLine(f)) : ''}
 
 ${closing}
 ${SIGN_F}`;
@@ -551,6 +565,7 @@ async function openFamilyDues(familyId, detailed = false) {
     const [ss, tx] = await Promise.all([
       studIds.length ? fetchAll(() => sb.from('sessions').select('*').in('student_id', studIds).eq('status', 'done').order('scheduled_at').order('id')) : [],
       q(sb.from('family_transactions').select('*').eq('family_id', familyId))]);
+    const payBlk = await invPayBlock(f, tx);
     let credit = tx.reduce((a, t) => a + (t.type === 'refund' ? -1 : 1) * Number(t.amount), 0);
     const discTot = tx.filter(t => t.type === 'discount').reduce((a, t) => a + Number(t.amount), 0); // خصومات (زي خصم الكسر) — مش "رصيد لصالحهم"
     const c = COUNTRIES[f.country] || COUNTRIES['مصر'];
@@ -574,7 +589,7 @@ async function openFamilyDues(familyId, detailed = false) {
 
 ${open.map(block).join('\n\n')}
 ${open.length > 1 ? `\n${open.map(k => `${mName(k)}: ${fmt(months[k].due, 2)} ${cur}`).join('\n')}\n` : ''}
-${fracOf(totalDue).frac && fracOf(totalDue).whole > 0 ? `الإجمالي: ${fmt(totalDue, 2)} ${cur}\n🎁 خصم الكسر: ${fmt(fracOf(totalDue).frac, 2)} ${cur}\n` : ''}الإجمالي المطلوب سداده: *${fmt(fracOf(totalDue).whole > 0 ? fracOf(totalDue).whole : totalDue, 2)} ${cur}*${egp && rate > 0 ? `\nبالجنيه المصري: *${fmt(Math.round((fracOf(totalDue).whole > 0 ? fracOf(totalDue).whole : totalDue) * rate * 100) / 100, 2)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : ''}${cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}${cashPickupLine(f)}
+${fracOf(totalDue).frac && fracOf(totalDue).whole > 0 ? `الإجمالي: ${fmt(totalDue, 2)} ${cur}\n🎁 خصم الكسر: ${fmt(fracOf(totalDue).frac, 2)} ${cur}\n` : ''}الإجمالي المطلوب سداده: *${fmt(fracOf(totalDue).whole > 0 ? fracOf(totalDue).whole : totalDue, 2)} ${cur}*${egp && rate > 0 ? `\nبالجنيه المصري: *${fmt(Math.round((fracOf(totalDue).whole > 0 ? fracOf(totalDue).whole : totalDue) * rate * 100) / 100, 2)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : ''}${cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}${payBlk || cashPickupLine(f)}
 
 برجاء التكرم بسداد المستحق، ولأي استفسار إحنا موجودين 🙏
 ${SIGN_F}` : '';
