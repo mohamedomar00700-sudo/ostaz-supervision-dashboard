@@ -803,8 +803,10 @@ function seqLine(q) {
   if (!q || !q.seq) return '';
   const month = new Date(q.cycle_start + 'T12:00:00').toLocaleDateString('ar-EG-u-nu-latn', { month: 'long' });
   const units = q.total_minutes / 60, rem = q.package_size ? q.package_size - units : null;
-  return `🔢 الحصة رقم ${q.seq}${q.is_package ? (q.package_size ? ` من باقة ${q.package_size} حصة` : ' في الباقة الحالية') : ` في شهر ${month}`}
-⏳ المجموع لحد دلوقتي: ${durLabel(q.total_minutes)}${Math.abs(units - q.seq) > 0.01 ? ` (= ${fmtU(units)} حصة)` : ''}${rem != null ? (rem > 0.01 ? ` · فاضل ${fmtU(rem)} من الباقة` : rem > -0.01 ? ' · الباقة خلصت ✅' : ` · زيادة ${fmtU(-rem)} عن الباقة`) : ''}`;
+  // u191: سطر «المجموع» بيظهر بس لما يفرق: باقة (فاضل كام) أو مُدد مختلفة (الساعات ≠ عدد الحصص) — لو كل الحصص ساعة، رقم الحصة كفاية
+  const showTot = rem != null || Math.abs(units - q.seq) > 0.01;
+  return `🔢 الحصة رقم ${q.seq}${q.is_package ? (q.package_size ? ` من باقة ${q.package_size} حصة` : ' في الباقة الحالية') : ` في شهر ${month}`}${showTot ? `
+⏳ المجموع لحد دلوقتي: ${durLabel(q.total_minutes)}${Math.abs(units - q.seq) > 0.01 ? ` (= ${fmtU(units)} حصة)` : ''}${rem != null ? (rem > 0.01 ? ` · فاضل ${fmtU(rem)} من الباقة` : rem > -0.01 ? ' · الباقة خلصت ✅' : ` · زيادة ${fmtU(-rem)} عن الباقة`) : ''}` : ''}`;
 }
 async function sessionSeq(id) { try { const { data } = await sb.rpc('session_seq', { p_session: id }); return Array.isArray(data) ? data[0] : data; } catch (e) { return null; } }
 function reportFamilyText(r, s, st, fam, absent, q) {
