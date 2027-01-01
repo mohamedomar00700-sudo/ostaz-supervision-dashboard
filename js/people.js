@@ -139,6 +139,7 @@ function openFamilyForm(id, pre) {
      { name: 'package_size', label: 'عدد حصص الباقة', type: 'number', value: f?.package_size ?? '', hint: 'مثال: 16' }],
     { name: 'whatsapp_group', label: 'لينك جروب واتساب الأسرة', type: 'url', value: f?.whatsapp_group, placeholder: 'https://chat.whatsapp.com/…' },
     { name: 'acquisition', label: 'جت لنا منين؟', value: f?.acquisition, placeholder: 'إحالة من أسرة … / حملة إعلانية / سوشيال ميديا', hint: 'بيظهر في لوحة الأعمال (مصادر العملاء)' },
+    { name: 'no_cash_pickup', label: '💵 بيحوّلوا استلام نقدي (Cash pickup)؟', type: 'select', value: f?.no_cash_pickup ? '1' : '0', options: [{ v: '0', l: 'لأ — بيحوّلوا على الحساب أو المحفظة' }, { v: '1', l: 'آه — الفواتير تفكّرهم يحوّلوا على الحساب أو المحفظة' }], hint: 'لو آه: كل فاتورة بيتكتب فيها سطر يطلب منهم يختاروا «تحويل لحساب بنكي» أو «محفظة» بدل الاستلام النقدي' },
     { name: 'whatsapp', label: 'رقم واتساب ولي الأمر', type: 'tel', value: f?.whatsapp, placeholder: '9665xxxxxxxx', hint: 'بكود الدولة — للاستخدام الداخلي فقط ولا يظهر للمعلم' },
     { name: 'notes', label: 'ملاحظات', type: 'textarea', value: f?.notes },
   ];
@@ -154,7 +155,7 @@ function openFamilyForm(id, pre) {
     document.getElementById('f_currency').value = COUNTRIES[e.target.value].cur;
   });
   window._formSubmit = () => runSubmit(async () => {
-    const row = { name: fv('name'), parent_name: fv('parent_name') || null, country: fv('country'), currency: fv('currency'), whatsapp: fv('whatsapp') || null, whatsapp_group: cleanGroup(fv('whatsapp_group')), acquisition: fv('acquisition') || null, billing_cycle: fv('billing_cycle'), cycle_start: fv('cycle_start') || null, package_size: fnum('package_size') || null, notes: fv('notes') || null };
+    const row = { name: fv('name'), parent_name: fv('parent_name') || null, country: fv('country'), currency: fv('currency'), whatsapp: fv('whatsapp') || null, whatsapp_group: cleanGroup(fv('whatsapp_group')), acquisition: fv('acquisition') || null, no_cash_pickup: fv('no_cash_pickup') === '1', billing_cycle: fv('billing_cycle'), cycle_start: fv('cycle_start') || null, package_size: fnum('package_size') || null, notes: fv('notes') || null };
     if (isNew && fv('st_name') && !fv('st_grade')) return formError('اكتب صف الطالب أو امسح اسمه');
     if (!isNew) {
       await q(sb.from('families').update(row).eq('id', f.id));
@@ -362,6 +363,8 @@ function openPaymentForm(familyId, pre = {}) {
     const dueBefore = -famBalance(f).balance;
     const txr = await q(sb.from('family_transactions').insert({ family_id: f.id, amount, currency: f.currency, type: fv('type'), method: disc ? 'خصم' : fv('method'),
       received_egp: got || null, note: fv('note') || null, created_at: d.toISOString() }).select('id').single());
+    if (!disc && /ويسترن|نقد|كاش/.test(fv('method') + ' ' + (fv('note') || '')) && !f.no_cash_pickup && confirm('الحوالة دي كانت استلام نقدي (Cash pickup) من البنك أو الصرافة؟\n\nلو آه، الفواتير الجاية للأسرة دي هتطلب منهم يحوّلوا على الحساب البنكي أو المحفظة.'))
+      try { await q(sb.from('families').update({ no_cash_pickup: true }).eq('id', f.id)); f.no_cash_pickup = true; } catch (e) {}
     // u185: الأسرة دفعت الرقم الصحيح من إجمالي المستحق → الكسر الباقي (أقل من 1) يتسجّل خصم لوحده
     if (!disc && f.billing_cycle !== 'prepaid') { const fr = fracOf(dueBefore);
       if (fr.frac && Math.abs(amount - fr.whole) < 0.005) try { await q(sb.from('family_transactions').insert({ family_id: f.id, amount: fr.frac, currency: f.currency, type: 'discount', method: 'خصم',
@@ -396,6 +399,8 @@ function openEditReceived(txId) {
   });
 }
 
+/* u187: أسر بتحوّل استلام نقدي (Cash pickup) → سطر في الفاتورة يطلب التحويل على الحساب البنكي أو المحفظة */
+const cashPickupLine = f => f?.no_cash_pickup ? `\n🙏 رجاء عند التحويل: اختاروا «تحويل لحساب بنكي في مصر» أو «تحويل لمحفظة» — مش «استلام نقدي / Cash pickup»، علشان الحوالة توصل على طول من غير تأخير. بيانات الحساب والمحفظة نبعتهالكم تاني لو محتاجينها.` : '';
 /* u185: كسر الإجمالي (أقل من 1 درهم/ريال/جنيه) بنسامح فيه — على إجمالي المستحق كله مرة واحدة، مش على كل شهر لوحده */
 const fracOf = due => { const r = Math.round(due * 100) / 100, w = Math.floor(r + 1e-9), fr = Math.round((r - w) * 100) / 100; return { whole: w, frac: fr >= 0.01 ? fr : 0 }; };
 /* ----- فواتير الأسر حسب طريقة المحاسبة ----- */
@@ -504,7 +509,7 @@ ${lines || '— لا توجد حصص منفذة في الفترة —'}
 
 عدد الحصص: ${fmtU(unitsOf(bill))} (الساعة = حصة) · إجمالي الوقت: ${mins ? durLabel(mins) : '0'}${freeMins ? `\n＋ ${durLabel(freeMins)} ${free.every(x => x.kind === 'trial') ? 'تجريبية مجانية' : 'مش محسوبة عليكم'} 🎁` : ''}
 إجمالي الحصص: *${fmt(total, 2)} ${cur}*${Math.abs(prevShown) >= 0.01 ? `\n${prevShown < 0 ? 'متبقي من الحساب السابق' : prevShown < 1 ? 'خصم كسور سابق' : 'رصيد سابق لصالحكم'}: ${fmt(Math.abs(prevShown), 2)} ${cur}` : ''}${cashShown >= 0.01 ? `\nالمدفوع: ${fmt(cashShown, 2)} ${cur}` : ''}${discOf(tx) ? `\nخصم: ${fmt(discOf(tx), 2)} ${cur} 🎁` : ''}
-${bal < 0 ? `${fracOf(-bal).frac && fracOf(-bal).whole > 0 ? `🎁 خصم الكسر: ${fmt(fracOf(-bal).frac, 2)} ${cur}\n` : ''}المطلوب سداده: *${fmt(fracOf(-bal).whole > 0 ? fracOf(-bal).whole : -bal, 2)} ${cur}*${egpLine}` : `الرصيد لصالحكم: *${fmt(bal, 2)} ${cur}*`}${bal < 0 && cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
+${bal < 0 ? `${fracOf(-bal).frac && fracOf(-bal).whole > 0 ? `🎁 خصم الكسر: ${fmt(fracOf(-bal).frac, 2)} ${cur}\n` : ''}المطلوب سداده: *${fmt(fracOf(-bal).whole > 0 ? fracOf(-bal).whole : -bal, 2)} ${cur}*${egpLine}` : `الرصيد لصالحكم: *${fmt(bal, 2)} ${cur}*`}${bal < 0 && cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}${bal < 0 ? cashPickupLine(f) : ''}
 
 ${closing}
 ${SIGN_F}`;
@@ -566,7 +571,7 @@ async function openFamilyDues(familyId, detailed = false) {
 
 ${open.map(block).join('\n\n')}
 ${open.length > 1 ? `\n${open.map(k => `${mName(k)}: ${fmt(months[k].due, 2)} ${cur}`).join('\n')}\n` : ''}
-${fracOf(totalDue).frac && fracOf(totalDue).whole > 0 ? `الإجمالي: ${fmt(totalDue, 2)} ${cur}\n🎁 خصم الكسر: ${fmt(fracOf(totalDue).frac, 2)} ${cur}\n` : ''}الإجمالي المطلوب سداده: *${fmt(fracOf(totalDue).whole > 0 ? fracOf(totalDue).whole : totalDue, 2)} ${cur}*${egp && rate > 0 ? `\nبالجنيه المصري: *${fmt(Math.round((fracOf(totalDue).whole > 0 ? fracOf(totalDue).whole : totalDue) * rate * 100) / 100, 2)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : ''}${cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}
+${fracOf(totalDue).frac && fracOf(totalDue).whole > 0 ? `الإجمالي: ${fmt(totalDue, 2)} ${cur}\n🎁 خصم الكسر: ${fmt(fracOf(totalDue).frac, 2)} ${cur}\n` : ''}الإجمالي المطلوب سداده: *${fmt(fracOf(totalDue).whole > 0 ? fracOf(totalDue).whole : totalDue, 2)} ${cur}*${egp && rate > 0 ? `\nبالجنيه المصري: *${fmt(Math.round((fracOf(totalDue).whole > 0 ? fracOf(totalDue).whole : totalDue) * rate * 100) / 100, 2)} ج.م*\n(سعر الصرف: 1 ${cur} = ${fmt(rate, 2)} ج — بتاريخ ${new Date().toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'numeric', year: 'numeric' })})` : ''}${cur !== 'EGP' ? `\n💱 في حالة السداد بالجنيه المصري، يُحسب المبلغ بسعر صرف البنك يوم الدفع.` : ''}${cashPickupLine(f)}
 
 برجاء التكرم بسداد المستحق، ولأي استفسار إحنا موجودين 🙏
 ${SIGN_F}` : '';
