@@ -404,6 +404,12 @@ function openEditReceived(txId) {
 
 /* u192: بيانات التحويل جوه الفاتورة — للأسرة الجديدة (لسه مادفعتش ولا مرة) وللأسر اللي بتحوّل استلام نقدي بالجنيه.
    الأسر القديمة اللي بتحوّل عادي مش محتاجاها (حافظين الرقم في التطبيق عندهم) → الفاتورة تفضل قصيرة */
+// u193: طريقة التحويل حسب بلد الأسرة (التطبيقات اللي الأسر بتستخدمها فعلاً وسعرها أحسن من تحويل البنك المباشر)
+const PAY_HOWTO = {
+  'الإمارات': 'الأسهل والأوفر: تطبيق *Taptap Send* أو أي صرافة (الأنصاري / لولو / الفردان / الرستماني) — من التطبيق أو الفرع.',
+  'السعودية': 'الأسهل والأوفر: تطبيق *برق (Barq)* أو أي تطبيق تحويل للخارج.',
+  'مصر': 'حوّلوا على طول من *إنستاباي* أو من أي محفظة.',
+};
 async function invPayBlock(f, allTx) {
   const paidBefore = (allTx || []).some(t => t.type === 'payment');
   if (paidBefore && !f.no_cash_pickup) return '';
@@ -411,8 +417,10 @@ async function invPayBlock(f, allTx) {
     const list = (state.payMethods || await q(sb.from('payment_methods').select('*').order('sort').order('created_at'))).filter(m => m.active);
     state.payMethods = state.payMethods || list;
     if (!list.length) return '';
-    return `\n\n💳 *بيانات التحويل*\n` + list.map(m => `${m.icon || '💳'} ${m.title}\n` + (m.fields || []).map(x => `${x.label}: ${x.value}`).join('\n')).join('\n\n')
-      + `\n(من تطبيق التحويل أو الصرافة اختاروا «تحويل لحساب بنكي» أو «محفظة»، وبعد التحويل ابعتولنا صورة الإيصال 🙏)`;
+    const abroad = f.country !== 'مصر';
+    const dests = list.map(m => `${m.icon || '💳'} *${m.title}*\n` + (m.fields || []).map(x => `${x.label}: ${x.value}`).join('\n')).join('\n\n');
+    return `\n\n💳 *طريقة التحويل*\n${PAY_HOWTO[f.country] || PAY_HOWTO['الإمارات']}${abroad ? '\nفي التطبيق اختاروا «تحويل لحساب بنكي في مصر» أو «تحويل لمحفظة»، على البيانات دي:' : ''}\n\n${dests}`
+      + `${abroad ? '\n\n⚠️ بلاش التحويل من حساب البنك بتاعكم مباشرة (سعر الصرف فيه أقل بكتير)، وبلاش «استلام نقدي / Cash pickup».' : ''}\nوبعد التحويل ابعتولنا صورة الإيصال 🙏`;
   } catch (e) { return ''; }
 }
 /* u187: أسر بتحوّل استلام نقدي (Cash pickup) → سطر في الفاتورة يطلب التحويل على الحساب البنكي أو المحفظة */
