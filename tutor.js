@@ -618,7 +618,7 @@ function tutorNewStudent() {
     if (error) throw /duplicate/.test(error.message || '') ? new Error('الحصة دي متسجلة قبل كده ومستنية الإشراف') : error;
     const text = `السلام عليكم 👋 — ${T.me.name}
 🆕 حصة مع طالب جديد: ${name} — ${subj}
-📅 ${relDayLabel(d.toISOString(), CAIRO_TZ)} الساعة ${tTime(d.toISOString())} — ${durLabel(ns.mins)}${topics ? `\n📝 ${topics}` : ''}
+📅 ${fmtDate(d.toISOString(), CAIRO_TZ)} الساعة ${tTime(d.toISOString())} — ${durLabel(ns.mins)}${topics ? `\n📝 ${topics}` : ''}
 (متسجلة على بوابة المعلمات — محتاجة تتربط بملف الطالب)`;
     window._rqText = text;
     openModal('✅ الحصة اتسجلت', `<p>الإشراف هيربط الطالب بملفه ويأكد الحصة، وهيوصلك إشعار. بعدها الطالب هيظهر في قايمتك على طول.</p>
@@ -772,7 +772,7 @@ function tutorRequest(sessionId, studentId, subject, preset) {
     const { error } = rq.kind === 'add_session' || rq.kind === 'swap_student' ? { error: null } : await sb.rpc('tutor_request_create', { p_kind: rq.kind, p_session: s?.id || null, p_student: s ? null : studentId, p_proposed_at: at, p_minutes: rq.kind === 'extend' ? rq.mins : null, p_reason: rq.reason, p_scope: rq.kind === 'reschedule' ? rq.scope : 'once' });
     if (error) throw error;
     const text = `السلام عليكم 👋 — ${T.me.name}
-📨 طلب ${K.l}${rq.kind === 'reschedule' && rq.scope === 'permanent' ? ' (دايم)' : rq.kind === 'add_session' && rq.scope === 'permanent' ? ' (ميعاد ثابت كل أسبوع)' : ''}: ${st.name}${!s && subject ? ' — ' + subject : ''}${s ? `\n📅 الحصة: ${relDayLabel(s.scheduled_at, CAIRO_TZ)} الساعة ${tTime(s.scheduled_at)}${s.subject ? ' — ' + s.subject : ''}` : ''}${at ? `\n➡️ ${rq.kind === 'add_session' ? (rq.scope === 'permanent' ? 'من' : 'المعاد') : 'المعاد المقترح'}: ${relDayLabel(at, CAIRO_TZ)} الساعة ${tTime(at)}${rq.kind === 'add_session' ? ' — ' + durLabel(rq.mins) : ''}` : ''}${rq.kind === 'extend' ? `\n⏱ المدة الفعلية: ${durLabel(rq.mins)}` : ''}${rq.reason ? `\n📝 ${rq.reason}` : ''}
+📨 طلب ${K.l}${rq.kind === 'reschedule' && rq.scope === 'permanent' ? ' (دايم)' : rq.kind === 'add_session' && rq.scope === 'permanent' ? ' (ميعاد ثابت كل أسبوع)' : ''}: ${st.name}${!s && subject ? ' — ' + subject : ''}${s ? `\n📅 الحصة: ${fmtDate(s.scheduled_at, CAIRO_TZ)} الساعة ${tTime(s.scheduled_at)}${s.subject ? ' — ' + s.subject : ''}` : ''}${at ? `\n➡️ ${rq.kind === 'add_session' ? (rq.scope === 'permanent' ? 'من' : 'المعاد') : 'المعاد المقترح'}: ${fmtDate(at, CAIRO_TZ)} الساعة ${tTime(at)}${rq.kind === 'add_session' ? ' — ' + durLabel(rq.mins) : ''}` : ''}${rq.kind === 'extend' ? `\n⏱ المدة الفعلية: ${durLabel(rq.mins)}` : ''}${rq.reason ? `\n📝 ${rq.reason}` : ''}
 ${rq.kind === 'swap_student' ? `👥 اللي حضر فعلاً: ${(rq.sibs || []).find(x => x.student_id === rq.swapTo)?.name || ''}\n` : ''}(الطلب متسجل على بوابة المعلمات)`;
     window._rqText = text;
     openModal('✅ الطلب اتبعت للإشراف', `<p>الإشراف هيراجع الطلب، وهيوصلك إشعار بالرد.</p>
@@ -948,9 +948,17 @@ function tutorReport(sessionId) {
     const who = s.group_key ? `👥 ${s.group_name || 'مجموعة'}` : s.family_block ? `👨‍👩‍👧 ${kids.filter(k => R.present.has(k.id)).map(k => k.name).join(' و') || s.family_label}` : s.student_name;
     const q = attended && !s.group_key && !s.family_block ? await sessionSeq(s.id) : null;
     const absentNames = members.filter(m => R.absent.has(m.id)).map(m => m.name);
-    window._trText = `📝 تقرير حصة ${who}${s.subject ? ' — ' + s.subject : ''} (${T.me.name})
-📅 ${relDayLabel(s.scheduled_at, CAIRO_TZ)} الساعة ${tTime(s.scheduled_at)}
-${attended ? `⏱ ${durLabel(R.mins)}${R.mins !== planned ? ` ⚠️ (المعاد ${durLabel(planned)})` : ''}${q && q.seq ? `\n${seqLine(q)}` : ''}${absentNames.length ? `\n🚫 غاب: ${absentNames.join('، ')}` : ''}\n📚 ${R.topics.trim()}${R.homework.trim() ? `\n✍️ الواجب: ${R.homework.trim()}` : ''}${R.hw && R.hw !== 'none' ? `\n📘 واجب اللي فات: ${T_HW[R.hw]}` : ''}${R.level ? `\n⭐ المستوى: ${T_LEVEL[R.level]}` : ''}${R.focus.trim() ? `\n🎯 محتاج يركز على: ${R.focus.trim()}` : ''}` : `🚫 الحصة ماتعملتش — ${missText({ miss_by: R.missBy, miss_reason: R.missReason, miss_other: R.missOther.trim() })}`}`;
+    // u190: النص ده الإشراف بيبعته لولي الأمر زي ما هو → تاريخ كامل (مش «اليوم»)، من غير اسم المعلم، ومن غير ملاحظات داخلية
+    const stG = s.student_gender === 'f' ? 'الطالبة' : 'الطالب';
+    window._trText = attended ? `السلام عليكم ورحمة الله 🌷
+📝 تقرير حصة ${who}${s.subject ? ' — ' + s.subject : ''}
+📅 ${fmtDate(s.scheduled_at, CAIRO_TZ)}
+⏱ مدة الحصة: ${durLabel(R.mins)}${q && q.seq ? `\n${seqLine(q)}` : ''}
+📚 اللي اتشرح: ${R.topics.trim()}${R.homework.trim() ? `\n✍️ الواجب: ${R.homework.trim()}` : ''}${R.hw && R.hw !== 'none' ? `\n📘 واجب الحصة اللي فاتت: ${T_HW[R.hw]}` : ''}${R.level ? `\n⭐ مستوى ${s.group_key || s.family_block ? 'الطالب' : stG}: ${T_LEVEL[R.level]}` : ''}${R.focus.trim() ? `\n🎯 محتاج يركز على: ${R.focus.trim()}` : ''}
+لو عندكم أي ملاحظة على الحصة بلّغونا 🙏
+فريق الإشراف – أكاديمية أستاذ أونلاين` : `📝 حصة ${who}${s.subject ? ' — ' + s.subject : ''}
+📅 ${fmtDate(s.scheduled_at, CAIRO_TZ)} الساعة ${tTime(s.scheduled_at)}
+🚫 الحصة ماتعملتش — ${missText({ miss_by: R.missBy, miss_reason: R.missReason, miss_other: R.missOther.trim() })}`;
     openModal(old ? '✅ اتعدل التقرير' : '✅ التقرير وصل للإشراف', `<p>شكراً 🌷 ${attended ? 'الإشراف هيراجعه ويبعته لولي الأمر.' : 'الإشراف هيراجعه.'}</p>
       <div class="msg-preview mt">${esc(window._trText)}</div>
       <div class="modal-foot" style="flex-wrap:wrap">${T.me.group ? `<button class="btn btn-wa" onclick="copyAndOpen(window._trText, ${jsq(T.me.group)}); closeModal()">💬 انسخيه وابعتيه على جروب الإشراف</button>` : ''}
