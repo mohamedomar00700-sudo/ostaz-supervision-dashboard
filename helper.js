@@ -936,7 +936,16 @@
   async function voiceToggle(btn) {
     if (VOICE.on) { voiceStop(btn); return; }
     try { VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch (err) { botSay('محتاج إذن الميكروفون 🎙️ — اسمح للتطبيق يستخدم المايك من إعدادات المتصفح وجرّب تاني.'); return; }
+    catch (err) { // u197: رسالة حسب الجهاز والسبب بدل رسالة عامة
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const pwa = window.matchMedia && matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+      const nm = err && err.name || '';
+      const how = ios
+        ? (pwa ? '📱 على الآيفون (التطبيق من الشاشة الرئيسية):<br>1) افتح <b>الإعدادات ← Safari ← الميكروفون</b> وخليها <b>اسأل</b> أو <b>السماح</b>.<br>2) اقفل التطبيق خالص (اسحبه من الخلفية) وافتحه تاني ودوس 🎙️ ووافق.<br>لو لسه مش شغال: افتح الموقع من Safari نفسه، ودوس <b>aA</b> جنب العنوان ← <b>إعدادات موقع الويب</b> ← <b>الميكروفون: السماح</b>.'
+               : '📱 على الآيفون: دوس <b>aA</b> جنب عنوان الموقع ← <b>إعدادات موقع الويب</b> ← <b>الميكروفون</b> ← <b>السماح</b>، وبعدين دوس 🎙️ تاني.<br>ولو مش لاقيها: <b>الإعدادات ← Safari ← الميكروفون</b> ← <b>اسأل</b>.')
+        : 'دوس على علامة 🔒 جنب عنوان الموقع ← <b>الميكروفون</b> ← <b>السماح</b>، وبعدين جرّب تاني.';
+      botSay(nm === 'NotFoundError' ? 'مش لاقي ميكروفون في الجهاز ده 🎙️' : nm === 'NotReadableError' ? 'الميكروفون مشغول في تطبيق تاني (مكالمة أو تسجيل) — اقفله وجرّب تاني 🎙️' : `المتصفح رافض يدّيني الميكروفون 🎙️<br>${how}<div class="small sub" style="margin-top:4px">(${e(nm || 'error')})</div>`);
+      return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     VOICE.ctx = new AC(); VOICE.rate = VOICE.ctx.sampleRate; VOICE.bufs = [];
     try { await VOICE.ctx.resume(); } catch (_) {}
