@@ -935,6 +935,8 @@
   const VOICE = { on: false, ctx: null, src: null, proc: null, stream: null, bufs: [], rate: 48000, t0: 0, timer: null };
   async function voiceToggle(btn) {
     if (VOICE.on) { voiceStop(btn); return; }
+    VOICE.prevSess = null; // u199: أصوات الألعاب بتخلي جلسة الصوت في الآيفون 'playback' فبيرفض المايك (InvalidStateError) — نحوّلها لتسجيل وبعدين نرجّعها
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'play-and-record') { VOICE.prevSess = navigator.audioSession.type; navigator.audioSession.type = 'play-and-record'; } } catch (_) {}
     try { // u198: لو الإعدادات المتقدمة اترفضت (InvalidStateError على آيفون iOS 26) نجرّب بالإعداد البسيط
       try { VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
       catch (e1) { if (e1 && (e1.name === 'NotAllowedError' || e1.name === 'NotFoundError')) throw e1; await new Promise(r => setTimeout(r, 300)); VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } }
@@ -947,7 +949,7 @@
                : '📱 على الآيفون: دوس علامة <b>☰</b> (أو <b>aA</b>) اللي جنب عنوان الموقع تحت ← <b>إعدادات موقع الويب</b> ← <b>الميكروفون</b> ← <b>السماح</b>، وبعدين دوس 🎙️ تاني.<br>ولو مش لاقيها: <b>الإعدادات ← Safari ← الميكروفون</b> ← <b>اسأل</b>.')
         : 'دوس على علامة 🔒 جنب عنوان الموقع ← <b>الميكروفون</b> ← <b>السماح</b>، وبعدين جرّب تاني.';
       botSay(nm === 'NotFoundError' ? 'مش لاقي ميكروفون في الجهاز ده 🎙️' : nm === 'NotReadableError' ? 'الميكروفون مشغول في تطبيق تاني (مكالمة أو تسجيل) — اقفله وجرّب تاني 🎙️' : `المتصفح رافض يدّيني الميكروفون 🎙️<br>${how}<div class="small sub" style="margin-top:4px">(${e(nm || 'error')})</div>`);
-      return; }
+      voiceSessBack(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     VOICE.ctx = new AC(); VOICE.rate = VOICE.ctx.sampleRate; VOICE.bufs = [];
     try { await VOICE.ctx.resume(); } catch (_) {}
@@ -960,11 +962,13 @@
     tick(); VOICE.timer = setInterval(tick, 500);
     if (navigator.vibrate) navigator.vibrate(30);
   }
+  function voiceSessBack() { try { if (VOICE.prevSess && navigator.audioSession) navigator.audioSession.type = VOICE.prevSess; } catch (_) {} VOICE.prevSess = null; }
   function voiceStop(btn) {
     VOICE.on = false;
     try { VOICE.proc.disconnect(); VOICE.src.disconnect(); } catch (_) {}
     try { VOICE.stream.getTracks().forEach(t => t.stop()); } catch (_) {}
     try { VOICE.ctx.close(); } catch (_) {}
+    voiceSessBack();
     voiceDone(btn);
   }
   function wavB64() { // دمج + تحويل لـ 16kHz + WAV 16-bit
