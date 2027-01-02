@@ -48,6 +48,29 @@ export const SCHEMA = {
         note: { type: 'STRING', nullable: true },
       }, required: ['session', 'status'], propertyOrdering: ['session', 'status', 'actual_minutes', 'cancel_reason', 'report_no', 'note'] },
     },
+    admin_ops: {
+      type: 'ARRAY', description: 'للإدارة بس: دفعة من أسرة، خصم لأسرة، تحويل لمعلم، مصروف (مرتب/رسوم)، بيانات تواصل معلم أو أسرة',
+      items: { type: 'OBJECT', properties: {
+        kind: { type: 'STRING', enum: ['family_payment', 'family_discount', 'tutor_payout', 'expense', 'tutor_contact', 'family_contact'] },
+        family: { type: 'STRING', nullable: true, description: 'كود الأسرة (F3)' },
+        tutor: { type: 'STRING', nullable: true, description: 'كود المعلم (T5)' },
+        amount: { type: 'NUMBER', nullable: true, description: 'دفعة/خصم الأسرة: بعملة الأسرة · تحويل المعلم/المصروف: بالجنيه' },
+        received_egp: { type: 'NUMBER', nullable: true, description: 'دفعة الأسرة: الجنيهات اللي وصلت فعلاً (لو معروفة)' },
+        recv_how: { type: 'STRING', enum: ['direct', 'cash_egp', 'cash_usd'], nullable: true, description: 'دفعة الأسرة: direct = نزلت على الحساب/المحفظة · cash_egp = استلمها كاش بالجنيه من البنك · cash_usd = كاش بالدولار' },
+        method: { type: 'STRING', nullable: true, description: 'مثلاً "Taptap Send → محفظة أورانج" / "InstaPay" / "محفظة"' },
+        dest: { type: 'STRING', nullable: true, description: 'تحويل المعلم: الرقم اللي وصل عليه لو اتقال' },
+        fee_egp: { type: 'NUMBER', nullable: true, description: 'تحويل المعلم: رسوم التحويل لو اتقالت' },
+        category: { type: 'STRING', enum: ['salary', 'fees', 'marketing', 'other'], nullable: true },
+        payee: { type: 'STRING', nullable: true },
+        period_month: { type: 'STRING', nullable: true, description: 'المصروف عن شهر إيه YYYY-MM' },
+        date: { type: 'STRING', nullable: true, description: 'YYYY-MM-DD لو اتقال يوم تاني غير النهارده' },
+        phone: { type: 'STRING', nullable: true }, whatsapp_group: { type: 'STRING', nullable: true }, meeting_link: { type: 'STRING', nullable: true },
+        pay_type: { type: 'STRING', enum: ['wallet', 'instapay', 'bank'], nullable: true }, pay_number: { type: 'STRING', nullable: true },
+        new_name: { type: 'STRING', nullable: true, description: 'اسم المعلم الكامل لو اتقال (حورية العزيزي)' },
+        acquisition: { type: 'STRING', nullable: true, description: 'الأسرة جت منين (إحالة من أسرة …)' },
+        note: { type: 'STRING', nullable: true },
+      }, required: ['kind'] },
+    },
     updates: {
       type: 'ARRAY', description: 'تعديل حصة موجودة: ميعاد/مدة/معلم/مادة',
       items: { type: 'OBJECT', properties: {
@@ -59,6 +82,6 @@ export const SCHEMA = {
     },
   },
   required: ['reply', 'questions', 'add_sessions', 'status_changes', 'updates'],
-  propertyOrdering: ['questions', 'choices', 'new_tutors', 'new_students', 'add_sessions', 'status_changes', 'updates', 'reply'],
+  propertyOrdering: ['questions', 'choices', 'new_tutors', 'new_students', 'add_sessions', 'status_changes', 'updates', 'admin_ops', 'reply'],
 };
 

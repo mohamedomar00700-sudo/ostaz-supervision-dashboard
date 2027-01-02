@@ -430,7 +430,7 @@
       panel.innerHTML = `<div class="sq-head"><div class="sq-av">${mascot(44, 'sq-headsvg')}</div><div><b>صقّور</b><div class="sq-st"><span class="sq-dot"></span>مساعدك في أستاذ أونلاين</div></div>
         <div class="sq-hb">${mode() === 'sup' ? '<button data-x="train" title="وضع التدريب">🎓</button>' : ''}<button data-x="tour" title="جولة في التطبيق">🧭</button><button data-x="close" title="إغلاق">✕</button></div></div>
         <div class="sq-body"></div><div class="sq-chips"></div>
-        <form class="sq-foot"><textarea rows="1" placeholder="${mode() === 'sup' ? 'اكتبلي زي الواتساب: جدول بكرة، تقرير النهارده، إلغاء، سؤال…' : 'اسألني أي حاجة…'}" autocomplete="off"></textarea>${mode() === 'sup' && navigator.mediaDevices && (window.AudioContext || window.webkitAudioContext) ? '<button type="button" class="sq-mic" aria-label="فويس" title="اتكلم بدل ما تكتب">🎙️</button>' : ''}<button type="submit" aria-label="إرسال">➤</button></form>`;
+        <form class="sq-foot"><textarea rows="1" placeholder="${mode() === 'sup' ? 'اكتبلي زي الواتساب: جدول بكرة، تقرير النهارده، إلغاء، سؤال…' : 'اسألني أي حاجة…'}" autocomplete="off"></textarea>${mode() === 'sup' && navigator.mediaDevices && (window.AudioContext || window.webkitAudioContext) ? '<button type="button" class="sq-mic" aria-label="فويس" title="اتكلم بدل ما تكتب">🎙️</button>' : ''}${mode() === 'sup' && typeof isAdmin !== 'undefined' && isAdmin ? '<button type="button" class="sq-att" aria-label="مرفق" title="صورة إيصال أو PDF">📎</button><input type="file" class="sq-file" accept="image/*,application/pdf" multiple hidden>' : ''}<button type="submit" aria-label="إرسال">➤</button></form><div class="sq-attl small"></div>`;
       document.body.appendChild(panel);
       body = panel.querySelector('.sq-body'); chips = panel.querySelector('.sq-chips'); input = panel.querySelector('textarea');
       const grow = () => { input.style.height = 'auto'; input.style.height = Math.min(140, input.scrollHeight) + 'px'; };
@@ -440,7 +440,17 @@
       panel.querySelector('[data-x=tour]').onclick = () => { closePanel(); setTimeout(startTour, 250); };
       const tr = panel.querySelector('[data-x=train]'); if (tr) tr.onclick = () => togglePractice();
       const mic = panel.querySelector('.sq-mic'); if (mic) mic.onclick = () => voiceToggle(mic);
-      panel.querySelector('form').onsubmit = ev => { ev.preventDefault(); const v = input.value.trim(); if (!v) return; input.value = ''; input.style.height = 'auto'; ask(v); };
+      const att = panel.querySelector('.sq-att'), fin = panel.querySelector('.sq-file');
+      if (att && fin) { att.onclick = () => fin.click(); fin.onchange = async () => {
+        for (const f of [...fin.files].slice(0, 3 - (AI.files || []).length)) {
+          if (f.size > 5e6) { botSay(`الملف ${e(f.name)} كبير (أكتر من 5 ميجا) — ابعت صورة أصغر 🙏`); continue; }
+          const data = await new Promise(r => { const rd = new FileReader(); rd.onload = () => r(String(rd.result).split(',')[1] || ''); rd.readAsDataURL(f); });
+          (AI.files ||= []).push({ name: f.name, mime: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : 'image/jpeg'), data });
+        } fin.value = ''; renderAtt(); input.focus(); }; }
+      panel.querySelector('form').onsubmit = ev => { ev.preventDefault(); const v = input.value.trim(); if (!v && !(AI.files || []).length) return; input.value = ''; input.style.height = 'auto';
+        if (!v && AI.files?.length) { meSay('📎 ' + AI.files.map(f => f.name).join('، ')); aiAsk('شوف المرفق ده وقولّي أسجّل إيه'); return; }
+        if (AI.files?.length) { meSay(v + '\n📎 ' + AI.files.map(f => f.name).join('، ')); aiAsk(v); return; }
+        ask(v); };
     } else panel.style.display = '';
     renderChips();
     if (!body.children.length) {
@@ -503,7 +513,10 @@
     botSay(html + (gos.length ? `<div class="sq-go">${gos.join('')}</div>` : ''));
   }
   /* ---------------- صقّور الذكي (Gemini): كلام عادي → عمليات على الحصص بعد التأكيد ---------------- */
-  const AI = { hist: [], pending: {}, n: 0 };
+  const AI = { hist: [], pending: {}, n: 0, files: [] };
+  function renderAtt() { const el = panel && panel.querySelector('.sq-attl'); if (!el) return;
+    el.innerHTML = (AI.files || []).length ? `📎 ${AI.files.map((f, i) => `${e(f.name)} <a href="#" data-rm="${i}">✕</a>`).join(' · ')} — اكتب كلمة معاه (زي «وصلت» أو «لسه ماوصلتش») وابعت` : '';
+    el.querySelectorAll('[data-rm]').forEach(a => a.onclick = ev => { ev.preventDefault(); AI.files.splice(+a.dataset.rm, 1); renderAtt(); }); }
   const STATUS_AR = { done: 'تمت ✅', cancelled_by_student: 'اتلغت من الطالب ❌', cancelled_by_tutor: 'اتلغت من المعلم ❌', cancelled_by_academy: 'اتلغت (الأكاديمية) ❌', scheduled: 'مجدولة' };
   function aiWanted(text, ranked, talk) {
     if (mode() !== 'sup') return false;
@@ -545,11 +558,25 @@
       const ch = [a.new_date || a.new_time ? `الميعاد ← ${dayLbl(a.new_date)} ${t12(a.new_time)}` : '', a.patch?.duration_minutes ? `المدة ← ${dl(a.patch.duration_minutes)}` : '', a.new_tutor_name ? `المعلم ← ${e(a.new_tutor_name)}` : '', a.patch?.subject ? `المادة ← ${e(a.patch.subject)}` : '', a.patch?.family_block ? '👪 تبقى حصة أسرة' : ''].filter(Boolean).join(' · ');
       h = `✏️ ${who}<div class="small">${dayLbl(a.date)} ${t12(a.time)} · ${ch}</div>`;
     }
+    else if (a.op === 'family_payment' || a.op === 'family_discount') {
+      const rest = Math.round((a.due_before - a.amount) * 100) / 100;
+      h = `${a.op === 'family_discount' ? '🎁 خصم' : '💰 دفعة'} <b>${e(a.family_name)}</b>: <b>${a.amount} ${e(a.currency)}</b>${a.received_egp ? ` = ${a.received_egp} ج` : ''}${a.method ? ' · ' + e(a.method) : ''}
+        <div class="small">كان عليها ${a.due_before} ${e(a.currency)} ← ${rest > 0.009 ? `يفضل عليها ${rest}${rest < 1 ? ' (كسر هيتسجل خصم لوحده)' : ''}` : rest < -0.009 ? `يبقى ليها ${-rest}` : 'تتقفل ✅'}${a.recv_how === 'cash_egp' ? ' · 💵 كاش بالجنيه (الأسرة هتتعلّم)' : a.recv_how === 'cash_usd' ? ' · 💵 كاش بالدولار' : ''}${a.paid_date ? ' · ' + dayLbl(a.paid_date) : ''}</div>`;
+    } else if (a.op === 'tutor_payout') {
+      h = `💸 تحويل لـ <b>${e(a.tutor_name)}</b>: <b>${a.amount} ج</b>${a.method ? ' · ' + e(a.method) : ''}${a.dest ? ' على ' + e(a.dest) : ''}${a.fee_egp ? ` · رسوم ${a.fee_egp} ج` : ''}
+        <div class="small">المستحق ${a.due_before} ج ← ${Math.abs(a.due_before - a.amount) < 5.01 && a.amount >= a.due_before - 0.01 ? 'يتقفل ✅' : a.amount < a.due_before ? `يفضل ليها ${Math.round((a.due_before - a.amount) * 100) / 100} ج` : `مقدّم ${Math.round((a.amount - a.due_before) * 100) / 100} ج`}</div>`;
+    } else if (a.op === 'expense') {
+      h = `🧾 مصروف ${({ salary: 'راتب', fees: 'رسوم تحويل', marketing: 'تسويق', other: '' })[a.category] || ''}: <b>${e(a.payee)}</b> — <b>${a.amount} ج</b><div class="small">عن شهر ${e(String(a.period_month).slice(0, 7))}</div>`;
+    } else if (a.op === 'tutor_contact' || a.op === 'family_contact') {
+      const p = a.patch || {}, L = [p.name && `الاسم ← ${e(p.name)}`, p.phone && `الرقم ← ${e(p.phone)}`, p.whatsapp && `الواتساب ← ${e(p.whatsapp)}`, p.whatsapp_group && 'لينك الجروب ✓', p.meeting_link && 'لينك الحصة ✓', p.acquisition && `جت منين ← ${e(p.acquisition)}`,
+        a.pay_add && `طريقة تحويل ← ${a.pay_add.t === 'instapay' ? 'InstaPay' : a.pay_add.t === 'bank' ? 'بنك' : 'محفظة'} ${e(a.pay_add.v)}`].filter(Boolean);
+      h = `📇 <b>${e(a.tutor_name || a.family_name)}</b><div class="small">${L.join(' · ')}</div>`;
+    }
     if (a.note) h += `<div class="small sub">📝 ${e(a.note)}</div>`;
     return `<label style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid rgba(0,0,0,.07);cursor:pointer"><input type="checkbox" data-ai="${k}" data-i="${i}" ${a._unchk ? '' : 'checked'} style="margin-top:5px"><div style="flex:1;min-width:0">${h}</div></label>`;
   }
   function actsText(acts, reply) { // نسخة نص عادي من الكارت للواتساب (من غير أسعار)
-    const L = acts.map(a => {
+    const L = acts.filter(a => ['add_session', 'set_status', 'update_session'].includes(a.op)).map(a => {
       const who = `${a.student_name}${a.subject ? ' ' + a.subject : ''} مع ${(() => { const t = (state.tutors || []).find(x => x.id === (a.tutor_id || a.old?.tutor_id)); return t ? tutTitle(t) : String(a.tutor_name || '').replace(/^أ\.\s*/, 'مس ').replace(/\s*\(.*?\)/, ''); })()}`;
       if (a.op === 'add_session') return `• ${who} — ${dayLbl(a.date)} ${t12(a.time)} (${dl(a.duration_minutes)})${a.kind === 'trial' ? ' — تجريبية' : ''}${a.family_block ? ' — حصة أسرة' : ''}${a.status === 'done' ? ' — تمت ✅' : ''}`;
       if (a.op === 'set_status') return `• ${who} — ${dayLbl(a.date)} ${t12(a.time)}: ${STATUS_AR[a.status] || a.status}${a.cancel_reason ? ' (' + a.cancel_reason + ')' : ''}${a.status === 'done' && a.actual_minutes ? ' — ' + dl(a.actual_minutes) : ''}`;
@@ -568,10 +595,12 @@
       const sup = (typeof currentSupervisor !== 'undefined' && currentSupervisor) || {};
       const who = sup.name ? `(ملاحظة للمساعد مش جزء من الرسالة: اللي بيكلمك ${sup.gender === 'm' ? 'مشرف راجل اسمه' : 'مشرفة اسمها'} ${String(sup.name).split(' ')[0]} — كلّمه${sup.gender === 'm' ? '' : 'ا'} بصيغة ${sup.gender === 'm' ? 'المذكر' : 'المؤنث'} في reply والأسئلة، وكلمة "المشرفة" في القواعد معناها ${sup.gender === 'm' ? 'هو' : 'هي'}.)\n` : '';
       const rules = '(قاعدة المواد للمساعد: من أولى لتامن المادة اسمها "علوم" — أو "ساينس" لو منهج لغات — مش أحياء ولا فيزياء ولا كيمياء — ما عدا المنهج الأمريكي/الدولي اللي ممكن يقسّمها. لو اتكتب أحياء/فيزياء/كيمياء لطالب صف تامن أو أقل في منهج عربي/إماراتي، اسأل بخيارات قبل التسجيل، وحدّد المادة من الصف والتقارير ومواد الطالب المسجلة.)\n';
-      try { ({ data, error } = await sb.functions.invoke('saqqour-ai', { body: { text: who + rules + text, history: AI.hist } })); } catch (err) { error = err; }
+      const files = AI.files || [];
+      try { ({ data, error } = await sb.functions.invoke('saqqour-ai', { body: { text: who + rules + text, history: AI.hist, files: files.map(f => ({ mime: f.mime, data: f.data })) } })); } catch (err) { error = err; }
       if (!(error && (/Failed to send|fetch|network/i.test(String(error.message || error)) || [502, 503, 504, 546].includes(Number(error.context?.status))))) break;
     }
     row.remove(); hs && hs.classList.remove('sq-think');
+    if (!error && data && !data.error) { AI.files = []; renderAtt(); }
     if (error || !data || data.error) {
       let msg = data?.error || error?.message || 'حصلت مشكلة';
       try { const j = await error?.context?.json?.(); if (j?.error) msg = j.error; } catch (_) {}
@@ -761,7 +790,7 @@
   }
   async function aiExec(k) {
     const P = AI.pending[k]; if (!P) return; delete AI.pending[k];
-    const sel = [...document.querySelectorAll(`input[data-ai="${k}"]`)].filter(x => x.checked).map(x => P.acts[+x.dataset.i]);
+    const sel = [...document.querySelectorAll(`input[data-ai="${k}"]`)].filter(x => x.checked).map(x => { const a = P.acts[+x.dataset.i]; if (a._unchk) a._force = true; return a; }); // علّمها بنفسه رغم التنبيه = مقصودة
     document.querySelectorAll(`input[data-ai="${k}"]`).forEach(x => x.disabled = true);
     if (!sel.length) { botSay('ما اخترتش حاجة، فما عملتش حاجة 👍'); return; }
     if (SQ.practice) { // وضع التدريب: ولا حاجة بتتكتب في قاعدة البيانات
@@ -810,6 +839,56 @@
         } else if (a.op === 'update_session') {
           const { error } = await sb.from('sessions').update(a.patch).eq('id', a.session_id); if (error) throw error;
           results.push({ op: a.op, id: a.session_id, ok: true, old: a.old });
+        } else if (a.op === 'family_payment' || a.op === 'family_discount') {
+          const disc = a.op === 'family_discount', since = new Date(Date.now() - 4 * 864e5).toISOString();
+          // حماية من التكرار: نفس الأسرة ونفس المبلغ آخر 4 أيام (محادثة تانية سجّلتها؟)
+          const { data: ex } = await sb.from('family_transactions').select('id').eq('family_id', a.family_id).eq('type', disc ? 'discount' : 'payment').eq('amount', a.amount).gte('created_at', since);
+          if ((ex || []).length && !a._force) { results.push({ op: a.op, ok: false, dup: true, who: a.family_name, err: 'متسجلة بالفعل في آخر 4 أيام — ما اتكررتش' }); continue; }
+          const at = a.paid_date ? new Date(`${a.paid_date}T${a.paid_date === cairoDate(new Date()) ? new Date().toTimeString().slice(0, 8) : '12:00:00'}`).toISOString() : new Date().toISOString();
+          const cashTxt = a.recv_how === 'cash_egp' ? 'استلام كاش بالجنيه' : a.recv_how === 'cash_usd' ? 'استلام كاش بالدولار' : '';
+          const row = { family_id: a.family_id, type: disc ? 'discount' : 'payment', amount: a.amount, currency: a.currency, method: disc ? 'خصم' : (a.method || null), received_egp: disc ? null : a.received_egp,
+            market_rate: !disc && a.received_egp && a.amount ? Math.round(a.received_egp / a.amount * 10000) / 10000 : null, note: ['🦅 صقّور', a.note, cashTxt].filter(Boolean).join(' — '), created_at: at };
+          const { data: tx, error } = await sb.from('family_transactions').insert(row).select('id').single(); if (error) throw error;
+          const ids = [tx.id];
+          // كسر الإجمالي (أقل من 1) بيتسجل خصم لوحده — على إجمالي المستحق مرة واحدة
+          if (!disc && typeof fracOf === 'function') { const fr = fracOf(a.due_before);
+            if (fr.frac && Math.abs(a.amount - fr.whole) < 0.005) { const { data: d2 } = await sb.from('family_transactions').insert({ family_id: a.family_id, type: 'discount', amount: fr.frac, currency: a.currency, method: 'خصم', note: `خصم الكسر من إجمالي المستحق (${a.due_before} → ${fr.whole})`, created_at: at }).select('id').single(); if (d2) ids.push(d2.id); } }
+          let flagged = false;
+          if (!disc && a.recv_how === 'cash_egp') { const { error: fe } = await sb.from('families').update({ no_cash_pickup: true }).eq('id', a.family_id); flagged = !fe; }
+          results.push({ op: a.op, ok: true, tx_ids: ids, fam_flag: flagged ? a.family_id : null });
+        } else if (a.op === 'tutor_payout') {
+          const since = new Date(Date.now() - 4 * 864e5).toISOString();
+          const { data: ex } = await sb.from('tutor_payouts').select('id,total_egp').eq('tutor_id', a.tutor_id).eq('paid', true).gte('created_at', since);
+          if ((ex || []).some(x => Math.abs(Number(x.total_egp) - a.amount) < 5.01) && !a._force) { results.push({ op: a.op, ok: false, dup: true, who: a.tutor_name, err: 'متسجل بالفعل في آخر 4 أيام — ما اتكررش' }); continue; }
+          // نفس منطق شاشة الصرف: التقريب لأعلى (أقل من 5) هدية — الصرفة بالمستحق بالظبط والفرق مصروف لوحده، والصرفة بتفتكر الحصص اللي قفلتها
+          const due = Math.round(a.due_before * 100) / 100, tip = Math.round((a.amount - due) * 100) / 100, isTip = due > 0 && tip > 0.004 && tip < 5;
+          const total = isTip ? due : a.amount;
+          let sids = null, p0 = null, p1 = null;
+          try { const { unpaid } = await tutorUnpaid(a.tutor_id); let left = total + 0.01; sids = [];
+            for (const x of unpaid) { if (x.partial || x.amt > left) break; left -= x.amt; sids.push(...occIds(x.o)); const d = cairoDate(new Date(x.o.scheduled_at)); p0 = p0 || d; p1 = d; } if (!sids.length) sids = null; } catch (_) {}
+          const at = a.paid_date && a.paid_date !== cairoDate(new Date()) ? new Date(`${a.paid_date}T12:00:00`).toISOString() : new Date().toISOString();
+          const { data: po, error } = await sb.from('tutor_payouts').insert({ tutor_id: a.tutor_id, total_egp: total, method: a.method || null, paid: true, paid_at: at, session_ids: sids, period_start: p0, period_end: p1,
+            note: ['🦅 صقّور', a.dest ? 'على ' + a.dest : '', a.note, isTip ? `اتحوّل ${a.amount} ج (${tip} تقريب هدية)` : ''].filter(Boolean).join(' — ') }).select('id').single(); if (error) throw error;
+          const exIds = []; const pm = at.slice(0, 7) + '-01';
+          if (isTip) { const { data: x1 } = await sb.from('expenses').insert({ category: 'rounding', payee: a.tutor_name, amount_egp: tip, method: a.method, paid_at: at, period_month: pm, note: 'تقريب التحويل لأعلى — هدية' }).select('id').single(); if (x1) exIds.push(x1.id); }
+          if (a.fee_egp) { const { data: x2 } = await sb.from('expenses').insert({ category: 'fees', payee: a.tutor_name, amount_egp: a.fee_egp, method: a.method, paid_at: at, period_month: pm, note: `رسوم تحويل — ${a.amount} ج` }).select('id').single(); if (x2) exIds.push(x2.id); }
+          results.push({ op: a.op, ok: true, po_id: po.id, ex_ids: exIds });
+        } else if (a.op === 'expense') {
+          const at = a.paid_date && a.paid_date !== cairoDate(new Date()) ? new Date(`${a.paid_date}T12:00:00`).toISOString() : new Date().toISOString();
+          const { data: x, error } = await sb.from('expenses').insert({ category: a.category, payee: a.payee, amount_egp: a.amount, paid_at: at, period_month: a.period_month, note: ['🦅 صقّور', a.note].filter(Boolean).join(' — ') }).select('id').single(); if (error) throw error;
+          results.push({ op: a.op, ok: true, ex_ids: [x.id] });
+        } else if (a.op === 'tutor_contact') {
+          const patch = { ...(a.patch || {}) };
+          if (a.pay_add) { const cur = Array.isArray(a.old?.pay_methods) ? a.old.pay_methods : [];
+            if (!cur.some(m => m.t === a.pay_add.t && String(m.v) === String(a.pay_add.v))) patch.pay_methods = [...cur.map(m => ({ ...m, pref: false })), { ...a.pay_add, pref: true }]; }
+          if (!Object.keys(patch).length) { results.push({ op: a.op, ok: false, who: a.tutor_name, err: 'البيانات دي متسجلة بالفعل' }); continue; }
+          const { error } = await sb.from('tutors').update(patch).eq('id', a.tutor_id); if (error) throw error;
+          results.push({ op: a.op, ok: true, id: a.tutor_id, old: a.old, keys: Object.keys(patch) });
+        } else if (a.op === 'family_contact') {
+          const f0 = (state.families || []).find(f => f.id === a.family_id) || {};
+          const old = Object.fromEntries(Object.keys(a.patch).map(k => [k, f0[k] ?? null]));
+          const { error } = await sb.from('families').update(a.patch).eq('id', a.family_id); if (error) throw error;
+          results.push({ op: a.op, ok: true, id: a.family_id, old });
         }
         ok++;
       } catch (err) { results.push({ op: a.op, ok: false, err: String(err?.message || err).slice(0, 200), who: a.student_name }); }
@@ -828,6 +907,11 @@
     for (const r of results.filter(x => x.ok).reverse()) {
       try {
         if (r.op === 'add_session') await sb.from('sessions').update({ status: 'cancelled_by_academy', cancel_reason: 'اتسجلت بالغلط', cancel_note: 'تراجع من صقّور', actual_minutes: null }).eq('id', r.id);
+        else if (r.op === 'family_payment' || r.op === 'family_discount') { await sb.from('family_transactions').delete().in('id', r.tx_ids || []); if (r.fam_flag) await sb.from('families').update({ no_cash_pickup: false }).eq('id', r.fam_flag); }
+        else if (r.op === 'tutor_payout') { await sb.from('tutor_payouts').delete().eq('id', r.po_id); if ((r.ex_ids || []).length) await sb.from('expenses').delete().in('id', r.ex_ids); }
+        else if (r.op === 'expense') await sb.from('expenses').delete().in('id', r.ex_ids || []);
+        else if (r.op === 'tutor_contact') await sb.from('tutors').update(Object.fromEntries((r.keys || []).map(k => [k, r.old?.[k] ?? null]))).eq('id', r.id);
+        else if (r.op === 'family_contact') await sb.from('families').update(r.old || {}).eq('id', r.id);
         else if (r.old) {
           const back = { status: r.old.status, scheduled_at: r.old.scheduled_at, duration_minutes: r.old.duration_minutes, actual_minutes: r.old.actual_minutes, tutor_id: r.old.tutor_id, subject: r.old.subject };
           if (!String(r.old.status).startsWith('cancelled')) Object.assign(back, { cancel_reason: null, cancel_note: null, cancelled_at: null });

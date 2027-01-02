@@ -12,8 +12,9 @@ export async function checkCaller(req: Request, S: Record<string, any>) {
   const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   const { data: { user } } = await admin.auth.getUser(token);
   if (!user) return { status: 401, error: 'لازم تسجل دخول' };
-  const { data: sup } = await admin.from('supervisors').select('active').eq('id', user.id).maybeSingle();
+  const { data: sup } = await admin.from('supervisors').select('active,role').eq('id', user.id).maybeSingle();
   if (!sup?.active) return { status: 403, error: 'الحساب ده مش مشرف مفعّل' };
+  (req as any)._role = sup.role; // admin = صاحب الأكاديمية/الإدارة → صقّور بيقدر يسجّل فلوس وبيانات تواصل
   return null;
 }
 export const aiCred = (S: Record<string, any>) => Deno.env.get('GEMINI_API_KEY') || S.gemini_api_key || '';

@@ -4,7 +4,7 @@
 // الفانكشن دي ما بتكتبش أي حاجة في الحصص — بتقترح بس. التنفيذ من التطبيق بصلاحيات المشرفة نفسها.
 import { admin, CORS, loadConfig, checkCaller, aiCred, gHeaders, saveModel } from './env.ts';
 import { AR_DAYS, CANCEL_REASONS, SCHEMA } from './schema.ts';
-import { systemPrompt } from './prompt.ts'; // الصلاحيات والمفاتيح في ملف صغير لوحده
+import { systemPrompt, ADMIN_RULES } from './prompt.ts'; // الصلاحيات والمفاتيح في ملف صغير لوحده
 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -48,7 +48,10 @@ Deno.serve(async (req) => {
     if (denied) return json({ error: denied.error }, denied.status);
 
     const body = await req.json().catch(() => ({}));
-    const text = String(body.text || '').trim().slice(0, 14000);
+    const isAdmin = (req as any)._role === 'admin';
+    // 📎 مرفقات (صورة إيصال / PDF / سكرين) — للإدارة بس، 3 ملفات بحد أقصى ~5MB للواحد
+    const files = isAdmin && Array.isArray(body.files) ? body.files.filter((f: any) => f && /^(image\/(png|jpe?g|webp|heic|heif)|application\/pdf)$/.test(String(f.mime || '')) && typeof f.data === 'string' && f.data.length < 7_000_000).slice(0, 3) : [];
+    const text = (String(body.text || '').trim() || (files.length ? 'شوف المرفق ده وقولّي أسجّل إيه' : '')).slice(0, 14000);
     if (!text) return json({ error: 'اكتب حاجة الأول' }, 400);
     const history: { role: string; text: string }[] = Array.isArray(body.history) ? body.history.slice(-6) : [];
 
@@ -73,8 +76,8 @@ Deno.serve(async (req) => {
     const { data: groupsRaw } = await admin.from('sessions').select('student_id,tutor_id,group_name,group_rate_egp,scheduled_at').not('group_key', 'is', null)
       .gte('scheduled_at', new Date(now.getTime() - 400 * 864e5).toISOString()).neq('status', 'cancelled_by_academy').limit(2000);
     const winIds = (win || []).map((s: any) => s.id);
-    const repSet = new Set<string>();
-    for (let i = 0; i < winIds.length; i += 300) { const { data: rr } = await admin.from('session_reports').select('session_id,attended').in('session_id', winIds.slice(i, i + 300)); (rr || []).forEach((x: any) => { if (x.attended !== false) repSet.add(x.session_id); }); }
+    const repSet = new Set<string>(), repNo = new Set<string>();
+    for (let i = 0; i < winIds.length; i += 300) { const { data: rr } = await admin.from('session_reports').select('session_id,attended').in('session_id', winIds.slice(i, i + 300)); (rr || []).forEach((x: any) => { if (x.attended !== false) repSet.add(x.session_id); else repNo.add(x.session_id); }); }
     const famBy = new Map((families || []).map(f => [f.id, f]));
     // المادة بقت في خانة لوحدها — نرجّعها جنب الاسم جوه صقور بس عشان يفرّق بين الأسامي المتكررة (إيمان عربي / إيمان علوم)
     (tutors || []).forEach((t: any) => { if (t.subject_label) t.name = `${t.name} (${t.subject_label})`; });
@@ -113,20 +116,47 @@ Deno.serve(async (req) => {
     const grpLines = [...grp.values()].map(g => `${g.name} مع ${tCode.get(g.tutor) || '?'} ${tutBy.get(g.tutor)?.name || ''}: ${[...g.members].map(m => (sCode.get(m) || '?') + ' ' + (stuBy.get(m)?.name || '')).join(' + ')}`).join('\n');
     const STAT: Record<string, string> = { scheduled: 'مجدولة', done: 'تمت', cancelled_by_student: 'ملغية (طالب)', cancelled_by_tutor: 'ملغية (معلم)', in_progress: 'جارية' };
     const winLines = (win || []).map(s => { const c = cairoParts(new Date(s.scheduled_at));
-      return `${xCode.get(s.id)}: ${c.date} (${AR_DAYS[c.weekday] || ''}) ${c.time} — ${sCode.get(s.student_id) || '?'} ${stuBy.get(s.student_id)?.name || ''} مع ${tCode.get(s.tutor_id) || '?'} ${tutBy.get(s.tutor_id)?.name || ''} — ${s.subject || ''} — ${s.actual_minutes || s.duration_minutes} د — ${STAT[s.status] || s.status}${s.kind === 'trial' ? ' — تجريبية' : ''}${s.family_block ? ' — حصة أسرة' : ''}${s.group_name ? ' — ' + s.group_name : ''}${repSet.has(s.id) ? ' — ✍️ فيها تقرير' : ''}`; }).join('\n');
+      return `${xCode.get(s.id)}: ${c.date} (${AR_DAYS[c.weekday] || ''}) ${c.time} — ${sCode.get(s.student_id) || '?'} ${stuBy.get(s.student_id)?.name || ''} مع ${tCode.get(s.tutor_id) || '?'} ${tutBy.get(s.tutor_id)?.name || ''} — ${s.subject || ''} — ${s.actual_minutes || s.duration_minutes} د — ${STAT[s.status] || s.status}${s.kind === 'trial' ? ' — تجريبية' : ''}${s.family_block ? ' — حصة أسرة' : ''}${s.group_name ? ' — ' + s.group_name : ''}${repSet.has(s.id) ? ' — ✍️ فيها تقرير' : repNo.has(s.id) ? ' — 🚫 المعلم كاتب تقرير إنها ماتعملتش' : ''}`; }).join('\n');
 
     const nz0 = (x: string) => String(x || '').replace(/[ًٌٍَُِّْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, '');
     const txt0 = nz0(text + ' ' + history.map(h => h.text || '').join(' '));
     const lwStu = new Set((students || []).filter((s: any) => { const n = nz0(s.name); return n.length > 1 && txt0.includes(n); }).map((s: any) => s.id));
     const lwLines = (lastWeek || []).filter((s: any) => lwStu.has(s.student_id)).map((s: any) => { const c = cairoParts(new Date(s.scheduled_at));
       return `${c.date} (${AR_DAYS[c.weekday] || ''}) ${c.time} — ${sCode.get(s.student_id) || '?'} ${stuBy.get(s.student_id)?.name || ''} مع ${tCode.get(s.tutor_id) || '?'} ${tutBy.get(s.tutor_id)?.name || ''} — ${s.subject || ''} — ${s.actual_minutes || s.duration_minutes} د${s.family_block ? ' — حصة أسرة' : ''}${s.group_name ? ' — ' + s.group_name : ''}${String(s.status).startsWith('cancelled') ? ' — (اتلغت)' : ''}`; }).join('\n');
-    const dataBlock = `# الطلاب\n${stuLines}\n\n# المعلمين\n${tutLines}\n\n# مين بيدرّس مين (الأحدث فوق — آخر 45 يوم + الخطط)\n${pairLines}\n\n# الجروبات\n${grpLines || '—'}\n\n# الأسبوع اللي فات (للمواعيد الثابتة — مش للتعديل)\n${lwLines || '—'}\n\n# حصص الفترة (من 4 أيام لـ 9 أيام جاية)\n${winLines || '—'}`;
+    // 💰 للإدارة بس: الأسر (رصيد وعملة) والمعلمين (المستحق وطرق التحويل) وآخر الدفعات/التحويلات — عشان صقّور يسجّل فلوس وبيانات تواصل
+    const fCode = new Map<string, string>(), fId = new Map<string, string>();
+    (families || []).forEach((f: any, i: number) => { fCode.set(f.id, 'F' + (i + 1)); fId.set('F' + (i + 1), f.id); });
+    let finBlock = '', famBal = new Map<string, number>(), tutDue = new Map<string, number>(), tutFull = new Map<string, any>(), recentTx: any[] = [], recentPo: any[] = [];
+    if (isAdmin) {
+      const since = new Date(now.getTime() - 10 * 864e5).toISOString();
+      const [{ data: fb }, { data: tb }, { data: tfull }, { data: ffull }, { data: tx }, { data: po }] = await Promise.all([
+        admin.from('family_balances').select('family_id,paid,consumed'),
+        admin.from('tutor_balances').select('*'),
+        admin.from('tutors').select('id,name,phone,whatsapp_group,meeting_link,pay_methods,vodafone_cash,bank_account'),
+        admin.from('families').select('id,name,whatsapp,whatsapp_group,acquisition,no_cash_pickup'),
+        admin.from('family_transactions').select('family_id,type,amount,currency,received_egp,method,created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(60),
+        admin.from('tutor_payouts').select('tutor_id,total_egp,method,paid_at,created_at').eq('paid', true).gte('created_at', since).order('created_at', { ascending: false }).limit(60),
+      ]);
+      (fb || []).forEach((b: any) => famBal.set(b.family_id, Math.round((Number(b.consumed) - Number(b.paid)) * 100) / 100));
+      (tb || []).forEach((b: any) => tutDue.set(b.tutor_id, Math.round((Number(b.earned_egp) - Number(b.paid_egp)) * 100) / 100));
+      (tfull || []).forEach((t: any) => tutFull.set(t.id, t)); recentTx = tx || []; recentPo = po || [];
+      const ffBy = new Map((ffull || []).map((f: any) => [f.id, f]));
+      const payTxt = (t: any) => { const a = Array.isArray(t?.pay_methods) ? t.pay_methods : []; const L = a.map((m: any) => `${m.t === 'instapay' ? 'InstaPay' : m.t === 'bank' ? 'بنك' : 'محفظة'} ${m.v}${m.pref ? '⭐' : ''}`); if (!L.length && t?.vodafone_cash) L.push('محفظة ' + t.vodafone_cash); return L.join('، ') || 'مفيش طريقة تحويل متسجلة'; };
+      const famLines = (families || []).map((f: any) => { const x: any = ffBy.get(f.id) || {}; const d = famBal.get(f.id) || 0;
+        return `${fCode.get(f.id)}: ${f.name} — ${f.country || ''} ${f.currency} — ${d > 0.009 ? 'عليها ' + d : d < -0.009 ? 'ليها ' + (-d) : 'متسوّية'}${x.whatsapp_group ? ' — جروب ✓' : ' — مفيش جروب'}${x.no_cash_pickup ? ' — 💵 بتحوّل كاش بالجنيه' : ''}`; }).join('\n');
+      const tutFinLines = tutList.map((t: any) => { const f = tutFull.get(t.id) || {}; const d = tutDue.get(t.id) || 0;
+        return `${tCode.get(t.id)}: ${t.name} — المستحق ${d} ج — ${payTxt(f)}${f.phone ? ' — رقم ' + f.phone : ''}${f.whatsapp_group ? ' — جروب ✓' : ''}${f.meeting_link ? ' — لينك حصة ✓' : ''}`; }).join('\n');
+      const txLines = recentTx.map((x: any) => `${cairoParts(new Date(x.created_at)).date}: ${fCode.get(x.family_id) || '?'} ${famBy.get(x.family_id)?.name || ''} — ${x.type === 'discount' ? 'خصم' : x.type === 'refund' ? 'استرداد' : 'دفعة'} ${x.amount} ${x.currency}${x.received_egp ? ' = ' + x.received_egp + ' ج' : ''}${x.method ? ' — ' + x.method : ''}`).join('\n');
+      const poLines = recentPo.map((x: any) => `${cairoParts(new Date(x.created_at)).date}: ${tCode.get(x.tutor_id) || '?'} ${tutBy.get(x.tutor_id)?.name || ''} — ${x.total_egp} ج${x.method ? ' — ' + x.method : ''}`).join('\n');
+      finBlock = `\n\n# 💰 الأسر (للإدارة بس — الرصيد = عليها/ليها بعملتها)\n${famLines}\n\n# 💰 المعلمين: المستحق لسه ماتحوّلش + طرق التحويل\n${tutFinLines}\n\n# دفعات الأسر آخر 10 أيام (عشان ما تتسجلش مرتين)\n${txLines || '—'}\n\n# تحويلات المعلمين آخر 10 أيام (عشان ما تتسجلش مرتين)\n${poLines || '—'}`;
+    }
+    const dataBlock = `# الطلاب\n${stuLines}\n\n# المعلمين\n${tutLines}\n\n# مين بيدرّس مين (الأحدث فوق — آخر 45 يوم + الخطط)\n${pairLines}\n\n# الجروبات\n${grpLines || '—'}\n\n# الأسبوع اللي فات (للمواعيد الثابتة — مش للتعديل)\n${lwLines || '—'}\n\n# حصص الفترة (من 4 أيام لـ 9 أيام جاية)\n${winLines || '—'}${finBlock}`;
 
     const contents = [
       { role: 'user', parts: [{ text: dataBlock }] },
       { role: 'model', parts: [{ text: '{"questions":[],"add_sessions":[],"status_changes":[],"updates":[],"reply":"تمام، البيانات قدامي."}' }] },
       ...history.map(h => ({ role: h.role === 'model' ? 'model' : 'user', parts: [{ text: String(h.text || '').slice(0, 3000) }] })),
-      { role: 'user', parts: [{ text }] },
+      { role: 'user', parts: [{ text }, ...files.map((f: any) => ({ inlineData: { mimeType: f.mime, data: f.data } }))] },
     ];
     // آخر موديل نجح الأول (متخزن في app_secrets) — الموديلات الأحدث عليها ضغط (503) أو حد مجاني (429)
     const models = [Deno.env.get('GEMINI_MODEL'), S.saqqour_model, ...(await flashModels(gk)), 'gemini-flash-latest'].filter((m, i, a) => m && a.indexOf(m) === i) as string[];
@@ -141,7 +171,7 @@ Deno.serve(async (req) => {
         try {
           r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
             method: 'POST', headers: { 'Content-Type': 'application/json', ...gHeaders(gk) }, signal: AbortSignal.timeout(Math.min(m === models[0] ? 55000 : 35000, left)),
-            body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt(nowC, S.saqqour_rules || '') }] }, contents,
+            body: JSON.stringify({ systemInstruction: { parts: [{ text: systemPrompt(nowC, [S.saqqour_rules || '', isAdmin ? (S.saqqour_admin_rules || ADMIN_RULES) : ''].filter(Boolean).join('\n')) }] }, contents,
               generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: SCHEMA, ...(useThink ? { thinkingConfig: think } : {}) } }),
           });
           j = await r.json().catch(() => ({}));
@@ -498,7 +528,8 @@ Deno.serve(async (req) => {
       const words = (l: string) => l.split(/[\s—–\-،,.:;()]+/).map(nz).filter(Boolean).map(w => [w, w.replace(/^ال/, ''), w.replace(/^و/, ''), w.replace(/^وال/, '')]).flat();
       const stuOf = (l: string) => { const ln = nz(l), ws = new Set(words(l));
         return stuList.filter((st: any) => nameParts(st.name).some(x => x.length > 1 && (ws.has(x) || (x.length > 4 && ln.includes(x)))) || (NICK[bare(st.name)] || []).some(n => ws.has(nz(n)))); };
-      const lines = isQ ? [] : text.split(/\n+/).map(l => l.trim()).filter(l => l.length > 3 && !/^(حصص|جدول|تقرير)\s/.test(l));
+      const MONEY = /حول|حوّل|تحويل|درهم|ريال|جنيه|وصل|انستا|محفظ|رسوم|راتب|مرتب|خصم|دفع|حوال|ويسترن|تاب ?تاب|taptap|برق|جروب|لينك|رقم|chat\.whatsapp|https?:|01\d{9}|\+?20\d{9,}/i;
+      const lines = isQ ? [] : text.split(/\n+/).map(l => l.trim()).filter(l => l.length > 3 && !/^(حصص|جدول|تقرير)\s/.test(l) && !MONEY.test(l));
       const hasTime = (l: string) => /[0-9٠-٩]|الصبح|صباح|الضهر|الظهر|العصر|المغرب|العشا|بليل|بالليل|مساء|الساعه|الساعة|الثابت|زي كل|نفس معاد|نفس ميعاد/.test(l);
       const askedTxt = (warnings.join('\n') + '\n' + [...extraChoices, ...(out.choices || [])].map((c: any) => (c?.question || '') + ' ' + (c?.options || []).join(' ')).join('\n') + '\n' + (out.questions || []).join('\n'));
       const sameStu = (x: any, st: any) => x.student_id === st.id || nz(x.student_name || '') === nz(st.name);
@@ -532,6 +563,67 @@ Deno.serve(async (req) => {
         extraChoices.push({ question: `«${l.slice(0, 80)}» ما اتسجلش — أسجّله؟`, options: [`سجّل السطر ده لوحده — حصة مستقلة للطالب ده (مش نفس حصة أخوه/أخته): ${l.slice(0, 200)}`] });
       }
     } catch (e) { console.error('line-check', e); }
+
+    // ---------- 💰 عمليات الإدارة: دفعات الأسر، تحويلات المعلمين، مصروفات، خصومات، بيانات تواصل ----------
+    if (isAdmin) try {
+      const recentDays = (d: string) => (now.getTime() - new Date(d).getTime()) / 864e5;
+      for (const o of (out.admin_ops || []).slice(0, 12)) {
+        const fam = o.family ? famBy.get(fId.get(o.family) || '') : null, tu = o.tutor ? tutBy.get(tId.get(o.tutor) || '') : null;
+        const base: any = { op: o.kind, note: o.note || null };
+        if (o.kind === 'family_payment' || o.kind === 'family_discount') {
+          if (!fam || !(Number(o.amount) > 0)) { warnings.push('💰 ما قدرتش أحدد الأسرة أو المبلغ في دفعة — اكتبها تاني باسم الأسرة والمبلغ'); continue; }
+          const due = famBal.get(fam.id) || 0;
+          const a: any = { ...base, family_id: fam.id, family_name: fam.name, currency: fam.currency, amount: Math.round(Number(o.amount) * 100) / 100, due_before: due,
+            received_egp: o.kind === 'family_payment' && Number(o.received_egp) > 0 ? Number(o.received_egp) : null, method: o.method || null, recv_how: o.recv_how || 'direct', paid_date: /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : nowC.date };
+          const dup = recentTx.find((x: any) => x.family_id === fam.id && Math.abs(Number(x.amount) - a.amount) < 0.01 && x.type === (o.kind === 'family_discount' ? 'discount' : 'payment') && recentDays(x.created_at) < 4);
+          if (dup) { a._unchk = true; warnings.push(`⚠️ ${fam.name}: فيه ${o.kind === 'family_discount' ? 'خصم' : 'دفعة'} ${a.amount} ${fam.currency} متسجلة يوم ${cairoParts(new Date(dup.created_at)).date} — غالباً اتسجلت قبل كده (من محادثة تانية؟). شلت علامة ✓`); }
+          if (o.kind === 'family_payment' && a.amount > due + 1 && due >= 0) warnings.push(`💰 ${fam.name} دافعة ${a.amount} ${fam.currency} وعليها ${due} بس — الزيادة هتبقى رصيد ليها. اتأكد من المبلغ.`);
+          if (o.kind === 'family_payment' && a.recv_how === 'cash_egp') warnings.push(`💵 ${fam.name}: الحوالة دي استلام كاش بالجنيه — هعلّم الأسرة علشان الفواتير الجاية تطلب التحويل على الحساب أو المحفظة.`);
+          actions.push(a);
+        } else if (o.kind === 'tutor_payout') {
+          if (!tu || !(Number(o.amount) > 0)) { warnings.push('💰 ما قدرتش أحدد المعلم أو المبلغ في تحويل — اكتبه تاني باسم المعلم والمبلغ'); continue; }
+          const due = tutDue.get(tu.id) || 0, amt = Math.round(Number(o.amount) * 100) / 100;
+          const a: any = { ...base, tutor_id: tu.id, tutor_name: tu.name, amount: amt, due_before: due, fee_egp: Number(o.fee_egp) > 0 ? Number(o.fee_egp) : null, method: o.method || null, dest: o.dest || null, paid_date: /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : nowC.date };
+          const dup = recentPo.find((x: any) => x.tutor_id === tu.id && Math.abs(Number(x.total_egp) - amt) < 5.01 && recentDays(x.created_at) < 4);
+          if (dup) { a._unchk = true; warnings.push(`⚠️ ${tu.name}: فيه تحويل ${dup.total_egp} ج متسجل يوم ${cairoParts(new Date(dup.created_at)).date} — غالباً اتسجل قبل كده. شلت علامة ✓`); }
+          else if (due <= 0.5) { a._unchk = true; warnings.push(`⚠️ ${tu.name} حسابها متسوّي (مفيش مستحق) — التحويل ده هيبقى مقدّم. شلت علامة ✓، علّمها لو ده مقصود.`); }
+          else if (amt > due + 5.01) warnings.push(`💰 ${tu.name}: المستحق ${due} ج والتحويل ${amt} ج — الفرق ${Math.round((amt - due) * 100) / 100} هيبقى مقدّم ليها. اتأكد.`);
+          else if (amt < due - 0.5) warnings.push(`💰 ${tu.name}: المستحق ${due} ج والتحويل ${amt} ج — هيفضل ليها ${Math.round((due - amt) * 100) / 100} ج (تحويل جزئي على أقدم الحصص).`);
+          actions.push(a);
+        } else if (o.kind === 'expense') {
+          if (!(Number(o.amount) > 0)) continue;
+          actions.push({ ...base, category: ['salary', 'fees', 'marketing', 'rounding', 'other'].includes(o.category) ? o.category : 'other', payee: o.payee || tu?.name || '', amount: Math.round(Number(o.amount) * 100) / 100,
+            period_month: /^\d{4}-\d{2}$/.test(o.period_month || '') ? o.period_month + '-01' : nowC.date.slice(0, 8) + '01', paid_date: /^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? o.date : nowC.date });
+        } else if (o.kind === 'tutor_contact') {
+          if (!tu) { warnings.push('📇 ما عرفتش المعلم اللي بياناته اتبعتت — اكتب اسمه'); continue; }
+          const f = tutFull.get(tu.id) || {}; const patch: any = {};
+          const ph = String(o.phone || '').replace(/[^\d+]/g, '').replace(/^\+/, ''); if (ph.length >= 10) patch.phone = ph.replace(/^0(?=1\d{9}$)/, '20');
+          const grpL = String(o.whatsapp_group || '').match(/https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+/); if (grpL) patch.whatsapp_group = grpL[0];
+          if (/^https?:\/\//.test(o.meeting_link || '') && !/chat\.whatsapp/.test(o.meeting_link)) patch.meeting_link = o.meeting_link.trim();
+          if (o.new_name && String(o.new_name).trim().length > 2) patch.name = /^(أ|د|م)\./.test(o.new_name.trim()) ? o.new_name.trim() : 'أ. ' + String(o.new_name).trim().replace(/^(مس|ميس|مستر)\s*/, '');
+          let payAdd: any = null; const pn = String(o.pay_number || '').replace(/[^\d]/g, '');
+          if (pn.length >= 10 && ['wallet', 'instapay', 'bank'].includes(o.pay_type)) payAdd = { t: o.pay_type, v: pn };
+          if (!Object.keys(patch).length && !payAdd) continue;
+          actions.push({ ...base, tutor_id: tu.id, tutor_name: tu.name, patch, pay_add: payAdd, old: { phone: f.phone || null, whatsapp_group: f.whatsapp_group || null, meeting_link: f.meeting_link || null, name: tu.name.replace(/\s*\(.*?\)$/, ''), pay_methods: f.pay_methods || null } });
+        } else if (o.kind === 'family_contact') {
+          if (!fam) { warnings.push('📇 ما عرفتش الأسرة اللي بياناتها اتبعتت — اكتب اسمها'); continue; }
+          const patch: any = {};
+          const ph = String(o.phone || '').replace(/[^\d]/g, ''); if (ph.length >= 9) patch.whatsapp = ph;
+          const grpL = String(o.whatsapp_group || '').match(/https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+/); if (grpL) patch.whatsapp_group = grpL[0];
+          if (o.acquisition) patch.acquisition = String(o.acquisition).slice(0, 120);
+          if (!Object.keys(patch).length) continue;
+          actions.push({ ...base, family_id: fam.id, family_name: fam.name, patch });
+        }
+      }
+    } catch (e) { console.error('admin_ops', e); }
+
+    // ---------- حصص عدّى ميعادها ولسه «مجدولة» في نفس اليوم اللي اتكلمنا عنه ومش في الرسالة ----------
+    try {
+      const days = new Set(actions.filter((a: any) => (a.op === 'set_status' || (a.op === 'add_session' && a.status === 'done')) && a.date && a.date <= nowC.date).map((a: any) => a.date));
+      const touched = new Set(actions.map((a: any) => a.session_id).filter(Boolean));
+      const open = (win || []).filter((x: any) => x.status === 'scheduled' && new Date(x.scheduled_at).getTime() < now.getTime() && days.has(cairoParts(new Date(x.scheduled_at)).date) && !touched.has(x.id) && !mentioned(stuBy.get(x.student_id)));
+      if (open.length && !/الباقي|كله تمام/.test(text)) warnings.push(`📌 لسه مفتوحة في نفس اليوم ومش في رسالتك: ${open.slice(0, 6).map((x: any) => `${stuBy.get(x.student_id)?.name || ''} ${x.subject || ''} مع ${tTitle(tutBy.get(x.tutor_id)?.name || '')} ${cairoParts(new Date(x.scheduled_at)).time}`).join('، ')}${open.length > 6 ? ' …' : ''} — اتعملت ولا اتلغت؟`);
+    } catch (e) { console.error('open-check', e); }
 
     const tutNames = (tutors || []).map((t: any) => nz(String(t.name).replace(/^(أ|د|م)\.\s*/, '').replace(/\s*\(.*?\)/g, '')));
     const newTutors = (out.new_tutors || []).filter((t: any) => t?.name && !tutNames.includes(nz(String(t.name).replace(/^(مس|ميس|مستر|أ\.|د\.)\s*/, '')))).slice(0, 5);
