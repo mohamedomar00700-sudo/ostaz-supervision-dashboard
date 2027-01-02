@@ -945,7 +945,7 @@
     VOICE.proc.onaudioprocess = ev => { if (VOICE.on) VOICE.bufs.push(new Float32Array(ev.inputBuffer.getChannelData(0))); };
     VOICE.src.connect(VOICE.proc); VOICE.proc.connect(VOICE.ctx.destination);
     VOICE.on = true; VOICE.t0 = Date.now(); btn.classList.add('rec');
-    const tick = () => { const s = Math.floor((Date.now() - VOICE.t0) / 1000); btn.textContent = `⏹ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s >= 180) voiceStop(btn); };
+    const tick = () => { const s = Math.floor((Date.now() - VOICE.t0) / 1000); btn.textContent = `⏹ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s >= 300) voiceStop(btn); };
     tick(); VOICE.timer = setInterval(tick, 500);
     if (navigator.vibrate) navigator.vibrate(30);
   }
