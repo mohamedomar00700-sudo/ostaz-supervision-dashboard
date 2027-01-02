@@ -671,6 +671,11 @@
     if (toCancel.length) { try { const { data: rr } = await sb.from('session_reports').select('session_id,attended').in('session_id', toCancel.map(a => a.session_id));
       const has = new Set((rr || []).filter(x => x.attended !== false).map(x => x.session_id));
       toCancel.filter(a => has.has(a.session_id)).forEach(a => { a._unchk = true; (data.warnings ||= []).push(`${a.student_name} (${dayLbl(a.date)}): المعلم كاتب تقرير إنها اتعملت — شلت علامة ✓ من إلغاءها، علّمها بنفسك لو اتلغت فعلاً.`); }); } catch (_) {} }
+    // حارس التقارير (العكس): المعلم كاتب في تقريره إن الحصة ماتعملتش وصقّور عايز يعلّمها تمت → من غير ✓ ومعاها تنبيه (درس 23/12: حصة فطوم مع مس وفاء)
+    const toDone = acts.filter(a => a.op === 'set_status' && a.status === 'done' && a.session_id);
+    if (toDone.length) { try { const { data: rr } = await sb.from('session_reports').select('session_id,attended').in('session_id', toDone.map(a => a.session_id));
+      const no = new Set((rr || []).filter(x => x.attended === false).map(x => x.session_id));
+      toDone.filter(a => no.has(a.session_id)).forEach(a => { a._unchk = true; (data.warnings ||= []).push(`${a.student_name} (${dayLbl(a.date)}): المعلم كاتب في تقريره إن الحصة دي ماتعملتش — شلت علامة ✓. اتأكد الأول، وعلّمها بنفسك لو اتعملت فعلاً.`); }); } catch (_) {} }
     // طالب مش متسجل وصقّور سأل عنه من غير اختيارات → نعرض كارت الإضافة
     if (!data.choices?.some(c => (c.options || []).some(o => /طالب(ه|ة)?\s*جديد/.test(o)))) {
       const m = (data.reply + ' ' + (data.questions || []).join(' ')).match(/مش لاقي(ه|ها)? (?:أي )?(?:طالب(?:ة|ه)?|حد) (?:باسم|اسمه|اسمها|بالاسم ده)?\s*["«]?([^\s"»؟?،,.]+)/);
