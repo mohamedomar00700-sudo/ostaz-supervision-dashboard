@@ -935,14 +935,16 @@
   const VOICE = { on: false, ctx: null, src: null, proc: null, stream: null, bufs: [], rate: 48000, t0: 0, timer: null };
   async function voiceToggle(btn) {
     if (VOICE.on) { voiceStop(btn); return; }
-    try { VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    try { // u198: لو الإعدادات المتقدمة اترفضت (InvalidStateError على آيفون iOS 26) نجرّب بالإعداد البسيط
+      try { VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+      catch (e1) { if (e1 && (e1.name === 'NotAllowedError' || e1.name === 'NotFoundError')) throw e1; await new Promise(r => setTimeout(r, 300)); VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } }
     catch (err) { // u197: رسالة حسب الجهاز والسبب بدل رسالة عامة
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       const pwa = window.matchMedia && matchMedia('(display-mode: standalone)').matches || navigator.standalone;
       const nm = err && err.name || '';
       const how = ios
         ? (pwa ? '📱 على الآيفون (التطبيق من الشاشة الرئيسية):<br>1) افتح <b>الإعدادات ← Safari ← الميكروفون</b> وخليها <b>اسأل</b> أو <b>السماح</b>.<br>2) اقفل التطبيق خالص (اسحبه من الخلفية) وافتحه تاني ودوس 🎙️ ووافق.<br>لو لسه مش شغال: افتح الموقع من Safari نفسه، ودوس <b>aA</b> جنب العنوان ← <b>إعدادات موقع الويب</b> ← <b>الميكروفون: السماح</b>.'
-               : '📱 على الآيفون: دوس <b>aA</b> جنب عنوان الموقع ← <b>إعدادات موقع الويب</b> ← <b>الميكروفون</b> ← <b>السماح</b>، وبعدين دوس 🎙️ تاني.<br>ولو مش لاقيها: <b>الإعدادات ← Safari ← الميكروفون</b> ← <b>اسأل</b>.')
+               : '📱 على الآيفون: دوس علامة <b>☰</b> (أو <b>aA</b>) اللي جنب عنوان الموقع تحت ← <b>إعدادات موقع الويب</b> ← <b>الميكروفون</b> ← <b>السماح</b>، وبعدين دوس 🎙️ تاني.<br>ولو مش لاقيها: <b>الإعدادات ← Safari ← الميكروفون</b> ← <b>اسأل</b>.')
         : 'دوس على علامة 🔒 جنب عنوان الموقع ← <b>الميكروفون</b> ← <b>السماح</b>، وبعدين جرّب تاني.';
       botSay(nm === 'NotFoundError' ? 'مش لاقي ميكروفون في الجهاز ده 🎙️' : nm === 'NotReadableError' ? 'الميكروفون مشغول في تطبيق تاني (مكالمة أو تسجيل) — اقفله وجرّب تاني 🎙️' : `المتصفح رافض يدّيني الميكروفون 🎙️<br>${how}<div class="small sub" style="margin-top:4px">(${e(nm || 'error')})</div>`);
       return; }
